@@ -1,0 +1,381 @@
+/* themes/pocket.css: "Pocket", from the Pocket UI kit (the kit's pocket.css wins over its docs where they differ).
+   Night (P11) is the dark scheme and Cream (P9) the light one. Text is Space Grotesk in sentence case on solid
+   surfaces. The retro parts stay in three places: LCD inlays (sizes, play time, states), keys that sink when pressed,
+   and printed label bands on top of modules. Cards and panels are modules with 14px corners and a 2px lip, and each
+   region has one orange key. Pocket has no backdrop, glyphs or sidebar decoration. */
+
+/* ── tokens: P11 Night ── */
+[data-theme="pocket"] {
+  --bg: #1a1917; --bg-2: #2a2926;
+  --surface: #262522; --surface-2: #302e2a; --surface-3: #3a3833; --raised: #3a3833;
+  --line: #3f3c36; --line-2: #4d4943; --line-3: #7f796f;
+  --text: #f4efe5; --text-2: #d0c9ba; --text-3: #a39c8d;
+  --accent: #ff6a2b; --on-accent: #1b1915; --accent-ink: #ff8f62;
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --accent-2: #7aa5ff;
+  --ok: #62c470; --warn: #f0b54a; --bad: #ff7a5c; --info: #7aa5ff;
+  --on-ok: #1b1915; --on-warn: #1b1915; --on-bad: #1b1915; --on-info: #1b1915;
+  --ring: var(--accent-ink); --hover: rgb(255 255 255 / .06);
+  --radius: 14px; --radius-sm: 10px; --radius-lg: 14px; --radius-xs: 6px; --radius-pill: 99px; --stack-gap: 1rem;
+  --shadow: 0 2px 0 var(--pk-lip), 0 10px 24px var(--pk-shade);
+  --shadow-lg: 0 24px 60px var(--pk-drop);
+  --scrim: rgb(0 0 0 / .5);
+  --tex: none;
+  --img-bg: #302e2a;
+  --font: "Space Grotesk", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Space Mono", "Cascadia Mono", Consolas, monospace;
+  --font-num: var(--font);
+  --ease: cubic-bezier(.2, .9, .3, 1); --ease-out: cubic-bezier(.2, .9, .3, 1); --ease-spring: cubic-bezier(.3, 1.45, .5, 1);
+  --dur: 160ms; --dur-fast: 100ms; --dur-slow: 240ms;
+
+  /* Pocket's own: the graphite of bands and latched keys, the module lip, the LCD glass */
+  --pk-chrome: #0f0e0d; --pk-chrome-fg: #ece6da;
+  --pk-band-i: var(--accent);
+  --pk-lip: #0b0a09; --pk-shade: rgb(0 0 0 / .3); --pk-drop: rgb(0 0 0 / .55);
+  --pk-card: 0 0 0 1px var(--line), 0 2px 0 var(--pk-lip), 0 10px 24px var(--pk-shade);
+  --pk-dot: color-mix(in srgb, var(--text) 12%, transparent);
+  --pk-disp: #45b3a1; --pk-disp-fg: #04211c; --pk-disp-hot: #e2b04f; --pk-disp-bad: #ef8b6c;
+  --pk-lcd: "Doto", "Space Mono", monospace; --pk-num: .74;
+  --pk-knob: #e9e3d6;
+  /* the primary key's sheen, and on hover; Cream's darker accents carry white text and keep it flat */
+  --pk-pri-hl: 16%; --pk-pri-hov: 26%; --pk-pri-hov-face: var(--accent);
+  /* selection rings, and status colours used as text on their own tint */
+  --pk-sel: var(--accent); --pk-ink-mix: 100%;
+  --pk-ok-ink: var(--ok); --pk-bad-ink: var(--bad);
+  color-scheme: dark;
+}
+
+/* ── tokens: P9 Cream ── */
+[data-theme="pocket"][data-scheme="light"] {
+  --bg: #e6e2d8; --bg-2: #fbf9f4;
+  --surface: #f6f3ec; --surface-2: #ebe7dd; --surface-3: #e0dbcf; --raised: #fbf9f4;
+  --line: #d3ccbd; --line-2: #c2baa8; --line-3: #8a8374;
+  --text: #1b1915; --text-2: #4a453c; --text-3: #645e54;
+  /* the orange is a fill here (2.8:1 as text), so text and focus use a darker ink */
+  --accent: #ff5b1f; --on-accent: #1b1915; --accent-ink: #9c3a0c;
+  --accent-2: #2f6fde;
+  --ok: #2e7d32; --warn: #9a5b00; --bad: #c8341b; --info: #2f6fde;
+  --on-ok: #fbf9f4; --on-warn: #fbf9f4; --on-bad: #fbf9f4; --on-info: #fff;
+  --hover: rgb(40 30 10 / .06);
+  --scrim: rgb(28 22 12 / .34);
+  --img-bg: #ebe7dd;
+  --pk-chrome: #2a2722; --pk-chrome-fg: #f6f3ec;
+  --pk-lip: var(--line); --pk-shade: rgb(40 30 10 / .07); --pk-drop: rgb(30 22 8 / .28);
+  --pk-disp: #b1bd93; --pk-disp-fg: #1f2a17; --pk-disp-hot: #e9b45a; --pk-disp-bad: #ee8f6e;
+  --pk-knob: #fff;
+  --pk-sel: color-mix(in srgb, var(--accent) 70%, var(--text)); --pk-ink-mix: 70%;
+  --pk-ok-ink: color-mix(in srgb, var(--ok) 70%, var(--text)); --pk-bad-ink: color-mix(in srgb, var(--bad) 70%, var(--text));
+  color-scheme: light;
+}
+
+/* ── accents: colours from the kit (acc2 blue, course green and magenta, the Gaucho gold). "" is the orange.
+   Night's own colours stay on the graphite bands in Cream, where they read better. ── */
+[data-theme="pocket"][data-accent="blue"] { --accent: #7aa5ff; --accent-ink: #95b7ff; }
+[data-theme="pocket"][data-accent="green"] { --accent: #4fbf86; --accent-ink: #72cc9e; }
+[data-theme="pocket"][data-accent="pink"] { --accent: #d77bd0; --accent-ink: #df95d9; }
+[data-theme="pocket"][data-accent="gold"] { --accent: #febc11; --accent-ink: #fec941; }
+[data-theme="pocket"][data-scheme="light"][data-accent="blue"] { --accent: #2f6fde; --on-accent: #fff; --accent-ink: #2858b0; --pk-band-i: #7aa5ff;
+  --pk-pri-hl: 0%; --pk-pri-hov: 0%; --pk-pri-hov-face: color-mix(in srgb, var(--accent) 88%, #000); }
+[data-theme="pocket"][data-scheme="light"][data-accent="green"] { --accent: #2e7d32; --on-accent: #fbf9f4; --accent-ink: #23622a; --pk-band-i: #4fbf86;
+  --pk-pri-hl: 0%; --pk-pri-hov: 0%; --pk-pri-hov-face: color-mix(in srgb, var(--accent) 88%, #000); }
+[data-theme="pocket"][data-scheme="light"][data-accent="pink"] { --accent: #b03aa8; --on-accent: #fbf9f4; --accent-ink: #93308c; --pk-band-i: #d77bd0;
+  --pk-pri-hl: 0%; --pk-pri-hov: 0%; --pk-pri-hov-face: color-mix(in srgb, var(--accent) 88%, #000); }
+[data-theme="pocket"][data-scheme="light"][data-accent="gold"] { --accent: #febc11; --on-accent: #1b1915; --accent-ink: #7a5600; --pk-band-i: #febc11;
+  --pk-sel: #7a5600; }
+
+/* how far a key has gone down: 0 at rest, 1 bottomed out, below 0 on the spring back. Registered so it can ease. */
+@property --pk-press { syntax: "<number>"; inherits: false; initial-value: 0; }
+
+@keyframes pkDlgIn { from { opacity: 0; transform: scale(.96) translateY(8px); } }
+@keyframes pkBlink { 50% { opacity: 0; } }
+
+[data-theme="pocket"] {
+  /* ── the window: a 16px dot grid under everything, the title bar on it, the sidebar a module beside the page ── */
+  .app { --side-rail: 5.1rem; background: radial-gradient(var(--pk-dot) 1px, transparent 1.5px) 0 0 / 16px 16px, var(--bg); }
+  .view { background: none; }
+  :is(.backdrop, .glyphs, .side-deco) { display: none; }
+
+  .titlebar { background: none; box-shadow: none; }
+  /* the brand is a little LCD with the lid on it */
+  .brand-mark { position: relative; width: 22px; height: 22px; border-radius: 6px;
+    background: linear-gradient(170deg, color-mix(in srgb, #fff 18%, var(--pk-disp)), var(--pk-disp) 60%);
+    box-shadow: inset 0 1px 3px rgb(0 0 0 / .3), 0 0 0 2px var(--pk-chrome); }
+  .brand-mark::before { content: ""; position: absolute; inset: 3px; background: var(--pk-disp-fg);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='40 92 176 176'%3E%3Cpath d='M50 148 A78 78 0 0 0 206 148 Z'/%3E%3Cellipse cx='128' cy='148' rx='78' ry='12'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='40 92 176 176'%3E%3Cpath d='M50 148 A78 78 0 0 0 206 148 Z'/%3E%3Cellipse cx='128' cy='148' rx='78' ry='12'/%3E%3C/svg%3E") center / contain no-repeat; }
+  .tb-search { border-radius: 9px; background: var(--surface); color: var(--text-3); box-shadow: inset 0 0 0 1px var(--line-3), inset 0 2px 0 rgb(0 0 0 / .03); }
+  .tb-search:hover { color: var(--text-2); box-shadow: inset 0 0 0 1px var(--text-3), inset 0 2px 0 rgb(0 0 0 / .03); }
+  /* ── keys (B8): raised, a 3px lip under them; pressing sinks them onto it and letting go springs them back ── */
+  :is(.btn, .ibtn, .wk) {
+    --pk-travel: 3px; --pk-face: var(--surface-2); --pk-kh: 14%;
+    --pk-kr: color-mix(in srgb, var(--line) 75%, #000); --pk-kl: color-mix(in srgb, var(--line) 55%, #000); --pk-ks: rgb(0 0 0 / .14);
+    --pk-key-bg: linear-gradient(to bottom, color-mix(in srgb, #fff var(--pk-kh), var(--pk-face)), var(--pk-face));
+    --pk-key-shadow: 0 0 0 1px var(--pk-kr), 0 calc((1 - var(--pk-press)) * var(--pk-travel)) 0 var(--pk-kl),
+      0 calc(5px - var(--pk-press) * 4px) calc(10px - var(--pk-press) * 7px) var(--pk-ks);
+    background: var(--pk-key-bg); box-shadow: var(--pk-key-shadow);
+    transform: translateY(calc(var(--pk-press) * var(--pk-travel)));
+    transition: --pk-press 240ms var(--ease-spring), color var(--dur) var(--ease), opacity var(--dur) var(--ease), filter var(--dur) var(--ease);
+  }
+  :is(.btn, .ibtn) { color: var(--text); font-weight: 600; }
+  /* window keys sit in a recessed slot; close turns red only while pressed */
+  .winkeys { align-self: center; gap: .3rem; padding: .24rem; margin-right: .55rem; border-radius: 10px;
+    background: color-mix(in srgb, var(--text) 7%, var(--bg)); box-shadow: inset 0 1px 2px rgb(0 0 0 / .2), inset 0 0 0 1px var(--line); }
+  .wk { width: 2.15rem; height: 1.6rem; margin-bottom: 2px; border-radius: 7px; color: var(--text-2); --pk-travel: 2px; --pk-ks: transparent; }
+  .wk .i { width: 13px; height: 13px; }
+  .wk:hover { --pk-kh: 26%; background: var(--pk-key-bg); color: var(--text); }
+  .wk:active { --pk-press: 1; transition: --pk-press 60ms ease-out; }
+  .wk-x:hover { background: var(--pk-key-bg); color: var(--text); }
+  .wk-x:active { --pk-face: var(--bad); --pk-kh: 0%; color: var(--on-bad); }
+
+  :is(.btn, .ibtn):hover:not(:disabled) { --pk-kh: 26%; background: var(--pk-key-bg); box-shadow: var(--pk-key-shadow); }
+  :is(.btn, .ibtn):active:not(:disabled) { --pk-press: 1; background: var(--pk-key-bg); transition: --pk-press 60ms ease-out, color var(--dur) var(--ease); }
+  :is(.btn, .ibtn).btn-sm { --pk-travel: 2px; }
+  /* the one orange key in a region */
+  :is(.btn, .ibtn).btn-primary { --pk-face: var(--accent); --pk-kh: var(--pk-pri-hl); --pk-ks: rgb(0 0 0 / .16);
+    --pk-kr: color-mix(in srgb, var(--accent) 62%, #000); --pk-kl: color-mix(in srgb, var(--accent) 52%, #000); color: var(--on-accent); }
+  :is(.btn, .ibtn).btn-primary:hover:not(:disabled) { --pk-kh: var(--pk-pri-hov); --pk-face: var(--pk-pri-hov-face); }
+  :is(.btn, .ibtn).btn-danger { color: var(--pk-bad-ink); }
+  :is(.btn, .ibtn).btn-danger:hover:not(:disabled) { --pk-face: var(--bad); --pk-kh: 0%; color: var(--on-bad);
+    --pk-kr: color-mix(in srgb, var(--bad) 62%, #000); --pk-kl: color-mix(in srgb, var(--bad) 52%, #000); }
+  /* ghost keys are printed on the panel: no body, a 1px travel */
+  :is(.btn, .ibtn).btn-ghost:not(.on) { --pk-travel: 1px; background: transparent; box-shadow: none; color: var(--text-2); }
+  :is(.btn, .ibtn).btn-ghost:not(.on):hover:not(:disabled) { background: var(--hover); box-shadow: none; color: var(--text); }
+  :is(.btn, .ibtn).btn-ghost:not(.on):active:not(:disabled) { background: var(--hover); box-shadow: none; }
+  /* a key that stays down while it's on (a favourite) */
+  .ibtn.on { --pk-press: 1; --pk-travel: 2px; --pk-kh: 0%; --pk-face: color-mix(in srgb, var(--accent) 22%, var(--surface-2)); color: var(--accent-ink); }
+  .btn.is-rec { --pk-kr: var(--pk-sel); --pk-kl: color-mix(in srgb, var(--accent) 52%, #000); }
+
+  /* Play: the orange key; split keys meet with small corners */
+  .play-btn.btn { border-radius: var(--radius-sm); font-weight: 700; }
+  .play:has(.play-more) .play-btn.btn { border-radius: var(--radius-sm) 4px 4px var(--radius-sm); }
+  .play .ibtn.play-more { border-radius: 4px var(--radius-sm) var(--radius-sm) 4px; }
+  .side[data-collapsed] .play:has(.play-more) .play-btn.btn { border-radius: var(--radius-sm); }
+  /* running: the key stays down, lit green */
+  .play.running .play-btn:disabled { --pk-press: 1; --pk-kh: 0%; --pk-face: color-mix(in srgb, var(--ok) 18%, var(--surface-2));
+    --pk-kr: color-mix(in srgb, var(--ok) 55%, #000); --pk-kl: color-mix(in srgb, var(--ok) 45%, #000);
+    background: var(--pk-key-bg); box-shadow: var(--pk-key-shadow); color: var(--pk-ok-ink); }
+  .play.running .ibtn.play-more { --pk-face: var(--surface-2); --pk-kh: 14%; color: var(--text); background: var(--pk-key-bg); box-shadow: var(--pk-key-shadow);
+    --pk-kr: color-mix(in srgb, var(--line) 75%, #000); --pk-kl: color-mix(in srgb, var(--line) 55%, #000); }
+
+  /* ── controls ── */
+  .toggle-track { background: var(--surface-2); box-shadow: inset 0 1px 2px rgb(0 0 0 / .2), inset 0 0 0 1px var(--line-3); }
+  .toggle:hover:not(.off) .toggle-track { box-shadow: inset 0 1px 2px rgb(0 0 0 / .2), inset 0 0 0 1px var(--text-3); }
+  .toggle.on .toggle-track { background: var(--accent); box-shadow: inset 0 1px 2px rgb(0 0 0 / .2), inset 0 0 0 1px color-mix(in srgb, var(--accent) 62%, #000); }
+  .toggle-knob { background: var(--pk-knob); box-shadow: 0 0 0 1px color-mix(in srgb, var(--line) 75%, #000), 0 1px 0 color-mix(in srgb, var(--line) 55%, #000), 0 1px 3px rgb(0 0 0 / .25); }
+  .check-box { border-radius: 5px; background: var(--bg-2); box-shadow: inset 0 0 0 1.5px var(--line-3); }
+  .check.on .check-box { background: var(--accent); color: var(--on-accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 62%, #000); }
+
+  .chip { background: var(--surface); color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line-2);
+    transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), translate 60ms var(--ease); }
+  .chip:hover { background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-3); }
+  .chip:active { translate: 0 1px; }
+  .chip.on { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); color: var(--text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
+  .chip.on .chip-img { box-shadow: 0 0 0 1.5px var(--surface); }
+  .chip.on > .wait-fill { --fill-tone: var(--accent); }
+  .chip-n { font-family: var(--font-mono); border-radius: 5px; }
+
+  .seg { --seg-r: 8px; padding: 2px; border-radius: 8px; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line); }
+  .seg-o { border-radius: 6px; color: var(--text-2); }
+  .seg-o.on { background: var(--raised); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / .2), 0 0 0 1px var(--line); }
+
+  /* tabs are program keys: a light key each, the open one latched in graphite with its icon lit */
+  .tabs { gap: .45rem; padding: 2px 2px 5px; margin: -2px -2px -5px; border-bottom: 0; }
+  .tab { --pk-kr: var(--line); --pk-kl: var(--line); padding: .5em .85em; border-radius: 9px; font-size: .92em; color: var(--text-2); background: var(--surface);
+    transform: translateY(calc(var(--pk-press) * 2px)); box-shadow: 0 0 0 1px var(--pk-kr), 0 calc((1 - var(--pk-press)) * 2px) 0 var(--pk-kl);
+    transition: --pk-press 220ms var(--ease-spring), background-color var(--dur) var(--ease), color var(--dur) var(--ease); }
+  .tab::after { display: none; }
+  .tab .i { color: var(--text-3); }
+  .tab:hover { color: var(--text); }
+  .tab:active { --pk-press: 1; transition: --pk-press 60ms ease-out; }
+  .tab.on { --pk-kr: #000; --pk-kl: #000; background: var(--pk-chrome); color: var(--pk-chrome-fg); }
+  .tab.on .i { color: var(--pk-band-i); }
+  .tab-n { font-family: var(--font-mono); border-radius: 5px; background: var(--surface-2); color: var(--text-2); }
+  .tab.on .tab-n { background: var(--accent); color: var(--on-accent); }
+  &:not([data-scheme="light"]) .tab.on { --pk-kr: color-mix(in srgb, var(--accent) 70%, #000); }
+
+  /* ── fields: paper wells with a 3:1 edge ── */
+  .search { border-radius: 9px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line-3), inset 0 2px 0 rgb(0 0 0 / .03); }
+  .search:hover { box-shadow: inset 0 0 0 1px var(--text-3), inset 0 2px 0 rgb(0 0 0 / .03); }
+  .search:focus-within { box-shadow: inset 0 0 0 2px var(--ring); }
+  .field :is(input, textarea), .select select { border-radius: 8px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line-3); }
+  .field :is(input, textarea):focus, .select select:focus { box-shadow: inset 0 0 0 2px var(--ring); }
+  :is(.search-k, kbd, .kbd:not(html)):not(.menu-k) { border-radius: 5px; background: var(--surface); color: var(--text-2);
+    box-shadow: inset 0 0 0 1px var(--line-2), inset 0 -2px 0 var(--line-2); }
+  .menu-k { font-family: var(--font-mono); font-weight: 400; }
+
+  /* ── modules (F3): a card with a printed graphite band on top ── */
+  :is(.panel, .card, .tile, .stat, .hero) { border-radius: var(--radius); }
+  .panel { background: var(--surface); box-shadow: var(--pk-card); }
+  :is(.panel-h, .dialog-h, .drawer-h) { --ring: var(--pk-band-i); min-height: 2.75rem; padding: .3rem .45rem .3rem .9rem; border-bottom: 0;
+    border-radius: var(--radius) var(--radius) 0 0; background: var(--pk-chrome); color: var(--pk-chrome-fg); box-shadow: inset 0 -1px 0 rgb(0 0 0 / .25); }
+  :is(.panel-t, .dialog-h h2, .drawer-h h2) { gap: .6rem; font-family: var(--font); font-size: .8rem; font-weight: 700; letter-spacing: .11em; text-transform: uppercase; color: inherit; }
+  :is(.panel-t, .dialog-h h2, .drawer-h h2) .i { color: var(--pk-band-i); }
+  /* the engraved grille at the end of the label */
+  :is(.panel-t, .dialog-h h2, .drawer-h h2)::after { content: ""; flex: none; width: 1.5em; height: .62em; margin: 0 .35em 0 auto; opacity: .3;
+    background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 5px); }
+  .panel-n { padding: 0; background: none; color: inherit; opacity: .78; font: 400 1em var(--font-mono); letter-spacing: 0; text-transform: none; }
+  :is(.panel-h, .dialog-h, .drawer-h) :is(.btn, .ibtn).btn-ghost:not(.on) { color: inherit; }
+  :is(.panel-h, .dialog-h, .drawer-h) :is(.btn, .ibtn).btn-ghost:not(.on):hover:not(:disabled) { background: rgb(255 255 255 / .1); color: var(--pk-chrome-fg); }
+  :is(.panel-h, .dialog-h, .drawer-h) .hint { color: color-mix(in srgb, var(--pk-chrome-fg) 70%, transparent); }
+  :is(.panel-h, .dialog-h, .drawer-h) .badge[class*="t-"] { background: var(--tone); color: var(--on-tone); }
+  .page-h h1 { font-weight: 700; letter-spacing: -.015em; }
+
+  .badge { border-radius: 5px; }
+  .badge[class*="t-"] { color: color-mix(in srgb, var(--tone) var(--pk-ink-mix), var(--text)); }
+  .badge.t-accent { color: var(--accent-ink); }
+  .badge.t-muted { color: var(--text-2); }
+  .progress { background: color-mix(in srgb, var(--text) 10%, transparent); box-shadow: inset 0 1px 1px rgb(0 0 0 / .18); }
+  .card.sel, .tile.sel { box-shadow: inset 0 0 0 2px var(--pk-sel), var(--shadow); }
+  .list-row.sel { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--pk-sel); }
+  .codeblock { border-radius: 8px; }
+
+  /* ── layers ── */
+  .overlay { -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+  .dialog { border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-lg), 0 0 0 1px var(--line);
+    animation: pkDlgIn 220ms cubic-bezier(.2, .9, .3, 1.2); }
+  .dialog-h { padding-left: var(--inset-dialog); }
+  .dialog-b { padding-top: var(--s-4); }
+  .dialog-f { background: none; border-top: 1px solid var(--line); }
+  .popover { border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-lg), 0 0 0 1px var(--line); }
+  .menu-i { border-radius: 7px; }
+  .menu-i.danger, .menu-i.danger .i { color: var(--pk-bad-ink); }
+  .menu-h { font-size: .7rem; font-weight: 700; letter-spacing: .11em; text-transform: uppercase; }
+  .toast { border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-lg), 0 0 0 1px var(--line); }
+  .apptip { border-radius: 6px; background: var(--pk-chrome); color: var(--pk-chrome-fg); box-shadow: 0 2px 8px rgb(0 0 0 / .35), 0 0 0 1px var(--pk-band-i); }
+  :is(.palette, .find) { border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-lg), 0 0 0 1px var(--line); }
+  .find-q { background: var(--bg-2); border-bottom-color: var(--line); }
+  .find-q > .i { color: var(--accent-ink); }
+  .find-i { border-radius: 7px; }
+  .find-i.on, .palette-i.on { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--pk-sel); }
+  .find-k { font-family: var(--font-mono); font-size: .72em; }
+
+  /* ── LCD inlays: reflective glass, dark digits; amber for a warning, coral for trouble. They never tween. ── */
+  :is(.gp-facts, .lib-hero-meta, .zoom-level, .tb-playing, .dl-n, .size-n, .xd-n, .drive-free, .gcard-st) {
+    --pk-d: var(--pk-disp); --pk-df: var(--pk-disp-fg);
+    position: relative; isolation: isolate; color: var(--pk-df); text-shadow: none;
+    background: linear-gradient(170deg, color-mix(in srgb, #fff 18%, var(--pk-d)), var(--pk-d) 60%);
+  }
+  :is(.gp-facts, .lib-hero-meta, .zoom-level, .tb-playing, .dl-n, .size-n, .xd-n, .drive-free, .gcard-st)::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    background: repeating-linear-gradient(90deg, rgb(0 0 0 / .045) 0 1px, transparent 1px 3px), repeating-linear-gradient(0deg, rgb(0 0 0 / .045) 0 1px, transparent 1px 3px);
+  }
+  /* big ones sit in a graphite bezel */
+  :is(.gp-facts, .lib-hero-meta, .zoom-level) { border-radius: 6px;
+    box-shadow: inset 0 2px 5px rgb(0 0 0 / .28), inset 0 0 0 1px rgb(0 0 0 / .3), 0 0 0 4px var(--pk-chrome), 0 0 0 5px #000; }
+  /* small ones are chips: mono text, a recessed edge */
+  :is(.tb-playing, .dl-n, .size-n, .xd-n, .drive-free, .gcard-st) { padding: .18em .5em; border-radius: 5px; font: 700 .76rem/1.3 var(--font-mono); letter-spacing: .03em;
+    white-space: nowrap; box-shadow: inset 0 1px 2px rgb(0 0 0 / .25), inset 0 0 0 1px rgb(0 0 0 / .18); }
+
+  .gp-facts { gap: 1.1rem; margin: 5px; padding: .45rem .85rem .5rem; }
+  .gp-facts:empty { display: none; }
+  .gp-facts dt { font: 700 .68rem/1.2 var(--font-mono); letter-spacing: .08em; color: color-mix(in srgb, var(--pk-df) 85%, var(--pk-d)); }
+  .gp-facts dd { margin-top: .15rem; font-family: var(--pk-lcd); font-weight: 800; font-size: calc(1.75rem * var(--pk-num)); line-height: 1.1; white-space: nowrap;
+    color: var(--pk-df); text-shadow: 2px 2px 0 rgb(0 0 0 / .12); }
+  .lib-hero-meta { margin: 5px; padding: .5rem .8rem; font: 700 .8rem/1.45 var(--font-mono); }
+  .lib-hero-meta:empty { display: none; }
+  .zoom-level { padding: .35rem .8rem; font: 800 calc(1.6rem * var(--pk-num))/1.1 var(--pk-lcd); }
+  .tb-playing { height: auto; gap: .5rem; padding: .3em .65em; box-shadow: inset 0 1px 2px rgb(0 0 0 / .25), 0 0 0 2px var(--pk-chrome); }
+  .tb-playing:hover { --pk-d: color-mix(in srgb, #fff 14%, var(--pk-disp)); }
+  .tb-playing-dot { background: var(--pk-df); box-shadow: none; animation: pkBlink 1.2s steps(1, end) infinite; }
+  .drive.low .drive-free { --pk-d: var(--pk-disp-hot); --pk-df: #2a1a00; color: var(--pk-df); font-weight: 700; }
+
+  /* ── sidebar: a module whose top is the graphite band with the account on it ── */
+  .side { margin: 0 0 .75rem .75rem; border-radius: var(--radius); background: var(--surface); box-shadow: var(--pk-card); }
+  &[data-sidebar="right"] .side { margin: 0 .75rem .75rem 0; }
+  .side-top { --ring: var(--pk-band-i); margin: calc(-1 * var(--sd)) calc(-1 * (var(--sd) + .05rem)) 0; padding: .4rem .45rem .4rem .55rem;
+    background: var(--pk-chrome); color: var(--pk-chrome-fg); box-shadow: inset 0 -1px 0 rgb(0 0 0 / .25); }
+  .side[data-collapsed] .side-top { margin-inline: -.45rem; padding: .45rem .3rem; }
+  .side-top .player-card { border-radius: 8px; transition: background-color var(--dur-fast) var(--ease); }
+  .side-top button.player-card:hover { background: rgb(255 255 255 / .08); }
+  .side-top .player-banner { display: none; }
+  .side-top :is(.player-title, .player-dd) { color: color-mix(in srgb, var(--pk-chrome-fg) 68%, transparent); }
+  .side-top .player-av { box-shadow: 0 0 0 2px rgb(255 255 255 / .12); }
+  .side-fold { color: color-mix(in srgb, var(--pk-chrome-fg) 70%, transparent); }
+  .side-fold:hover { background: rgb(255 255 255 / .1); color: var(--pk-chrome-fg); }
+  .side-me { box-shadow: 0 0 0 2px var(--pk-chrome), 0 0 0 3.5px rgb(255 255 255 / .22); }
+
+  /* the views: rows printed on the module; the open one is a latched graphite key with its icon lit */
+  .nv { border-radius: 9px; color: var(--text-2); font-weight: 600; }
+  .nv:not(.on):hover:not(:disabled) { background: var(--hover); color: var(--text); }
+  .nv:not(.on):active:not(:disabled) { background: var(--hover); }
+  .nv.on { background: var(--pk-chrome); color: var(--pk-chrome-fg); box-shadow: 0 2px 0 #000; }
+  .nv.on .i { color: var(--pk-band-i); }
+  &:not([data-scheme="light"]) .nv.on { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 70%, #000), 0 2px 0 #000; }
+  .nv-b { border-radius: 5px; font-family: var(--font-mono); font-weight: 700; }
+  .nv-b.t-run:empty { border-radius: 50%; }
+  /* as a grid the views are program keys */
+  &[data-nav="grid"] .nv:not(.on) { background: linear-gradient(to bottom, color-mix(in srgb, #fff 14%, var(--surface-2)), var(--surface-2));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--line) 75%, #000), 0 2px 0 color-mix(in srgb, var(--line) 55%, #000); }
+  &[data-nav="grid"] .nv:not(.on):hover:not(:disabled) { background: linear-gradient(to bottom, color-mix(in srgb, #fff 26%, var(--surface-2)), var(--surface-2));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--line) 75%, #000), 0 2px 0 color-mix(in srgb, var(--line) 55%, #000); }
+  &[data-nav="grid"] .nv:not(.on):active:not(:disabled) { translate: 0 2px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--line) 75%, #000); }
+
+  /* section labels are printed on the module, the way the bands are */
+  :is(.side-h, .side-sub-h) { font-size: .7rem; font-weight: 700; letter-spacing: .11em; text-transform: uppercase; color: var(--text-3); }
+  .side-prof-list { border-radius: 10px; background: color-mix(in srgb, var(--text) 4%, var(--surface)); box-shadow: inset 0 1px 2px rgb(0 0 0 / .12), inset 0 0 0 1px var(--line); }
+  .side-p { border-radius: 7px; }
+  .side:not([data-collapsed]) .side-p.on { background: var(--pk-chrome); color: var(--pk-chrome-fg); box-shadow: 0 2px 0 #000; }
+  .side-p .pthumb-mini { border-radius: 5px; }
+  .side-next { color: var(--text-3); }
+
+  /* ── Library ── */
+  .lib-hero { border-radius: var(--radius); box-shadow: var(--pk-card); }
+  /* the kicker is a small graphite label */
+  .lib-hero-k { display: inline-flex; align-items: center; gap: .55rem; padding: .35rem .65rem; border-radius: 6px; background: var(--pk-chrome); color: var(--pk-chrome-fg);
+    font-size: .7rem; font-weight: 700; letter-spacing: .11em; }
+  .lib-hero-k::after { content: ""; width: 1.2em; height: .62em; opacity: .3; background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 5px); }
+  .lib-chips-sep { background: var(--line-2); }
+  /* covers are modules; the lean (transform) stays Library's */
+  :is(.gcard-art, .gcard-glare, .gcard-skel) { border-radius: var(--radius); }
+  .gcard-art { box-shadow: 0 0 0 1px var(--line), 0 2px 0 var(--pk-lip), 0 10px 24px var(--pk-shade); }
+  .gcard:hover .gcard-art { box-shadow: 0 0 0 1px var(--line-2), 0 2px 0 var(--pk-lip), var(--shadow-lg); }
+  .gcard.running .gcard-art { box-shadow: 0 0 0 2px var(--ok), 0 2px 0 var(--pk-lip), var(--shadow-lg); }
+  .gcard-t { font-weight: 600; }
+  .gcard-fav { border-radius: 6px; background: var(--pk-chrome); color: var(--pk-disp-hot); box-shadow: 0 0 0 1px rgb(0 0 0 / .3); }
+  .gcard-st { font-size: .68rem; box-shadow: inset 0 1px 2px rgb(0 0 0 / .25), 0 0 0 2px var(--pk-chrome); }
+  .gcard-st:is(.st-downloading, .st-installing) { --pk-d: var(--pk-disp-hot); --pk-df: #2a1a00; }
+  .gcard-st.st-broken { --pk-d: var(--pk-disp-bad); --pk-df: #2b0b02; }
+  .gcard-prog { border-radius: 3px; background: var(--pk-chrome); box-shadow: 0 0 0 1px rgb(0 0 0 / .3); }
+  /* Play on a cover is a small orange key (its size change on hover is Library's) */
+  .gcard-play { border-radius: var(--radius-sm); color: var(--on-accent);
+    background: linear-gradient(to bottom, color-mix(in srgb, #fff var(--pk-pri-hl), var(--accent)), var(--accent));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 62%, #000), 0 3px 0 color-mix(in srgb, var(--accent) 52%, #000), 0 6px 14px rgb(0 0 0 / .35); }
+
+  /* ── game page: the banner is a module, not a full-width strip ── */
+  .gp { padding-top: var(--s-4); }
+  .gp-hero { margin: 0; border-radius: var(--radius); box-shadow: var(--pk-card); }
+  .gp-hero::after { background: linear-gradient(0deg, rgb(0 0 0 / .5), transparent 55%); }
+  .gp-hero-logo { left: var(--s-6); }
+  .gp-art-btn { right: var(--s-3); }
+  .gp-bar { margin-top: 0; }
+  .gp-status { border-radius: var(--radius); box-shadow: var(--pk-card); }
+
+  /* ── Downloads, Storage, Accounts ── */
+  .dl-art, .size-ico { border-radius: 6px; }
+  .drive { border-radius: var(--radius); background: var(--surface); box-shadow: var(--pk-card); }
+  .drive:hover { box-shadow: 0 0 0 1px var(--line-3), 0 2px 0 var(--pk-lip), 0 10px 24px var(--pk-shade); }
+  .drive.on { box-shadow: 0 0 0 2px var(--pk-sel), 0 2px 0 var(--pk-lip), 0 10px 24px var(--pk-shade); }
+  .drive-t { font-weight: 700; }
+  .drive-bar { background: var(--surface-2); box-shadow: inset 0 1px 2px rgb(0 0 0 / .2), inset 0 0 0 1px var(--line); }
+  .size-bar { border-radius: 2px; }
+  .acct { border-radius: 10px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line); }
+  .acct.on { box-shadow: inset 0 0 0 2px var(--ok); }
+
+  /* ── Settings and dialogs ── */
+  .theme-pick { border-radius: 10px; background: var(--bg-2); }
+  .theme-pick.on { box-shadow: inset 0 0 0 2px var(--pk-sel); }
+  .theme-sw { border-radius: 6px; }
+  .cand-h { display: flex; align-items: center; gap: .55rem; margin-bottom: .3rem; padding: .35rem .6rem; border-radius: 6px; background: var(--pk-chrome); color: var(--pk-chrome-fg);
+    font-size: .7rem; font-weight: 700; letter-spacing: .11em; }
+  .cand-h::after { content: ""; width: 1.2em; height: .62em; margin-left: auto; opacity: .3; background: repeating-linear-gradient(90deg, currentColor 0 2px, transparent 2px 5px); }
+  .art-edit-pic { border-radius: 10px; }
+}
+
+/* scrollbars: a line-coloured thumb */
+[data-theme="pocket"] ::-webkit-scrollbar-thumb { background-color: var(--line-2); border-radius: 9px; }
+[data-theme="pocket"] ::-webkit-scrollbar-thumb:hover { background-color: var(--line-3); }
+[data-theme="pocket"] ::-webkit-scrollbar-thumb:active { background-color: var(--accent); }
+
+/* nobody looking (lib/idle.ts): the blinking and pulsing dots hold still, so nothing draws behind a game */
+[data-theme="pocket"][data-idle] :is(.tb-playing-dot, .side-p-run, .play.running .play-btn > .i:first-child) { animation: none; }

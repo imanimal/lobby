@@ -1,0 +1,312 @@
+/* themes/dot-shell.css: Dot Matrix, part 2: the window (backdrop, title bar, sidebar, Play, page header, decoration).
+   Tokens are in dot-kit.css; the rules are in docs/theme-dot.md. Owner: THEME area.
+
+   The window is one perforated black panel: the dot grid runs behind the title bar, the sidebar and the view, lined
+   up so it reads as one sheet (the view's grid starts at the view's corner, and so does the backdrop's). The sidebar
+   is a stack of slabs on that ground: account, game, views, profiles, a small display plate, and Play as the one
+   white pill. Page titles are dot matrix with a dotted rule under them. Red marks what is live: the open view, the
+   active profile, the running game, a running count. */
+
+[data-theme="dot"] {
+  /* a hovered row, and the hairline a hovered card gets */
+  --ds-row: #161616;
+  --ds-hair: color-mix(in srgb, var(--w0) 55%, transparent);
+  /* light strip segments: short rounded dashes as a mask (6x3 for small strips, 12x4 for Play) */
+  --ds-seg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 3' preserveAspectRatio='none'%3E%3Crect width='4' height='3' rx='1.5'/%3E%3C/svg%3E");
+  --ds-seg-lg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 4' preserveAspectRatio='none'%3E%3Crect x='1' width='10' height='4' rx='2'/%3E%3C/svg%3E");
+  /* Play's triangle drawn in dots, seven rows like the letters beside it */
+  --ds-tri: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7'%3E%3Ccircle cx='2.6' cy='0.5' r='0.4'/%3E%3Ccircle cx='2.6' cy='1.5' r='0.4'/%3E%3Ccircle cx='3.6' cy='1.5' r='0.4'/%3E%3Ccircle cx='2.6' cy='2.5' r='0.4'/%3E%3Ccircle cx='3.6' cy='2.5' r='0.4'/%3E%3Ccircle cx='4.6' cy='2.5' r='0.4'/%3E%3Ccircle cx='2.6' cy='3.5' r='0.4'/%3E%3Ccircle cx='3.6' cy='3.5' r='0.4'/%3E%3Ccircle cx='4.6' cy='3.5' r='0.4'/%3E%3Ccircle cx='5.6' cy='3.5' r='0.4'/%3E%3Ccircle cx='2.6' cy='4.5' r='0.4'/%3E%3Ccircle cx='3.6' cy='4.5' r='0.4'/%3E%3Ccircle cx='4.6' cy='4.5' r='0.4'/%3E%3Ccircle cx='2.6' cy='5.5' r='0.4'/%3E%3Ccircle cx='3.6' cy='5.5' r='0.4'/%3E%3Ccircle cx='2.6' cy='6.5' r='0.4'/%3E%3C/svg%3E");
+  /* the logo as a 5 by 5 dot panel: the top half unlit, the bottom half lit, a dot in the corner the signal colours */
+  --ds-brand: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cg fill-opacity='.34'%3E%3Ccircle cx='6' cy='6' r='1.55'/%3E%3Ccircle cx='10' cy='6' r='1.55'/%3E%3Ccircle cx='14' cy='6' r='1.55'/%3E%3Ccircle cx='6' cy='10' r='1.55'/%3E%3Ccircle cx='14' cy='10' r='1.55'/%3E%3Ccircle cx='6' cy='14' r='1.55'/%3E%3Ccircle cx='10' cy='14' r='1.55'/%3E%3Ccircle cx='14' cy='14' r='1.55'/%3E%3Ccircle cx='6' cy='18' r='1.55'/%3E%3Ccircle cx='10' cy='18' r='1.55'/%3E%3Ccircle cx='14' cy='18' r='1.55'/%3E%3C/g%3E%3Ccircle cx='6' cy='2' r='1.55'/%3E%3Ccircle cx='10' cy='2' r='1.55'/%3E%3Ccircle cx='14' cy='2' r='1.55'/%3E%3Ccircle cx='2' cy='6' r='1.55'/%3E%3Ccircle cx='18' cy='6' r='1.55'/%3E%3Ccircle cx='2' cy='10' r='1.55'/%3E%3Ccircle cx='18' cy='10' r='1.55'/%3E%3Ccircle cx='2' cy='14' r='1.55'/%3E%3Ccircle cx='18' cy='14' r='1.55'/%3E%3Ccircle cx='2' cy='18' r='1.55'/%3E%3Ccircle cx='18' cy='18' r='1.55'/%3E%3Ccircle cx='10' cy='10' r='1.55'/%3E%3C/svg%3E");
+  /* the ticker plate: a level trace (columns lit one, three or five dots tall, unlit dots at 20%) and the dot screen
+     it shows through */
+  --ds-meter: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='10'%3E%3Crect width='96' height='10' fill-opacity='.2'/%3E%3Cpath d='M0 4h2v2h-2zM2 2h2v6h-2zM4 0h2v10h-2zM6 2h2v6h-2zM8 4h2v2h-2zM10 4h2v2h-2zM12 2h2v6h-2zM14 2h2v6h-2zM16 0h2v10h-2zM18 0h2v10h-2zM20 2h2v6h-2zM22 4h2v2h-2zM24 4h2v2h-2zM26 2h2v6h-2zM28 4h2v2h-2zM30 2h2v6h-2zM32 0h2v10h-2zM34 2h2v6h-2zM36 2h2v6h-2zM38 4h2v2h-2zM40 4h2v2h-2zM42 4h2v2h-2zM44 2h2v6h-2zM46 0h2v10h-2zM48 0h2v10h-2zM50 2h2v6h-2zM52 4h2v2h-2zM54 2h2v6h-2zM56 2h2v6h-2zM58 4h2v2h-2zM60 4h2v2h-2zM62 2h2v6h-2zM64 0h2v10h-2zM66 2h2v6h-2zM68 4h2v2h-2zM70 4h2v2h-2zM72 2h2v6h-2zM74 0h2v10h-2zM76 0h2v10h-2zM78 2h2v6h-2zM80 2h2v6h-2zM82 4h2v2h-2zM84 4h2v2h-2zM86 2h2v6h-2zM88 4h2v2h-2zM90 4h2v2h-2zM92 2h2v6h-2zM94 2h2v6h-2z'/%3E%3C/svg%3E");
+  --ds-screen: radial-gradient(circle at 1px 1px, #000 .62px, transparent .95px) 0 0 / 2px 2px;
+  /* rings of dots seen through the panel, like a part inside the device */
+  --ds-ring: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-dasharray='0 4.6'%3E%3Ccircle cx='100' cy='100' r='98'/%3E%3Ccircle cx='100' cy='100' r='66'/%3E%3Ccircle cx='100' cy='100' r='34' stroke-dasharray='0 3.4'/%3E%3C/svg%3E");
+
+  /* ── the ground: one dot grid behind the whole window, lined up with the view's corner ── */
+  .app { background: var(--k0); }
+  .backdrop { display: block; position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; contain: strict;
+    background: var(--grid), var(--k0); background-position: var(--side-w) var(--title-h); }
+  .app[data-side="rail"] > .backdrop { background-position: var(--side-rail) var(--title-h); }
+  &[data-sidebar="right"] .app > .backdrop { background-position: 0 var(--title-h); }
+  .backdrop-wall { display: none; }
+  .backdrop::after { --ds-ring-s: min(34rem, 72vh); content: ""; position: absolute; right: calc(-.3 * var(--ds-ring-s)); bottom: calc(-.32 * var(--ds-ring-s));
+    width: var(--ds-ring-s); height: var(--ds-ring-s); background: color-mix(in srgb, var(--w0) 5%, transparent);
+    -webkit-mask: var(--ds-ring) center / contain no-repeat; mask: var(--ds-ring) center / contain no-repeat; }
+  /* the rings stay on the view's side */
+  &[data-sidebar="right"] .backdrop::after { right: auto; left: calc(-.3 * var(--ds-ring-s)); }
+
+  /* ── title bar: on the grid, a hairline under it ── */
+  .titlebar { background: none; }
+  .tb-l { padding-left: .85rem; }
+  .brand { margin-right: .35rem; }
+  .brand-mark { width: 18px; height: 18px; background: radial-gradient(circle at 90% 10%, var(--sig) 0 2.3px, var(--text) 2.6px);
+    -webkit-mask: var(--ds-brand) center / contain no-repeat; mask: var(--ds-brand) center / contain no-repeat; }
+  .tb-k { border-radius: 50%; color: var(--text-2); }
+  .tb-k:hover:not(:disabled) { background: var(--k3); color: var(--text); }
+  .tb-k:active:not(:disabled) { background: var(--k4); }
+  .tb-k:disabled { opacity: .35; }
+  /* the breadcrumb: small mono caps, a dot between the parts */
+  .crumb { margin-left: .35rem; font-family: var(--f-label); font-size: .68rem; font-weight: 400; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+  .crumb-b { height: 1.75rem; padding: 0 .55rem; border-radius: 999px; color: var(--text-2); }
+  .crumb-b:hover { background: var(--k3); color: var(--text); }
+  .crumb-game, .crumb-view { color: var(--text); font-weight: 700; }
+  .crumb-dd { width: .7rem; height: .7rem; color: var(--text-3); }
+  .crumb-sep:not(.crumb-sep-b) { width: .7rem; height: .7rem; opacity: 1; background: radial-gradient(circle, var(--line-3) 1.4px, transparent 1.9px); }
+  .crumb-sep:not(.crumb-sep-b) > * { display: none; }
+  .crumb-sep-b { width: 1.75rem; height: 1.75rem; border-radius: 50%; color: var(--text-3); }
+  .crumb-sep-b:hover { background: var(--k3); color: var(--text); }
+  /* the search box that opens the palette: a slab pill with a mono caps prompt */
+  .tb-search { height: 1.95rem; padding: 0 .3rem 0 .8rem; border-radius: 999px; background: var(--k2); color: var(--text-3); box-shadow: inset 0 0 0 1px var(--line); }
+  .tb-search:hover { color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line-3); }
+  .tb-search .i { width: .9rem; height: .9rem; }
+  .tb-search-t { font-family: var(--f-label); font-size: .66rem; letter-spacing: .08em; text-transform: uppercase; }
+  /* what the app waits on: a hairline pill in mono caps, its progress a light strip along the bottom */
+  .tb-act { height: 1.75rem; padding: 0 .75rem; gap: .45rem; border-radius: 999px; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line);
+    font-family: var(--f-label); font-size: .64rem; letter-spacing: .07em; text-transform: uppercase; }
+  .tb-act:hover { background: var(--k3); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .tb-act .i { width: .85rem; height: .85rem; }
+  .tb-act .spin { width: .75rem; height: .75rem; }
+  .tb-act-s, .tb-act-n { color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .tb-act.is-long { color: var(--text); }
+  .tb-act.is-long :is(.spin, .tb-act-s) { color: var(--warn); }
+  .act-head b { font-weight: 600; }
+  .act-s { font-family: var(--f-label); font-size: .72rem; }
+  /* the window keys; close is the one red fill */
+  .wk { width: 44px; color: var(--text-2); }
+  .wk:hover { background: var(--k3); color: var(--text); }
+  .wk-x:hover { background: #d71921; color: #fff; }
+
+  /* light strips for the waits inside these parts: unlit segments, lit ones filling from the start */
+  :is(.tb-act, .act-row, .side-p) > .wait-fill { inset: auto .75rem 2px; height: 2px; border-radius: 0; background: var(--seg-off);
+    -webkit-mask: var(--ds-seg) 0 0 / 6px 2px repeat-x; mask: var(--ds-seg) 0 0 / 6px 2px repeat-x; }
+  :is(.tb-act, .act-row, .side-p) > .wait-fill > .wait-fill-bar { background: var(--seg-on); }
+  .side-p > .wait-fill { inset: auto .9rem 3px; }
+
+  /* ── sidebar: slabs on the grid ── */
+  .side { background: none; }
+  .side-h { font-family: var(--f-label); font-size: .62rem; font-weight: 400; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+
+  /* the account */
+  .side-top .player-card { padding: 6px .6rem 6px 6px; column-gap: .6rem; border: 0; border-radius: var(--radius); background: var(--k2); box-shadow: none;
+    transition: box-shadow var(--dur-fast) var(--ease); }
+  .side-top .player-card:hover { background: var(--k2); box-shadow: inset 0 0 0 1px var(--ds-hair); }
+  .side-top .player-banner { display: none; }
+  .side-top .player-card .player-av { outline: 0; background: var(--k4); color: var(--text-2); box-shadow: 0 0 0 1px var(--line-2); }
+  .side-top .player-name { font-size: .93rem; font-weight: 600; color: var(--text); }
+  .side-top .player-title { margin-top: 1px; font-family: var(--f-label); font-size: .6rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+  .side-fold { border-radius: 50%; color: var(--text-3); }
+  .side-fold:hover { background: var(--k3); color: var(--text); }
+  .side-me { background: var(--k3); color: var(--text-3); box-shadow: 0 0 0 2px var(--k0), 0 0 0 3px var(--line-3); }
+
+  /* the current game: a slab, the icon's corners running parallel to the card's */
+  .side-game-cur { padding: 6px .65rem 6px 6px; gap: .65rem; border-radius: var(--radius); background: var(--k2); box-shadow: none; }
+  .side-game-cur:hover { background: var(--k2); box-shadow: inset 0 0 0 1px var(--ds-hair); }
+  .side-game-cur .gbadge { border-radius: 12px; }
+  .side-game-t { font-size: .95rem; font-weight: 600; }
+  .side-game-s { margin-top: 2px; font-family: var(--f-label); font-size: .6rem; letter-spacing: .07em; text-transform: uppercase; color: var(--text-3); }
+  /* a game running: the line under its name gets the signal dot */
+  .side:has(> .side-foot .play.running) .side-game-s::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: .4rem; border-radius: 50%;
+    background: var(--sig); vertical-align: .08em; }
+  .side-game-dd { color: var(--text-3); }
+  .side-game-add { border-radius: var(--radius); color: var(--text-2); font-weight: 600; box-shadow: none; border: 1.5px dotted var(--line-3); }
+  .side-game-add:hover { background: var(--k2); color: var(--text); box-shadow: none; border-color: var(--text-2); }
+  /* other games: a hairline pill with a mono caps label */
+  .side-games { padding: .3rem .4rem .3rem .75rem; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); }
+  .side-games-h { font-family: var(--f-label); font-size: .6rem; font-weight: 400; letter-spacing: .08em; text-transform: uppercase; }
+  .side-g.running::after { background: var(--sig); border-color: var(--k0); }
+  .side-g-more { border-radius: 50%; background: var(--k3); color: var(--text-2); font-family: var(--f-label); font-size: .62rem; font-weight: 700; }
+  .side-g-more:hover { background: var(--k4); color: var(--text); }
+
+  /* the views: rows in one slab. The open one is raised, white, and has the signal dot at its start */
+  .side-nav { gap: 2px; padding: 4px; border-radius: var(--radius); background: var(--k2); }
+  .nv { gap: .7rem; padding: 0 var(--s-2) 0 1.05rem; border-radius: 14px; color: var(--text-2); font-weight: 500; }
+  .nv .i { color: var(--text-3); }
+  .nv:hover:not(:disabled) { background: var(--ds-row); color: var(--text); }
+  .nv:hover:not(:disabled) .i { color: var(--text-2); }
+  .nv:active:not(:disabled) { background: var(--k3); }
+  .nv.on, .nv.on:hover:not(:disabled) { background: var(--k4); color: var(--text); font-weight: 600; box-shadow: none; }
+  .nv.on .i, .nv.on:hover:not(:disabled) .i { color: var(--text); }
+  .nv.on::before { content: ""; position: absolute; left: .42rem; top: calc(50% - 2.5px); width: 5px; height: 5px; border-radius: 50%; background: var(--sig);
+    animation: dsOn .28s step-end; }
+  .nv:disabled { opacity: .35; }
+  /* counts are tiny readouts: mono digits in a black window; a tone shows as a dot beside them */
+  .nv-b { --ds-tone: var(--text-3); display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 1.5rem; height: 1.15rem; padding: 0 .38rem;
+    border-radius: 999px; background: var(--k0); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2);
+    font-family: var(--f-label); font-size: .64rem; font-weight: 700; letter-spacing: .02em; animation: none; }
+  .nv-b.t-bad { --ds-tone: var(--bad); }
+  .nv-b.t-warn { --ds-tone: var(--warn); }
+  .nv-b.t-ok { --ds-tone: var(--ok); }
+  .nv-b.t-run { --ds-tone: var(--sig); }
+  .nv-b:is(.t-bad, .t-warn, .t-ok, .t-run)::before { content: ""; flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--ds-tone); }
+  .nv-b.t-run::before { animation: dsBlink 1.2s step-end infinite; }
+  /* no number: the badge is the dot itself */
+  .nv-b:empty { min-width: 0; width: 7px; height: 7px; padding: 0; background: var(--ds-tone); box-shadow: 0 0 0 2px var(--k2); }
+  .nv-b:empty::before { display: none; }
+  .nv-b.t-run:empty { width: 7px; height: 7px; animation: dsBlink 1.2s step-end infinite; }
+  .nv.on .nv-b:empty { box-shadow: 0 0 0 2px var(--k4); }
+  /* the grid: each view its own slab */
+  &[data-nav="grid"] .side-nav { gap: var(--s-1); padding: 0; border-radius: 0; background: none; }
+  &[data-nav="grid"] .nv { padding: 0 .75rem; border-radius: 16px; background: var(--k2); box-shadow: none; }
+  &[data-nav="grid"] .nv:hover:not(:disabled, .on) { background: var(--k2); box-shadow: inset 0 0 0 1px var(--ds-hair); }
+  &[data-nav="grid"] .nv.on, &[data-nav="grid"] .nv.on:hover:not(:disabled) { background: var(--k4); color: var(--text); box-shadow: none; }
+  /* the icon fills the tile's corner, so there the dot leads the name */
+  &[data-nav="grid"] .nv.on::before { display: none; }
+  &[data-nav="grid"] .nv.on .nv-t::before { content: ""; display: inline-block; width: 5px; height: 5px; margin-right: .4rem; border-radius: 50%;
+    background: var(--sig); vertical-align: .12em; animation: dsOn .28s step-end; }
+
+  /* profiles: a mono caps head with a dotted rule out to its key, then rows in one slab */
+  .side-prof-h { padding: 0 .1rem 0 .4rem; }
+  .side-prof-h .side-h { display: flex; align-items: center; gap: .55rem; }
+  .side-prof-h .side-h::after { content: ""; flex: 1; height: 2px; background: var(--rule); color: var(--line-2); }
+  .side-hk { border-radius: 50%; color: var(--text-3); }
+  .side-hk:hover { background: var(--k3); color: var(--text); }
+  .side-prof-list { gap: 2px; padding: 4px; border-radius: var(--radius); background: var(--k2); box-shadow: none; }
+  .side-prof-wait { border-radius: 14px; background: var(--k3); }
+  .side-p { position: relative; border-radius: 14px; color: var(--text-2); font-weight: 500; }
+  .side-p:hover { background: var(--ds-row); color: var(--text); }
+  .side-p.on { background: var(--k4); color: var(--text); font-weight: 600; box-shadow: none; }
+  .side-p .pthumb-mini { border-radius: 50%; }
+  /* the active one: the check becomes the signal dot */
+  .side-p-on { width: 6px; height: 6px; margin: 0 .35rem 0 .2rem; border-radius: 50%; background: var(--sig); animation: dsOn .28s step-end; }
+  .side-p-on > * { display: none; }
+  .side-p-k { color: inherit; }
+  .side-p-add { color: var(--text-3); font-weight: 500; }
+  .side-p-add .side-p-plus { border-radius: 50%; box-shadow: none; border: 1.5px dotted var(--line-3); }
+  .side-p-add:hover .side-p-plus { border-color: var(--text-2); }
+  .side-p-more { border-radius: 12px; color: var(--text-3); }
+  .side-p-more:hover { background: var(--ds-row); color: var(--text); }
+
+  /* folded to a rail: the views stay one tall slab of round keys; the open one's dot sits under its icon */
+  .side[data-collapsed] .side-nav { padding: 4px; border-radius: 1.4rem; background: var(--k2); }
+  .side[data-collapsed] .nv { border-radius: 50%; }
+  .side[data-collapsed] .nv.on::before { display: block; left: calc(50% - 2px); top: auto; bottom: 2px; width: 4px; height: 4px; }
+  .side[data-collapsed] .nv-b:empty { min-width: 0; height: 7px; padding: 0; top: .4rem; right: .4rem; }
+  .side[data-collapsed] .side-p.on .pthumb { box-shadow: 0 0 0 2px var(--k0), 0 0 0 3px var(--w1); }
+  .side[data-collapsed] .side-p.on .side-p-on { display: block; position: absolute; top: 1px; right: 1px; margin: 0; box-shadow: 0 0 0 2px var(--k0); }
+
+  /* ── the plate above Play: a small dot display, a level trace ticking along over a mono caps line ── */
+  .glyphs { height: 10px; min-width: 2rem; background: currentColor;
+    -webkit-mask: var(--ds-screen), var(--ds-meter) 0 0 / 96px 10px repeat-x; mask: var(--ds-screen), var(--ds-meter) 0 0 / 96px 10px repeat-x;
+    -webkit-mask-composite: source-in; mask-composite: intersect; }
+  .side-deco { display: flex; flex-direction: column; justify-content: center; gap: 4px; margin-top: auto; padding: 6px .8rem; border-radius: 14px;
+    background: var(--k0); color: var(--line-3); box-shadow: inset 0 0 0 1px var(--line); }
+  .side-deco .glyphs.run { display: block; flex: none; animation: dsTick 9.6s steps(48) infinite; }
+  .side-deco .glyphs.rev { display: none; }
+  .side-deco-m { font-family: var(--f-label); font-size: .6rem; line-height: 1.2; letter-spacing: .1em; text-transform: uppercase; color: var(--text-3);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .side-deco + .side-foot { margin-top: 0; }
+
+  /* ── Play: a white pill with its label in dot matrix; More is the other half of the same pill ── */
+  .play { gap: 3px; }
+  .play-btn.btn { height: 3.2rem; padding: 0 1.1rem; gap: .65rem; border-radius: 999px; font-size: 1em; overflow: hidden; }
+  .play:has(.play-more) .play-btn.btn { border-radius: 1.6rem .55rem .55rem 1.6rem; }
+  .play-btn.btn .btn-t { font-family: var(--f-dot); font-variation-settings: var(--dot-var); font-size: 1.45rem; font-weight: 800; line-height: 1.25;
+    letter-spacing: .06em; text-transform: uppercase; }
+  .play-btn.btn-primary { background: var(--inv); color: var(--inv-ink); box-shadow: none; }
+  .play-btn.btn-primary:hover:not(:disabled) { background: var(--inv-hover); color: var(--inv-ink); }
+  .play-btn.btn-primary:active:not(:disabled) { background: color-mix(in srgb, var(--inv-hover) 82%, var(--inv-ink)); }
+  .play-btn.btn-primary:not(.play-setup) > .i:first-child { width: 1rem; height: 1rem; margin: 0; background: currentColor;
+    -webkit-mask: var(--ds-tri) center / contain no-repeat; mask: var(--ds-tri) center / contain no-repeat; }
+  .play-btn.btn-primary:not(.play-setup) > .i:first-child > * { display: none; }
+  .play-btn.play-setup { padding: 0 1.2rem; }
+  .play-btn.play-setup .btn-t { font-size: 1.25rem; }
+  /* a wait with a known amount inside Play (setting up the loader): a strip in the pill's own ink */
+  .play-btn > .wait-fill { inset: auto 1.3rem .45rem; height: 4px; border-radius: 0; background: color-mix(in srgb, currentColor 22%, transparent);
+    -webkit-mask: var(--ds-seg-lg) 0 0 / 12px 4px repeat-x; mask: var(--ds-seg-lg) 0 0 / 12px 4px repeat-x; }
+  .play-btn > .wait-fill > .wait-fill-bar { background: currentColor; }
+  .play .ibtn.play-more { width: 3.2rem; height: auto; aspect-ratio: auto; align-self: stretch; padding: 0; border-radius: .55rem 1.6rem 1.6rem .55rem;
+    background: var(--inv); color: var(--inv-ink); box-shadow: none; }
+  .play .ibtn.play-more:hover:not(:disabled), .play .ibtn.play-more.on { background: var(--inv-hover); color: var(--inv-ink); }
+  /* running: black, a blinking red recording dot at the start, the timer in dot matrix. A long timer gives up the
+     front of the label, never the time */
+  .play.running .play-btn.btn { padding: 0 .8rem 0 1.75rem; gap: 0; opacity: 1; filter: none; cursor: default; color: var(--text); background: var(--k0);
+    box-shadow: inset 0 0 0 1px var(--line-2); }
+  .play.running .play-btn.btn > .i:first-child { position: absolute; left: .85rem; top: calc(50% - .29rem); width: .58rem; height: .58rem; margin: 0; border-radius: 50%;
+    background: var(--sig); -webkit-mask: none; mask: none; animation: dsBlink 1.6s step-end infinite; }
+  .play.running .play-btn.btn > .i:first-child > * { display: none; }
+  .play.running .play-btn.btn .btn-t { font-size: 1.12rem; letter-spacing: 0; direction: rtl; }
+  /* starting: black, and a light strip along the bottom fills one segment at a time */
+  .play.starting .play-btn.btn { padding-bottom: .3rem; opacity: 1; filter: none; cursor: progress; color: var(--text); background: var(--k0);
+    box-shadow: inset 0 0 0 1px var(--line-2); }
+  .play.starting .play-btn.btn > .spin { display: none; }
+  .play.starting .play-btn.btn::after { content: ""; position: absolute; left: 1.3rem; right: 1.3rem; top: auto; bottom: .5rem; width: auto; height: 4px;
+    border: 0; border-radius: 0; box-shadow: none; opacity: 1; transform: none; transition: none;
+    background: linear-gradient(var(--seg-on) 0 0) 0 0 / 50% 100% no-repeat var(--seg-off);
+    -webkit-mask: var(--ds-seg-lg) 0 0 / calc(100% / 12) 100% round no-repeat; mask: var(--ds-seg-lg) 0 0 / calc(100% / 12) 100% round no-repeat;
+    animation: dsFill 1.56s steps(13, jump-none) infinite; }
+  .play:is(.running, .starting) .ibtn.play-more { color: var(--text); background: var(--k0); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .play:is(.running, .starting) .ibtn.play-more:hover:not(:disabled), .play:is(.running, .starting) .ibtn.play-more.on { color: var(--text); background: var(--k3); }
+  /* Home's big Play */
+  .play-big .play-btn.btn { height: 3.6rem; padding-inline: 1.4rem; }
+  .play-big:has(.play-more) .play-btn.btn { border-radius: 1.8rem .55rem .55rem 1.8rem; }
+  .play-big .play-btn.btn .btn-t { font-size: 1.8rem; }
+  .play-big .play-btn.btn-primary:not(.play-setup) > .i:first-child { width: 1.25rem; height: 1.25rem; }
+  .play-big .ibtn.play-more { width: 3.6rem; border-radius: .55rem 1.8rem 1.8rem .55rem; }
+  .play-big.running .play-btn.btn { padding: 0 1.1rem 0 2.1rem; }
+  .play-big.running .play-btn.btn > .i:first-child { left: 1.05rem; top: calc(50% - .33rem); width: .66rem; height: .66rem; }
+  .play-big.running .play-btn.btn .btn-t { font-size: 1.4rem; }
+  /* the rail: Play alone, a round pill; running is the dot, starting the strip across the middle */
+  .side[data-collapsed] .play:has(.play-more) .play-btn.btn, .side[data-collapsed] .play .play-btn.btn { border-radius: 999px; }
+  .side[data-collapsed] .play.running .play-btn.btn { padding: 0; }
+  .side[data-collapsed] .play.running .play-btn.btn > .i:first-child { position: static; }
+  .side[data-collapsed] .play.starting .play-btn.btn { padding: 0; }
+  .side[data-collapsed] .play.starting .play-btn.btn::after { left: .6rem; right: .6rem; top: calc(50% - 2px); bottom: auto; }
+
+  /* ── the view: no frame of its own, the grid shows through; a new screen blinks on ── */
+  .view { background: none; animation: dsView .15s steps(3, jump-start); scroll-padding-top: 6.5rem; }
+  .page:has(> .page-h) { padding-top: 0; }
+  .nogame h1 { font-family: var(--f-dot); font-variation-settings: var(--dot-var); font-size: 2rem; font-weight: 700; line-height: 1.1; letter-spacing: .02em; text-transform: uppercase; }
+
+  /* ── page header: a black strip of the same grid (it starts at the view's corner, so the dots line up), a dot-matrix
+     title, mono caps under it, a dotted rule along the bottom and the title again as huge faint dots behind ── */
+  .page-h { position: sticky; top: 0; z-index: 6; margin: 0 calc(-1 * var(--inset-page)); padding: var(--s-5) var(--inset-page) var(--s-4); gap: var(--s-3);
+    background: var(--grid), var(--k0); }
+  .page-h::after { content: ""; position: absolute; left: var(--inset-page); right: var(--inset-page); bottom: 0; height: 2px; color: var(--line-2); background: var(--rule);
+    pointer-events: none; }
+  .page-h.is-stuck { padding-block: var(--s-2) var(--s-3); }
+  .page-h-row { align-items: flex-end; gap: var(--s-3) var(--s-4); }
+  .page-h h1 { gap: .7rem; font-family: var(--f-dot); font-variation-settings: var(--dot-var); font-size: 2.15rem; font-weight: 700; line-height: 1; letter-spacing: .02em;
+    text-transform: uppercase; }
+  .page-h h1 > span { min-width: 0; overflow-wrap: anywhere; }
+  .page-h h1 .i { box-sizing: content-box; width: 1.05rem; height: 1.05rem; padding: .55rem; border-radius: 50%; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .page-h-sub { margin-top: .6rem; font-family: var(--f-label); font-size: .68rem; line-height: 1.5; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+  .page-h-a, .page-h-more { gap: .5rem; }
+  .page-h-ghost { display: flex; align-items: center; position: absolute; top: 0; bottom: 0; right: var(--inset-page); z-index: -1; max-width: calc(100% - 2 * var(--inset-page));
+    overflow: hidden; pointer-events: none; white-space: nowrap; color: color-mix(in srgb, var(--w0) 6%, transparent);
+    font-family: var(--f-dot); font-variation-settings: var(--dot-var); font-size: 6.2rem; font-weight: 900; line-height: 1; letter-spacing: .02em; text-transform: uppercase; }
+}
+
+/* short windows: with the names hidden, the open view's dot sits under its icon */
+@container app (max-height: 40rem) {
+  [data-theme="dot"] .side:not([data-collapsed]) .nv.on::before { display: block; left: calc(50% - 2px); top: auto; bottom: 2px; width: 4px; height: 4px; }
+}
+
+/* a narrow window shrinks the search box to its icon (shell.css); keep that icon in the middle */
+@container app (max-width: 50rem) {
+  [data-theme="dot"] .tb-search { padding: 0; }
+}
+
+/* nobody looking (lib/idle.ts: the window is in the background or a game runs): the ticker holds still, and the
+   blinking dots stay lit */
+[data-theme="dot"][data-idle] .glyphs.run { animation-play-state: paused; }
+[data-theme="dot"][data-idle] :is(.play.running .play-btn > .i:first-child, .nv-b.t-run) { animation: none; }
+[data-theme="dot"][data-idle] .nv-b.t-run::before { animation: none; }
+/* interface animations off: Starting's strip is a loading indicator, so it keeps filling like the kit's spinners */
+html[data-theme="dot"]:is([data-motion="reduced"], [data-motion="0"]) .play.starting .play-btn::after { animation-duration: 1.56s !important; animation-iteration-count: infinite !important; }
+
+@keyframes dsBlink { 50% { opacity: 0; } }
+/* a dot that turns on blinks twice, like a lamp, instead of fading in */
+@keyframes dsOn { 0% { opacity: 0; } 25% { opacity: 1; } 50% { opacity: 0; } 75% { opacity: 1; } }
+@keyframes dsTick { to { -webkit-mask-position: 0 0, -96px 0; mask-position: 0 0, -96px 0; } }
+@keyframes dsFill { from { background-size: 0% 100%; } to { background-size: 100% 100%; } }
+@keyframes dsView { from { opacity: 0; } }
+
+/* ── light: the same device in white. Running and Starting turn to a white slab; the plate is white too ── */
+[data-theme="dot"][data-scheme="light"] {
+  --ds-row: var(--k3);
+  .play.running .play-btn.btn, .play.starting .play-btn.btn, .play:is(.running, .starting) .ibtn.play-more { background: var(--k2); }
+  .side-deco { background: var(--k2); box-shadow: inset 0 0 0 1px var(--line-2); }
+}

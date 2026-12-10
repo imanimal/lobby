@@ -1,0 +1,570 @@
+//! The library: everything every source found, merged with the user's own settings, plus the app's shared state.
+//!
+//! A full scan reads the slow things (appinfo.vdf, every account's localconfig, the registry's program list, the
+//! Modrinth database). Steam writes its appmanifests while it downloads, so a change there only re-reads the
+//! manifests and puts the list together again.
+
+use crate::model::{now, Added, Candidate, Extra, Game, Library, Running, SourceInfo, SteamAccount};
+use crate::sources::{self, Found, Launch, Program};
+use crate::steam::{self, AppInfo};
+use crate::store::Store;
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, RwLock};
+use tauri::{AppHandle, Emitter};
+
+#[derive(Default)]
+pub struct Scan {
+    pub steam_root: Option<PathBuf>,
+    pub steam_libs: Vec<PathBuf>,
+    pub accounts: Vec<steam::Account>,
+    pub played: HashMap<String, HashMap<u32, steam::Played>>,
+    pub appinfo: HashMap<u32, AppInfo>,
+    /// Owned games from Steam's web API, per account (only with an API key).
+    pub owned: HashMap<String, Vec<(u32, String, u64)>>,
+    pub programs: Vec<Program>,
+    pub others: Vec<Found>,
+    pub steam_shortcuts: Vec<Found>,
+    pub candidates: Vec<Candidate>,
+    pub gachamod: bool,
+}
+
+pub struct App {
+    pub handle: AppHandle,
+    pub store: Store,
+    pub data_dir: PathBuf,
+    pub cache_dir: PathBuf,
+    pub scan: RwLock<Scan>,
+    /// Every item by id, with how to start it and where its art is.
+    pub found: RwLock<HashMap<String, Found>>,
+    pub games: RwLock<Vec<Game>>,
+    pub running: Mutex<HashMap<String, i64>>,
+    pub scanning: Mutex<bool>,
+}
+
+impl App {
+    pub fn new(handle: AppHandle, data_dir: PathBuf, cache_dir: PathBuf) -> Self {
+        Self {
+            handle,
+            store: Store::load(&data_dir),
+            data_dir,
+            cache_dir,
+            scan: RwLock::new(Scan::default()),
+            found: RwLock::new(HashMap::new()),
+            games: RwLock::new(Vec::new()),
+            running: Mutex::new(HashMap::new()),
+            scanning: Mutex::new(false),
+        }
+    }
+
+    pub fn emit<S: serde::Serialize + Clone>(&self, event: &str, payload: S) {
+        let _ = self.handle.emit(event, payload);
+    }
+
+    pub fn game(&self, id: &str) -> Option<Game> {
+        self.games.read().unwrap().iter().find(|g| g.id == id).cloned()
+    }
+
+    pub fn running_list(&self) -> Vec<Running> {
+        self.running.lock().unwrap().iter().map(|(id, since)| Running { id: id.clone(), since: *since }).collect()
+    }
+
+    /// Reads everything again, then puts the library together and sends it to the window.
+    pub fn full_scan(&self) {
+        {
+            let mut s = self.scanning.lock().unwrap();
+            if *s {
+                return;
+            }
+            *s = true;
+        }
+        let settings = self.store.settings();
+        let mut scan = Scan::default();
+        scan.programs = sources::programs();
+        scan.gachamod = sources::gachamod_installed(&scan.programs);
+        if let Some(root) = steam::root() {
+            scan.steam_libs = steam::libraries(&root);
+            scan.accounts = steam::accounts(&root);
+            for a in &scan.accounts {
+                scan.played.insert(a.id64.clone(), steam::played(&root, a.id32));
+                for sc in steam::shortcuts(&root, a.id32) {
+                    let id = format!("steamsc:{}", sources::hash(&sc.exe.to_lowercase()) & 0xffff_ffff);
+                    if scan.steam_shortcuts.iter().any(|f| f.id == id) {
+                        continue;
+                    }
+                    let mut f = Found::new(id, "steamshortcut", sc.name.clone());
+                    let exe = PathBuf::from(&sc.exe);
+                    f.exe = exe.exists().then(|| exe.clone());
+                    f.dir = Some(PathBuf::from(&sc.dir)).filter(|d| !d.as_os_str().is_empty());
+                    f.launch = Some(Launch::Shell { target: sc.exe.clone(), args: sc.args.clone(), dir: f.dir.clone() });
+                    f.last_played = sc.last_played;
+                    f.launcher = Some("Steam".into());
+                    for (kind, suffix) in [("cover", "p"), ("hero", "_hero"), ("logo", "_logo"), ("header", "")] {
+                        for ext in ["png", "jpg"] {
+                            let p = root.join("userdata").join(a.id32.to_string()).join("config").join("grid").join(format!("{}{suffix}.{ext}", sc.appid));
+                            if p.exists() {
+                                f.art.insert(kind.into(), p);
+                            }
+                        }
+                    }
+                    if !sc.icon.is_empty() && Path::new(&sc.icon).exists() {
+                        f.art.insert("icon".into(), PathBuf::from(&sc.icon));
+                    }
+                    scan.steam_shortcuts.push(f);
+                }
+            }
+            scan.appinfo = steam::appinfo(&root);
+            for a in &scan.accounts {
+                if let Some(list) = read_owned_cache(&self.cache_dir, &a.id64) {
+                    scan.owned.insert(a.id64.clone(), list);
+                }
+            }
+            scan.steam_root = Some(root);
+        }
+        let tmp = self.cache_dir.join("tmp");
+        let progs = &scan.programs;
+        let mut others = Vec::new();
+        others.extend(sources::epic());
+        others.extend(sources::hoyoplay());
+        others.extend(sources::gryphlink(progs));
+        others.extend(sources::riot());
+        others.extend(sources::battlenet(progs));
+        others.extend(sources::ubisoft(progs));
+        others.extend(sources::gog());
+        others.extend(sources::modrinth(progs, &tmp));
+        scan.others = others;
+
+        // shortcuts and programs not in a launcher: suggested games join the library by themselves once
+        let mut known: Vec<String> = Vec::new();
+        for f in scan.others.iter().chain(scan.steam_shortcuts.iter()) {
+            if let Some(d) = &f.dir {
+                known.push(d.to_string_lossy().to_lowercase());
+            }
+            if let Some(e) = &f.exe {
+                known.push(e.to_string_lossy().to_lowercase());
+            }
+        }
+        for lib in &scan.steam_libs {
+            known.push(lib.join("steamapps").to_string_lossy().to_lowercase());
+        }
+        let (added, dismissed): (Vec<Added>, Vec<String>) = self.store.read(|d| (d.added.clone(), d.dismissed.clone()));
+        for a in &added {
+            known.push(sources::stable_target(&a.target));
+        }
+        scan.candidates = sources::candidates(progs, &known, &settings.game_folders);
+        let fresh: Vec<Added> = scan
+            .candidates
+            .iter()
+            .filter(|c| c.suggested && !dismissed.contains(&c.id) && !added.iter().any(|a| a.id == c.id))
+            .map(|c| Added { id: c.id.clone(), name: c.name.clone(), target: c.target.clone(), args: c.args.clone(), dir: c.dir.clone(), icon: c.icon.clone(), kind: c.kind.clone() })
+            .collect();
+        if !fresh.is_empty() {
+            let ids: HashSet<String> = fresh.iter().map(|a| a.id.clone()).collect();
+            self.store.edit(|d| d.added.extend(fresh));
+            scan.candidates.retain(|c| !ids.contains(&c.id));
+        }
+        *self.scan.write().unwrap() = scan;
+        self.assemble();
+        *self.scanning.lock().unwrap() = false;
+    }
+
+    /// Re-reads Steam's manifests and puts the library together from what the last scan found.
+    pub fn assemble(&self) {
+        let scan = self.scan.read().unwrap();
+        let mut all: Vec<Found> = Vec::new();
+        let mut steam_ids = HashSet::new();
+        let updating = steam::updating_apps();
+        if scan.steam_root.is_some() {
+            let manifests = steam::manifests(&scan.steam_libs);
+            for m in manifests {
+                if steam::not_a_game(m.appid) || !steam_ids.insert(m.appid) {
+                    continue;
+                }
+                let info = scan.appinfo.get(&m.appid);
+                let kind = info.map(|i| i.kind.as_str()).unwrap_or("");
+                if kind == "tool" || kind == "config" {
+                    continue;
+                }
+                let name = info.map(|i| i.name.clone()).filter(|n| !n.is_empty()).unwrap_or(m.name.clone());
+                let mut f = steam_found(m.appid, name, kind, info);
+                f.installed = m.flags & 4 != 0 || m.size > 0;
+                f.dir = Some(m.dir.clone());
+                f.size = (m.size > 0).then_some(m.size);
+                f.last_played = m.last_played;
+                f.status = steam::status(&m, updating.contains(&m.appid));
+                if let Some(o) = &m.owner {
+                    f.owners.push(o.clone());
+                }
+                all.push(f);
+            }
+            // played and owned games that aren't installed
+            let mut extra: HashMap<u32, Found> = HashMap::new();
+            for a in &scan.accounts {
+                let played = scan.played.get(&a.id64);
+                let mut ids: Vec<(u32, Option<String>)> = played.map(|p| p.keys().map(|k| (*k, None)).collect()).unwrap_or_default();
+                if let Some(owned) = scan.owned.get(&a.id64) {
+                    ids.extend(owned.iter().map(|(id, n, _)| (*id, Some(n.clone()))));
+                }
+                for (id, owned_name) in ids {
+                    if steam_ids.contains(&id) || steam::not_a_game(id) {
+                        continue;
+                    }
+                    let info = scan.appinfo.get(&id);
+                    let kind = info.map(|i| i.kind.as_str()).unwrap_or("");
+                    if !steam::is_game_kind(kind) && kind != "application" {
+                        continue;
+                    }
+                    let Some(name) = info.map(|i| i.name.clone()).filter(|n| !n.is_empty()).or(owned_name) else { continue };
+                    let f = extra.entry(id).or_insert_with(|| {
+                        let mut f = steam_found(id, name, kind, info);
+                        f.installed = false;
+                        f
+                    });
+                    if !f.owners.contains(&a.id64) {
+                        f.owners.push(a.id64.clone());
+                    }
+                }
+            }
+            let mut extra: Vec<Found> = extra.into_values().collect();
+            extra.sort_by_key(|f| f.steam_app);
+            all.extend(extra);
+            // playtime and last played from every account's localconfig, owners too
+            for f in all.iter_mut() {
+                let Some(id) = f.steam_app else { continue };
+                let mut mins = 0;
+                for a in &scan.accounts {
+                    if let Some(p) = scan.played.get(&a.id64).and_then(|m| m.get(&id)) {
+                        mins += p.minutes;
+                        f.last_played = f.last_played.max(p.last);
+                        if !f.owners.contains(&a.id64) {
+                            f.owners.push(a.id64.clone());
+                        }
+                    }
+                    if let Some((_, _, m)) = scan.owned.get(&a.id64).and_then(|o| o.iter().find(|(i, _, _)| *i == id)) {
+                        mins = mins.max(*m);
+                    }
+                }
+                f.playtime = (mins > 0).then_some(mins);
+            }
+        }
+        all.extend(scan.steam_shortcuts.iter().cloned());
+        all.extend(scan.others.iter().cloned());
+        let (added, users, sizes) = self.store.read(|d| (d.added.clone(), d.games.clone(), d.sizes.clone()));
+        // one card per program, and one per game: a second shortcut with the game's name (a mod's .bat beside its
+        // exe) becomes another way to start it
+        let mut other_ways: HashMap<String, Vec<Extra>> = HashMap::new();
+        let mut by_name: HashMap<String, String> = HashMap::new();
+        let mut targets = HashSet::new();
+        for a in &added {
+            // a shortcut Lobby took in by itself before it knew the program only sets the game up
+            if a.id.starts_with("lnk:") && sources::setup_only(&a.target) {
+                continue;
+            }
+            if !targets.insert(format!("{}|{}", sources::stable_target(&a.target), a.args.to_lowercase())) {
+                continue;
+            }
+            if let Some(first) = by_name.get(&name_key(&a.name)) {
+                let target = sources::current_target(&a.target);
+                let label = format!("Start with {}", Path::new(&target).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| a.name.clone()));
+                other_ways.entry(first.clone()).or_default().push(Extra { id: format!("also:{}", a.id), label, target, args: a.args.clone(), kind: "play".into() });
+                continue;
+            }
+            by_name.insert(name_key(&a.name), a.id.clone());
+            all.push(added_found(a));
+        }
+        // a game installed through another launcher hides the Steam copy that isn't installed (Overwatch on Battle.net)
+        let elsewhere: HashSet<String> = all.iter().filter(|f| f.installed && f.source != "steam").map(|f| name_key(&f.name)).collect();
+        all.retain(|f| f.source != "steam" || f.installed || !elsewhere.contains(&name_key(&f.name)));
+
+        // programs that belong to games: XXMI quick starts and mod managers found among the shortcuts and the library
+        let mut tool_targets: HashMap<String, (String, String, String)> = HashMap::new();
+        for c in &scan.candidates {
+            tool_targets.entry(file_lower(&c.target)).or_insert((c.name.clone(), c.target.clone(), c.args.clone()));
+        }
+        for a in &added {
+            tool_targets.entry(file_lower(&a.target)).or_insert((a.name.clone(), a.target.clone(), a.args.clone()));
+        }
+        let xxmi: Vec<(String, String, String)> = scan
+            .candidates
+            .iter()
+            .map(|c| (&c.target, &c.args))
+            .chain(added.iter().map(|a| (&a.target, &a.args)))
+            .filter(|(_, args)| args.contains("--xxmi"))
+            .map(|(t, args)| (args.split("--xxmi").nth(1).unwrap_or("").split_whitespace().next().unwrap_or("").to_uppercase(), t.clone(), args.clone()))
+            .collect();
+
+        let mut games: Vec<Game> = Vec::with_capacity(all.len());
+        let mut found_map = HashMap::new();
+        for f in all {
+            let user = users.get(&f.id).cloned().unwrap_or_default();
+            let gachamod = if scan.gachamod && f.installed { sources::gachamod_id(f.exe.as_deref(), f.steam_app).or_else(|| hoyo_gachamod(&f.id)) } else { None };
+            let mut extras = other_ways.remove(&f.id).unwrap_or_default();
+            if let Some(g) = gachamod {
+                let importer = match g {
+                    "gi" => "GIMI",
+                    "hsr" => "SRMI",
+                    "zzz" => "ZZMI",
+                    "ww" => "WWMI",
+                    "hi3" => "HIMI",
+                    "ef" => "EFMI",
+                    _ => "",
+                };
+                if let Some((_, target, args)) = xxmi.iter().find(|(imp, _, _)| !importer.is_empty() && imp == importer) {
+                    extras.push(Extra { id: "xxmi".into(), label: "Play with XXMI".into(), target: target.clone(), args: args.clone(), kind: "play".into() });
+                }
+            }
+            if let Some(app) = f.steam_app {
+                for (_, exe) in sources::GAME_TOOLS.iter().filter(|(a, _)| *a == app) {
+                    if let Some((name, target, args)) = tool_targets.get(*exe) {
+                        extras.push(Extra { id: format!("tool:{exe}"), label: format!("Open {name}"), target: target.clone(), args: args.clone(), kind: "tool".into() });
+                    }
+                }
+            }
+            let mut actions: Vec<&str> = Vec::new();
+            if f.installed {
+                actions.push("play");
+            } else if f.source == "steam" {
+                actions.push("install");
+            }
+            if f.open_in.is_some() {
+                actions.push("launcher");
+            }
+            if f.dir.as_ref().is_some_and(|d| d.exists()) {
+                actions.push("folder");
+            }
+            if f.source == "steam" {
+                actions.extend(["store", "community"]);
+                if f.installed {
+                    actions.extend(["verify", "uninstall", "achievements"]);
+                }
+            } else if f.store_url.is_some() {
+                actions.push("store");
+            }
+            if f.installed && f.launch.is_some() {
+                actions.push("shortcut");
+            }
+            if f.id.starts_with("lnk:") || f.id.starts_with("manual:") {
+                actions.push("remove");
+            }
+            let size = f.size.or_else(|| f.dir.as_ref().and_then(|d| sizes.get(&d.to_string_lossy().to_lowercase()).map(|(b, _)| *b)));
+            let kind = f.kind.clone();
+            let last = f.last_played.max(user.tracked_last);
+            let playtime = match (f.playtime, user.tracked_minutes) {
+                (Some(p), t) if f.source == "steam" => Some(p.max(t)),
+                (p, t) => Some(p.unwrap_or(0) + t).filter(|v| *v > 0),
+            };
+            let g = Game {
+                id: f.id.clone(),
+                source: f.source.into(),
+                kind,
+                name: user.name.clone().filter(|n| !n.trim().is_empty()).unwrap_or_else(|| tidy_name(&f.name)),
+                installed: f.installed,
+                install_dir: f.dir.as_ref().map(|d| d.to_string_lossy().into_owned()),
+                exe: f.exe.as_ref().map(|d| d.to_string_lossy().into_owned()),
+                size,
+                last_played: last,
+                playtime,
+                owners: f.owners.clone(),
+                detail: f.detail.clone(),
+                launcher: f.launcher.clone(),
+                gachamod: gachamod.map(str::to_string),
+                store_url: f.store_url.clone(),
+                status: f.status.clone(),
+                actions: actions.into_iter().map(str::to_string).collect(),
+                steam_app: f.steam_app,
+                extras,
+                art_rev: sources::hash(&format!("{:?}{}", user.art, user.art_reset)) as u32,
+                user,
+            };
+            found_map.insert(f.id.clone(), f);
+            games.push(g);
+        }
+        games.sort_by(|a, b| sort_key(&a.name).cmp(&sort_key(&b.name)));
+        drop(scan);
+        *self.found.write().unwrap() = found_map;
+        *self.games.write().unwrap() = games;
+        let lib = self.library();
+        // a dev build keeps a copy of what it found, to check the scanners against this PC
+        #[cfg(debug_assertions)]
+        let _ = std::fs::write(self.cache_dir.join("library-debug.json"), serde_json::to_vec_pretty(&lib).unwrap_or_default());
+        self.emit("library", lib);
+    }
+
+    pub fn library(&self) -> Library {
+        let scan = self.scan.read().unwrap();
+        let games = self.games.read().unwrap().clone();
+        let signed = steam::signed_in_as();
+        let accounts = scan
+            .accounts
+            .iter()
+            .map(|a| SteamAccount {
+                id64: a.id64.clone(),
+                account_name: a.account_name.clone(),
+                persona: if a.persona.is_empty() { a.account_name.clone() } else { a.persona.clone() },
+                remembered: a.remembered,
+                signed_in: signed == Some(a.id32),
+                last_login: a.timestamp,
+                has_avatar: scan.steam_root.as_ref().and_then(|r| steam::avatar(r, &a.id64)).is_some(),
+                games: games.iter().filter(|g| g.owners.contains(&a.id64)).count(),
+            })
+            .collect();
+        let count = |s: &str| games.iter().filter(|g| g.source == s).count();
+        let prog = |n: &str| scan.programs.iter().find(|p| p.name.eq_ignore_ascii_case(n));
+        let sources = vec![
+            SourceInfo { id: "steam".into(), name: "Steam".into(), found: scan.steam_root.is_some(), games: count("steam"), exe: scan.steam_root.as_ref().map(|r| steam::exe(r).to_string_lossy().into()) },
+            SourceInfo { id: "epic".into(), name: "Epic Games".into(), found: prog("Epic Games Launcher").is_some(), games: count("epic"), exe: Some("com.epicgames.launcher://library".into()) },
+            SourceInfo { id: "hoyoplay".into(), name: "HoYoPlay".into(), found: prog("HoYoPlay").is_some(), games: count("hoyoplay"), exe: prog("HoYoPlay").and_then(|p| p.dir.as_ref()).map(|d| d.join("launcher.exe").to_string_lossy().into()) },
+            SourceInfo { id: "gryphline".into(), name: "GRYPHLINK".into(), found: prog("GRYPHLINK").is_some(), games: count("gryphline"), exe: prog("GRYPHLINK").and_then(|p| p.dir.as_ref()).map(|d| d.join("Launcher.exe").to_string_lossy().into()) },
+            SourceInfo { id: "riot".into(), name: "Riot Client".into(), found: count("riot") > 0, games: count("riot"), exe: None },
+            SourceInfo { id: "battlenet".into(), name: "Battle.net".into(), found: prog("Battle.net").is_some(), games: count("battlenet"), exe: prog("Battle.net").and_then(|p| p.icon.as_ref()).map(|d| d.to_string_lossy().into()) },
+            SourceInfo { id: "ubisoft".into(), name: "Ubisoft Connect".into(), found: prog("Ubisoft Connect").is_some(), games: count("ubisoft"), exe: Some("uplay://".into()) },
+            SourceInfo { id: "gog".into(), name: "GOG".into(), found: count("gog") > 0, games: count("gog"), exe: None },
+            SourceInfo { id: "modrinth".into(), name: "Modrinth App".into(), found: prog("Modrinth App").is_some(), games: count("modrinth"), exe: prog("Modrinth App").and_then(|p| p.dir.as_ref()).map(|d| d.join("Modrinth App.exe").to_string_lossy().into()) },
+            SourceInfo { id: "gachamod".into(), name: "gachamod".into(), found: scan.gachamod, games: games.iter().filter(|g| g.gachamod.is_some()).count(), exe: Some("gachamod://".into()) },
+        ];
+        let collections = self.store.read(|d| {
+            let mut c = d.collections.clone();
+            for g in d.games.values() {
+                for n in &g.collections {
+                    if !c.contains(n) {
+                        c.push(n.clone());
+                    }
+                }
+            }
+            c
+        });
+        Library { games, accounts, sources, collections }
+    }
+
+    pub fn candidates(&self) -> Vec<Candidate> {
+        let added = self.store.read(|d| d.added.iter().map(|a| a.id.clone()).collect::<Vec<_>>());
+        self.scan.read().unwrap().candidates.iter().filter(|c| !added.contains(&c.id)).cloned().collect()
+    }
+
+    pub fn set_running(&self, id: &str, on: bool) {
+        {
+            let mut r = self.running.lock().unwrap();
+            if on {
+                r.entry(id.to_string()).or_insert_with(now);
+            } else {
+                r.remove(id);
+            }
+        }
+        self.emit("running", self.running_list());
+    }
+}
+
+fn steam_found(appid: u32, name: String, kind: &str, info: Option<&AppInfo>) -> Found {
+    let mut f = Found::new(format!("steam:{appid}"), "steam", name);
+    f.detail = info.and_then(|i| i.developer.clone()).filter(|d| !d.is_empty());
+    f.kind = if kind == "application" { "app".into() } else { "game".into() };
+    f.launch = Some(Launch::Steam(appid));
+    f.open_in = Some(Launch::Shell { target: format!("steam://nav/games/details/{appid}"), args: String::new(), dir: None });
+    f.store_url = Some(format!("https://store.steampowered.com/app/{appid}"));
+    f.steam_app = Some(appid);
+    f.launcher = Some("Steam".into());
+    f
+}
+
+fn added_found(a: &Added) -> Found {
+    let mut f = Found::new(a.id.clone(), if a.id.starts_with("manual:") { "manual" } else { "shortcut" }, a.name.clone());
+    f.kind = if a.kind.is_empty() { "game".into() } else { a.kind.clone() };
+    let current = sources::current_target(&a.target);
+    let target = PathBuf::from(&current);
+    let is_file = target.is_absolute();
+    f.installed = !is_file || target.exists();
+    if target.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) && target.exists() {
+        f.exe = Some(target.clone());
+    }
+    let dir = if !a.dir.is_empty() { Some(PathBuf::from(&a.dir)) } else if is_file { target.parent().map(Path::to_path_buf) } else { None };
+    f.dir = dir.clone().filter(|d| d.exists());
+    f.launch = Some(Launch::Shell { target: current, args: a.args.clone(), dir });
+    if !a.icon.is_empty() {
+        let (path, _) = a.icon.rsplit_once(',').filter(|(_, n)| n.trim().parse::<i32>().is_ok()).unwrap_or((&a.icon, ""));
+        let p = PathBuf::from(path);
+        if p.exists() {
+            f.art.insert("icon".into(), p);
+        }
+    }
+    f
+}
+
+fn hoyo_gachamod(id: &str) -> Option<&'static str> {
+    let biz = id.strip_prefix("hoyo:")?;
+    Some(match biz.split('_').next()? {
+        "hk4e" => "gi",
+        "hkrpg" => "hsr",
+        "nap" => "zzz",
+        "bh3" => "hi3",
+        "hyg" => "pp",
+        _ => return None,
+    })
+}
+
+fn file_lower(p: &str) -> String {
+    Path::new(p).file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default()
+}
+
+/// Names without trademark signs and doubled spaces.
+pub fn tidy_name(n: &str) -> String {
+    let s: String = n.chars().filter(|c| !matches!(c, '™' | '®' | '©')).collect();
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// A name with only its letters and digits, in lower case: "Call of Duty: Modern Warfare 4" and
+/// "Call of Duty - Modern Warfare 4" give the same key.
+fn name_key(n: &str) -> String {
+    n.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+pub fn sort_key(n: &str) -> String {
+    let l = n.to_lowercase();
+    l.strip_prefix("the ").map(str::to_string).unwrap_or(l)
+}
+
+// ── Steam web API: owned games, for games an account owns but never installed or played here ──
+
+fn owned_path(cache: &Path, id64: &str) -> PathBuf {
+    cache.join(format!("owned-{id64}.json"))
+}
+
+fn read_owned_cache(cache: &Path, id64: &str) -> Option<Vec<(u32, String, u64)>> {
+    serde_json::from_str(&std::fs::read_to_string(owned_path(cache, id64)).ok()?).ok()
+}
+
+/// Fetches every account's owned games with the user's Steam web API key. Returns how many accounts answered.
+pub async fn fetch_owned(cache: &Path, key: &str, ids: &[String]) -> Result<usize, String> {
+    let client = reqwest::Client::builder().timeout(std::time::Duration::from_secs(20)).build().map_err(|e| e.to_string())?;
+    let mut ok = 0;
+    let mut last_err = String::new();
+    for id in ids {
+        let url = format!("https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?key={key}&steamid={id}&include_appinfo=1&include_played_free_games=1");
+        let res = client.get(&url).send().await;
+        let json: serde_json::Value = match res {
+            Ok(r) if r.status().is_success() => r.json().await.map_err(|e| e.to_string())?,
+            Ok(r) => {
+                last_err = if r.status().as_u16() == 403 || r.status().as_u16() == 401 { "Steam refused the key. Check it at steamcommunity.com/dev/apikey.".into() } else { format!("Steam answered {}", r.status()) };
+                continue;
+            }
+            Err(e) => {
+                last_err = e.to_string();
+                continue;
+            }
+        };
+        let Some(games) = json.pointer("/response/games").and_then(|g| g.as_array()) else {
+            // an account whose game details are private answers with an empty response
+            continue;
+        };
+        let list: Vec<(u32, String, u64)> = games
+            .iter()
+            .filter_map(|g| Some((g.get("appid")?.as_u64()? as u32, g.get("name")?.as_str()?.to_string(), g.get("playtime_forever").and_then(|v| v.as_u64()).unwrap_or(0))))
+            .collect();
+        let _ = std::fs::create_dir_all(cache);
+        let _ = std::fs::write(owned_path(cache, id), serde_json::to_string(&list).unwrap_or_default());
+        ok += 1;
+    }
+    if ok == 0 && !last_err.is_empty() {
+        return Err(last_err);
+    }
+    Ok(ok)
+}

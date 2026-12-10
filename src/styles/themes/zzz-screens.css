@@ -1,0 +1,277 @@
+/* themes/zzz-screens.css: New Eridu, part 3: Lobby's screens (library cards, game page, downloads, storage, accounts,
+   settings, the finder, the launch screen). lobby.css lays them out; this gives them New Eridu's look.
+   Frames are grey felt with an ink outline and a hard drop; pictures sit in them as black insets. Colours that change
+   with the scheme are tokens from zzz.css. Black capsules and anything over a picture keep light text in both schemes. */
+
+[data-theme="zzz"] {
+  /* ── art stand-ins: the name's tone, dimmed, under the dot matrix ── */
+  .art-stand { background: var(--dots), linear-gradient(160deg, hsl(var(--hue) 24% 24%), hsl(calc(var(--hue) + 40) 20% 9%)); color: #fff; }
+  .art-stand-t { font-weight: 900; font-style: italic; text-transform: uppercase; line-height: 1.05; text-shadow: 0 2px 0 #000; }
+  .art-stand-i { font-weight: 900; font-style: italic; }
+  .art-logo-t { font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: 0; text-shadow: 0 3px 0 #000, 0 2px 18px rgb(0 0 0 / .6); }
+
+  /* ── title bar: what's running is a black capsule with a green line ── */
+  .tb-playing { height: 1.95rem; padding: 0 .8rem 0 .6rem; border-radius: 999px; background: var(--dots), #0c0c0c; border: 2px solid var(--ring-g); box-shadow: 0 0 0 1.5px var(--green);
+    color: #fff; font-size: .86em; font-weight: 800; font-style: italic; }
+  .tb-playing:hover { background: var(--dots), #0c0c0c; color: var(--green); box-shadow: 0 0 0 2px var(--green); }
+  .tb-playing-dot { width: .55rem; height: .55rem; background: var(--green); box-shadow: 0 0 0 2px var(--ink); animation: zzLive 1.6s ease-out infinite; }
+
+  /* ── sidebar extras ── */
+  .player-dd { color: var(--text-3); transition: color var(--dur) var(--ease); }
+  .player-card:hover .player-dd { color: var(--acc-ink); }
+  .player-card.is-plain:hover { background: var(--dots), var(--well); }
+  .player-av > .i { color: #8f8f8f; }
+  .side-sub-h { padding: .6rem .5rem .25rem; color: var(--text-3); font-weight: 800; font-style: italic; letter-spacing: .1em; }
+  .side-sub-h .i { color: var(--yellow-ink); --i-solid: 1; }
+  /* the folded rail pins the running dot to the row's corner, so the row has to be its anchor */
+  .side-p { position: relative; }
+  .side-p .pthumb-mini { background: #0a0a0a; box-shadow: 0 0 0 2px var(--ink), 0 0 0 3px var(--rim); }
+  .side-p.running .pthumb-mini { box-shadow: 0 0 0 2px var(--ink), 0 0 0 3.5px var(--green); }
+  .side-next { padding: 0 .55rem; color: var(--text-3); font-weight: 700; font-style: italic; }
+  .side-next b { color: var(--yellow-ink); font-weight: 800; }
+  .side-p-run { width: .55rem; height: .55rem; background: var(--green); box-shadow: 0 0 0 2px var(--ink); animation: zzLive 1.6s ease-out infinite; }
+
+  /* ── library: the banner is a picture set in a grey frame (the frame is the border, so the picture clips inside it) ── */
+  .lib { gap: .8rem; }
+  :is(.lib-hero, .gp-hero) { border: 6px solid transparent; border-radius: 20px;
+    background: var(--noise) border-box, linear-gradient(180deg, var(--frame-hi), var(--frame) 4rem, var(--frame-lo)) border-box;
+    box-shadow: 0 0 0 3px var(--ink), 0 5px 0 3px #000, 0 18px 36px rgb(0 0 0 / .5); }
+  .lib-hero { margin: 3px 3px 6px; color: #fff; }
+  .lib-hero::after { border-radius: 14px; box-shadow: inset 0 0 0 2px var(--ink), inset 0 4px 12px rgb(0 0 0 / .5);
+    background: linear-gradient(90deg, rgb(0 0 0 / .9), rgb(0 0 0 / .45) 50%, transparent 85%), linear-gradient(0deg, rgb(0 0 0 / .6), transparent 55%), var(--dots); }
+  .lib-hero-in { padding: 1.4rem 1.6rem 1.5rem; gap: .8rem; }
+  .lib-hero-k { padding: .2rem .6rem; border-radius: 5px; background: var(--dots-ink), var(--yellow); color: #0a0a0a; border: 1.5px solid var(--ink); box-shadow: 0 2px 0 rgb(0 0 0 / .6);
+    transform: skewX(-8deg); font-size: .72em; font-weight: 900; letter-spacing: .12em; }
+  .lib-hero-row { gap: .9rem 1.2rem; }
+  .lib-hero-meta { color: #fff; font-weight: 800; font-style: italic; text-shadow: 0 2px 0 #000; }
+  .lib-hero-meta > span + span { color: var(--yellow); }
+  .lib-chips-sep { width: 2px; height: 1.4rem; border-radius: 1px; background: var(--rim); transform: skewX(-14deg); }
+
+  /* ── library cards: the cover is a grey frame holding the picture as a black inset; the whole frame leans ── */
+  .lib-grid { gap: .9rem .65rem; }
+  &[data-cards="s"] .lib-grid { row-gap: .65rem; }
+  .gcard-skel { border-radius: 14px; }
+  /* room round each card for its rings and the drop below the frame, without moving it in the grid (the bar and
+     Play key below are placed against this padding) */
+  .gcard { padding: 6px; margin: -6px; }
+  .gcard-b { gap: .4rem; }
+  .gcard-art { padding: 5px; border-radius: 14px; border: 2.5px solid var(--ink); background: var(--noise), linear-gradient(180deg, var(--card-hi), var(--card-lo));
+    box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .1), 0 3px 0 rgb(0 0 0 / .75); }
+  .gcard-art img, .gcard-art > .art-stand { border-radius: 8px; }
+  .gcard-art > .art-stand { inset: 5px; }
+  /* the inset's ink edge and a little shade at its foot, over the picture */
+  .gcard-art::after { content: ""; position: absolute; inset: 5px; border-radius: 8px; pointer-events: none;
+    box-shadow: inset 0 0 0 2px var(--ink), inset 0 -1.6rem 1.2rem -1rem rgb(0 0 0 / .6); }
+  .gcard-glare { border-radius: 14px; }
+  .gcard:hover .gcard-art { box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .12), 0 0 0 2px var(--acc), 0 5px 0 rgb(0 0 0 / .75); }
+  .gcard.running .gcard-art { box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .12), 0 0 0 3px var(--ok), 0 3px 0 3px rgb(0 0 0 / .75); }
+  .gcard.starting .gcard-art { box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .12), 0 0 0 3px var(--acc), 0 3px 0 3px rgb(0 0 0 / .75); }
+  /* not installed: a darker frame, a grey picture under hatching */
+  .gcard.off .gcard-art { background: var(--noise), linear-gradient(180deg, var(--card-lo), var(--card-off)); }
+  .gcard.off .gcard-art::after { background: var(--hatch); }
+  .gcard.off:hover .gcard-art .art-stand { filter: grayscale(.3) brightness(.85); }
+  .gcard-name { padding: 0 .3rem; }
+  .gcard-t { font-weight: 800; font-style: italic; padding-right: .15em; }
+  .gcard-s { color: var(--yellow-ink); font-weight: 700; }
+  .gcard.off .gcard-t { color: var(--text-2); }
+  .gcard.off .gcard-s { color: var(--text-3); }
+  /* tags and the bar sit on the picture, so they keep clear of the 7.5px rim */
+  .gcard-tags { top: calc(.35rem + 7.5px); left: calc(.35rem + 7.5px); right: calc(.35rem + 7.5px); }
+  .gcard-fav { width: 1.45rem; height: 1.45rem; background: var(--yellow); color: #0a0a0a; box-shadow: 0 0 0 2px var(--ink), 0 2px 0 2px rgb(0 0 0 / .5); transform: rotate(-8deg); }
+  .gcard-fav .i { --i-solid: 1; }
+  .gcard-st { display: inline-flex; align-items: center; height: 1.3rem; padding: 0 .45rem; border-radius: 5px; transform: skewX(-8deg); background: #0a0a0a; color: #fff;
+    border: 1.5px solid var(--ink); box-shadow: 0 2px 0 1px rgb(0 0 0 / .55); font-size: .66em; font-weight: 800; font-style: italic; letter-spacing: .03em; text-transform: uppercase; }
+  /* black tags (queued, paused, checking) get a grey edge so they show on dark covers */
+  .gcard-st:is(.st-queued, .st-paused, .st-verifying, .st-uninstalling) { box-shadow: 0 0 0 1px #555, 0 2px 0 1px rgb(0 0 0 / .55); }
+  .gcard-st.st-update { background: var(--dots-ink), #38c6ff; color: #0a0a0a; }
+  .gcard-st:is(.st-downloading, .st-installing) { background: var(--dots-ink), var(--acc); color: var(--on-accent); }
+  .gcard-st.st-broken { background: var(--dots-ink), var(--red); color: #0a0a0a; }
+  .gcard-st.st-run { background: var(--dots-ink), var(--green); color: #0a0a0a; }
+  /* margin percentages follow the card's width, so 150% is the cover's height whatever the column width */
+  .gcard-prog { top: 0; margin-top: calc(150% - 7.5px - 1.15rem); left: calc(.45rem + 7.5px); right: calc(.45rem + 7.5px); height: 11px; border-radius: 99px;
+    background: #0a0a0a; border: 2.5px solid var(--ring-g); box-shadow: 0 0 0 1.5px var(--rim), 0 2px 0 1px rgb(0 0 0 / .5); }
+  .gcard-prog > span { border-radius: 99px; background: var(--dots-ink), var(--acc); }
+  /* Play is placed in the card's padded box, 12px wider than the cover: 150% of that is the cover's height plus 18px */
+  .gcard-play { top: 0; margin-top: calc(150% - 19.5px - 3.15rem); right: calc(.4rem + 13.5px); width: 2.7rem; height: 2.7rem; color: var(--on-accent); border: 3px solid var(--ink);
+    background: var(--dots-ink), linear-gradient(180deg, var(--acc-hi), var(--acc) 55%, var(--acc-lo)); box-shadow: 0 0 0 1.5px var(--acc-dk), 0 3px 0 1px rgb(0 0 0 / .6); }
+  .gcard-play:hover { box-shadow: 0 0 0 2px #fff, 0 3px 0 1px rgb(0 0 0 / .6); }
+  .gcard-play .i { --i-solid: 1; margin-left: 3px; }
+
+  /* ── game page: the banner in the same frame, and a grey plate under it that holds Play ── */
+  .gp { gap: .8rem; }
+  .gp-hero { margin: calc(.8rem + 3px) 3px 0; }
+  .gp-hero::after { border-radius: 14px; box-shadow: inset 0 0 0 2px var(--ink), inset 0 4px 12px rgb(0 0 0 / .5);
+    background: linear-gradient(0deg, rgb(0 0 0 / .8), rgb(0 0 0 / .2) 45%, transparent 70%), var(--dots); }
+  .gp-hero-logo { left: 1.5rem; bottom: 2.7rem; }
+  .gp-hero-logo .art-logo-t { font-size: clamp(1.8rem, 3.8vw, 3.2rem); }
+  .gp-art-btn { right: .8rem; top: .8rem; background: var(--dots), #0c0c0c !important; border-color: var(--ring-g); box-shadow: 0 0 0 1.5px var(--rim); }
+  .gp-art-btn:hover:not(:disabled) { color: var(--acc-text, var(--acc)) !important; box-shadow: 0 0 0 2px var(--acc); }
+  .gp-art-btn:focus-visible { opacity: 1; }
+  /* the plate hangs over the banner's foot; its round ends follow Play's housing */
+  .gp-bar { position: relative; z-index: 1; margin: -2rem 1rem 0; padding: 5px .55rem 5px 5px; gap: .5rem .6rem; border-radius: calc(1.6rem + 12px); border: 3px solid var(--ink);
+    background: var(--noise), linear-gradient(180deg, var(--frame-hi), var(--frame)); box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .13), 0 4px 0 #000, 0 12px 26px rgb(0 0 0 / .5); }
+  .gp-bar > .ibtn:not(.on) { color: #fff; background: var(--dots), #0c0c0c; border-color: var(--ring-g); box-shadow: 0 0 0 1.5px var(--rim), 0 3px 0 1px rgb(0 0 0 / .55); }
+  .gp-bar > .ibtn:not(.on):hover:not(:disabled) { color: var(--acc-text, var(--acc)); background: var(--dots), #0c0c0c; box-shadow: 0 0 0 2px var(--acc), 0 3px 0 1px rgb(0 0 0 / .55); }
+  .gp-bar > .ibtn.on { box-shadow: 0 0 0 1.5px var(--acc-dk), 0 3px 0 1px rgb(0 0 0 / .55); }
+  .gp-bar > .ibtn.on .i { --i-solid: 1; }
+  .gp-facts { gap: .2rem 1.5rem; padding: 0 .3rem 0 .5rem; }
+  .gp-facts div { position: relative; }
+  .gp-facts div + div::before { content: ""; position: absolute; left: -.75rem; top: .2rem; bottom: .2rem; width: 2px; background: var(--rim); transform: skewX(-14deg); }
+  .gp-facts dt { color: var(--text-3); font-size: .7em; font-weight: 800; font-style: italic; letter-spacing: .08em; }
+  .gp-facts dd { color: var(--yellow-ink); font-size: 1.05em; font-weight: 800; font-style: italic; }
+  /* the status line: a black capsule with a status puck, like a toast */
+  .gp-status { --text: #fff; --text-2: #c6c6c6; --text-3: #8f8f8f; gap: .7rem; padding: .4rem .45rem .4rem .4rem; border-radius: 1.7rem; color: #fff; font-weight: 700;
+    background: var(--dots), #0c0c0c; border: 3px solid var(--ring-g); box-shadow: 0 0 0 1.5px var(--rim), 0 3px 0 1px rgb(0 0 0 / .55); }
+  .gp-status > .i { box-sizing: content-box; width: 1.05rem; height: 1.05rem; padding: .32rem; border-radius: 50%; background: var(--yellow); color: #0a0a0a; --i-add: 1.2px; }
+  .gp-status.st-broken { box-shadow: 0 0 0 1.5px var(--red), 0 3px 0 1px rgb(0 0 0 / .55); }
+  .gp-status.st-broken > .i { background: var(--red); color: #0a0a0a; }
+
+  /* ── lists in panel wells ── */
+  dl.kv dt { font-weight: 700; }
+  dl.kv dd { font-weight: 600; }
+  .linkish { color: var(--yellow-ink); font-weight: 700; }
+  .extra-list li + li, .link-row + .link-row, .bm-row + .bm-row, .xd-row + .xd-row, .src + .src, .dl-row + .dl-row, .size-row + .size-row { border-top: 1.5px dashed var(--line); }
+  .owner > :is(img, .i) { background: #0a0a0a; color: #8f8f8f; box-shadow: 0 0 0 2px var(--ink), 0 0 0 3.5px var(--rim); }
+  .owner-n { font-weight: 800; font-style: italic; }
+  :is(.extra-list li, .link-row, .bm-row) > .i { color: var(--yellow-ink); }
+  .extra-list li > span, .link-t, .bm-t { font-weight: 700; }
+  .link-u, .bm-s { color: var(--text-3); font-weight: 600; }
+
+  /* ── downloads ── */
+  .dl-row { padding: .65rem .15rem; }
+  .dl-art { border-radius: 9px; background: var(--dots), #0d0d0d; box-shadow: 0 0 0 2px var(--ink), 0 0 0 3.5px var(--rim); }
+  .dl-art:hover { box-shadow: 0 0 0 2px var(--ink), 0 0 0 4px var(--acc); }
+  .dl-t { font-weight: 800; font-style: italic; }
+  .dl-s { color: var(--text-3); font-weight: 700; }
+  .dl-n { color: var(--yellow-ink); font-weight: 800; font-style: italic; }
+  .dl-row.st-broken .dl-s { color: var(--bad); }
+
+  /* ── storage: each drive is a card with a black meter ── */
+  .drives { gap: .65rem; }
+  .drive { gap: .5rem; padding: .75rem .9rem .8rem; border-radius: 14px; border: 2.5px solid var(--ink); background: var(--noise), linear-gradient(180deg, var(--card-hi), var(--card-lo));
+    box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .1), 0 3px 0 rgb(0 0 0 / .75); transition: transform var(--dur) var(--ease-spring), box-shadow var(--dur-fast) var(--ease); }
+  .drive:hover { transform: translateY(-2px); box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .12), 0 0 0 2px var(--acc), 0 5px 0 rgb(0 0 0 / .75); }
+  .drive.on, .drive.on:hover { box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .12), 0 0 0 3px var(--acc), 0 3px 0 3px rgb(0 0 0 / .75); }
+  .drive-t { font-size: 1.7rem; font-weight: 900; font-style: italic; line-height: 1; text-shadow: var(--tshadow); }
+  .drive-l { color: var(--text-2); font-weight: 700; font-style: italic; }
+  .drive-free { color: var(--yellow-ink); font-weight: 800; font-style: italic; }
+  .drive.low .drive-free { color: var(--bad); }
+  .drive-bar { height: 15px; border: 2.5px solid var(--ring-g); background: #0a0a0a; box-shadow: 0 0 0 1.5px var(--rim); }
+  .drive-g { background: var(--dots-ink), var(--acc); }
+  .drive-o { background: var(--dots-ink), #707070; }
+  .drive-k { color: var(--text-3); font-weight: 700; }
+  .drive-k i { width: .7rem; height: .7rem; border-radius: 3px; transform: skewX(-12deg); box-shadow: 0 0 0 1.5px var(--ink); }
+  .drive-k .k-g { background: var(--acc); }
+  .drive-k .k-o { background: #707070; }
+  .size-row { padding: .5rem .15rem; }
+  .size-ico { border-radius: 9px; background: #0a0a0a; box-shadow: 0 0 0 2px var(--ink), 0 0 0 3.5px var(--rim); }
+  .size-t { color: var(--text); font-weight: 800; font-style: italic; }
+  .size-s { font-weight: 600; }
+  .size-n { color: var(--yellow-ink); font-weight: 800; font-style: italic; }
+  .size-bar { height: 8px; border-radius: 99px; background: linear-gradient(90deg, var(--acc) var(--w), var(--well-hi) var(--w)); box-shadow: 0 0 0 2px var(--ink); }
+  .xd-t { font-weight: 700; }
+  .xd-n { color: var(--yellow-ink); font-weight: 800; font-style: italic; }
+
+  /* ── accounts: each account is a pill card; its round end wraps the round picture ── */
+  .acct-grid { gap: .65rem; }
+  .acct { padding: 6px .7rem 6px 6px; border-radius: calc(1.4rem + 8.5px); border: 2.5px solid var(--ink); background: var(--noise), linear-gradient(180deg, var(--card-hi), var(--card-lo));
+    box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .1), 0 3px 0 rgb(0 0 0 / .75); }
+  .acct.on { box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .1), 0 0 0 3px var(--ok), 0 3px 0 3px rgb(0 0 0 / .75); }
+  .acct-av { background: #0a0a0a; color: #8f8f8f; box-shadow: 0 0 0 2.5px var(--ink), 0 0 0 4px var(--rim); }
+  .acct.on .acct-av { box-shadow: 0 0 0 2.5px var(--ink), 0 0 0 4px var(--ok); }
+  .acct-t { font-weight: 800; font-style: italic; padding-right: .15em; }
+  .acct-s { font-weight: 600; }
+  .src { padding: .5rem .15rem; }
+  .src-dot { width: .7rem; height: .7rem; background: #3a3a3a; box-shadow: 0 0 0 2px var(--ink); }
+  .src-dot.on { background: var(--green); }
+  .src-t { font-weight: 800; font-style: italic; }
+  .src-s { font-weight: 700; }
+  .src:not(.off) .src-s { color: var(--yellow-ink); }
+
+  /* ── settings ── */
+  .theme-picks { gap: .65rem; }
+  .theme-pick { gap: .2rem; padding: 5px 5px .6rem; border-radius: 14px; border: 2.5px solid var(--ink); background: var(--noise), linear-gradient(180deg, var(--card-hi), var(--card-lo));
+    box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .1), 0 3px 0 rgb(0 0 0 / .75); }
+  .theme-pick:hover { box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .12), 0 0 0 2px var(--acc), 0 5px 0 rgb(0 0 0 / .75); }
+  .theme-pick.on, .theme-pick.on:hover { box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .12), 0 0 0 3px var(--acc), 0 3px 0 3px rgb(0 0 0 / .75); }
+  .theme-sw { height: 2.6rem; margin-bottom: .25rem; border-radius: 8px; box-shadow: 0 0 0 2px var(--ink); }
+  .theme-t, .theme-s { padding: 0 .35rem; }
+  .theme-t { font-weight: 800; font-style: italic; }
+  .theme-s { font-weight: 600; }
+  .accent-picks { gap: .7rem; padding: 4px; }
+  .accent-pick { box-shadow: 0 0 0 2.5px var(--ink), 0 0 0 4px var(--rim); }
+  .accent-pick.on { box-shadow: 0 0 0 2.5px var(--ink), 0 0 0 5px var(--text); }
+  .btn.is-rec, .btn.is-rec:hover:not(:disabled) { color: var(--acc-text, var(--acc)); box-shadow: 0 0 0 2px var(--acc), 0 3px 0 1px rgb(0 0 0 / .55); }
+
+  /* ── dialogs ── */
+  .art-edit-pic { border-radius: 12px; background: var(--dots), #0a0a0a; box-shadow: 0 0 0 2.5px var(--ink), 0 0 0 4px var(--rim); }
+  .art-edit-none { color: #8f8f8f; font-weight: 700; font-style: italic; }
+  .cand-h { font-weight: 800; font-style: italic; letter-spacing: .1em; }
+  .cand { padding: .3rem .6rem; border-radius: 1.3rem; }
+  .cand:hover { background: var(--well-hi); }
+  .cand input { accent-color: var(--acc); }
+  .cand-t { font-weight: 700; }
+
+  /* ── the finder: a framed object holding a black well, like the palette ── */
+  .find-ov { padding-top: 12vh; }
+  .find { padding: 0 7px 7px; border-radius: 20px; border: 3px solid var(--ink); background: var(--noise), linear-gradient(180deg, var(--frame-hi), var(--frame) 3.4rem);
+    box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .14), 0 5px 0 #000, 0 24px 60px rgb(0 0 0 / .7); animation: zzPop var(--dur-slow) var(--ease-spring); }
+  .find-q { padding: .65rem .5rem .65rem .75rem; border-bottom: 0; }
+  .find-q > .i { color: var(--acc-ink); --i-add: 1px; }
+  .find-q input { color: var(--text); font-weight: 800; font-style: italic; }
+  .find-q input::placeholder { color: var(--text-3); }
+  .find-list { gap: 2px; padding: 4px; border-radius: 13px; background: var(--dots), var(--well); box-shadow: inset 0 0 0 2px var(--ink), inset 0 4px 10px rgb(0 0 0 / .45); }
+  .find-i { padding: .35rem .85rem .35rem .45rem; border-radius: 1.45rem; color: var(--well-text); }
+  .find-i.on { background: var(--dots-ink), var(--acc); color: var(--on-accent); }
+  .find-ico { border-radius: 50%; background: #0a0a0a; color: #8f8f8f; box-shadow: 0 0 0 2px var(--ink), 0 0 0 3.5px var(--rim); }
+  .find-i.on .find-ico { color: #fff; box-shadow: 0 0 0 2px var(--ink); }
+  .find-t { font-weight: 800; font-style: italic; padding-right: .15em; }
+  .find-s { color: var(--yellow-ink); font-weight: 700; }
+  .find-k { font-weight: 700; font-style: italic; }
+  .find-i.on :is(.find-s, .find-k) { color: var(--on-accent); opacity: .78; }
+  .find-none { font-weight: 700; font-style: italic; }
+
+  /* ── starting a game: the step in a black capsule, a chevron bar under it ── */
+  .launch::after { background: radial-gradient(70% 60% at 50% 60%, rgb(0 0 0 / .25), rgb(0 0 0 / .88)), var(--dots); }
+  .launch-logo .art-logo-t { font-size: clamp(2.2rem, 5vw, 4rem); }
+  .launch-step { gap: .65rem; padding: .45rem 1.1rem .45rem .5rem; border-radius: 999px; background: var(--dots), #0c0c0c; border: 3px solid var(--ring-g);
+    box-shadow: 0 0 0 1.5px var(--rim), 0 4px 0 1px #000; font-weight: 800; font-style: italic; text-shadow: none; }
+  .launch-step .spin { width: 1.25rem; height: 1.25rem; border-width: 3px; color: var(--yellow); }
+  .launch-bar { width: min(20rem, 60vw); height: 15px; border-radius: 99px; background: #0a0a0a; border: 2.5px solid var(--ring-g); box-shadow: 0 0 0 1.5px var(--rim), 0 3px 0 1px #000; }
+  .launch-bar span { border-radius: 99px; background: repeating-linear-gradient(115deg, rgb(0 0 0 / .22) 0 5px, transparent 5px 10px), linear-gradient(180deg, var(--acc-hi), var(--acc-lo)); }
+  /* a strip of glyphs under the bar, like the device labels on the sidebar */
+  .launch-in::after { content: ""; width: min(20rem, 60vw); height: .5rem; margin-top: -.6rem; background: #3a3a3a; pointer-events: none;
+    -webkit-mask: var(--glyphs) 50% 50% / auto 100% repeat-x; mask: var(--glyphs) 50% 50% / auto 100% repeat-x; }
+
+  /* ── the companion browser's bar: the black top bar with folder tabs; the open one is yellow ── */
+  .bbar { gap: .4rem; padding: 0 .5rem; background: var(--bar); border-bottom: 0; box-shadow: inset 0 -3px 0 var(--bar-line); }
+  .bbar-tabs { align-self: stretch; align-items: flex-end; gap: .25rem; padding: 0 .3rem; }
+  .bbar-tabs > .tb-k, .bbar-add { align-self: center; }
+  .btab { height: 2.05rem; margin-bottom: 3px; padding: 0 .3rem 0 .7rem; border-radius: 10px 10px 0 0; color: var(--tab-text); font-weight: 800; font-style: italic;
+    text-shadow: var(--tab-shadow, 0 1.5px 0 #1b1b1b); background: var(--noise), linear-gradient(180deg, var(--tab-hi), var(--tab-lo)); border: 2.5px solid var(--ink); border-bottom: 0;
+    box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .16); }
+  .btab:hover { color: var(--tab-text); background: var(--noise), linear-gradient(180deg, var(--tab-hi), var(--tab-lo)); }
+  .btab > .i { color: var(--text-3); }
+  .btab.on { height: 2.45rem; margin-bottom: 0; color: #0a0a0a; text-shadow: none; background: var(--dots-ink), linear-gradient(180deg, #ffe45c, var(--yellow) 45%, var(--yellow-lo)); box-shadow: none; }
+  .btab.on > :is(.i, .spin) { color: #0a0a0a; }
+  .btab-x { border-radius: 50%; }
+  .btab-x:hover { background: var(--red); color: #0a0a0a; }
+  .bbar-add input { height: 2rem; padding: 0 .85rem; border: 0; border-radius: 999px; background: var(--dots), #0a0a0a; color: #fff; font-weight: 700; font-style: italic;
+    box-shadow: inset 0 0 0 2.5px var(--ring-g), 0 0 0 1.5px var(--rim); }
+  .bbar-add input:focus { box-shadow: inset 0 0 0 2.5px var(--ring-g), 0 0 0 2px var(--acc); }
+  .bbar-game { color: var(--yellow-ink); font-weight: 800; font-style: italic; }
+
+  /* ── Play while the game runs: Lobby keeps the key pressable, so the shell's disabled look doesn't reach it ── */
+  .play.running .play-btn.btn, .play.running .play-btn.btn:hover:not(:disabled) { color: var(--green); background: var(--dots), #0c0c0c; border-color: var(--ring-g);
+    box-shadow: 0 0 0 1.5px var(--green); filter: none; font-size: 1em; text-transform: none; }
+  .play.running .play-btn.btn:hover:not(:disabled) { box-shadow: 0 0 0 2px var(--green); }
+  .play.running .play-btn.btn::after { display: none; }
+  .play.running .play-more > .i { color: var(--green); }
+
+  /* ── motion off: nothing lifts, leans or grows ── */
+  &[data-motion="reduced"] {
+    :is(.gcard-art, .gcard-glare, .gcard-play, .gcard-play:hover, .drive:hover, .theme-pick:hover, .accent-pick:hover) { transform: none !important; }
+  }
+}
+
+@keyframes zzLive { from { box-shadow: 0 0 0 2px var(--ink), 0 0 0 2px rgb(70 224 44 / .7); } to { box-shadow: 0 0 0 2px var(--ink), 0 0 0 8px rgb(70 224 44 / 0); } }

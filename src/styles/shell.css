@@ -1,0 +1,460 @@
+/* shell.css: the window frame (App.tsx, src/shell/*): title bar, sidebar, view, command palette, game badges, profile
+   thumbnails, drop zone. Theme files restyle the same classes (themes/*-shell.css). Owner: SHELL area.
+
+   Layout attributes on <html> (lib/theme.ts sets them; missing means the default in brackets):
+     data-density  compact | [cozy] | roomy      spacing in the sidebar and title bar
+     data-sidebar  [left] | right                which side the sidebar sits on
+     data-nav      grid | [list]                 the view buttons as rows (icon and full name) or a 2-column grid */
+
+.app {
+  --side-w: 15.75rem; --side-rail: 4.4rem; --title-h: max(42px, 3rem); /* grows with the text size */
+  --sd: .62rem;            /* sidebar gap */
+  --nv-row: 2.3rem;        /* a view button's height as a row (the default) */
+  --nv-h: 3.1rem;          /* a view button's height as a grid tile (data-nav="grid") */
+  --p-h: 2.5rem;           /* a profile row's height */
+  height: 100vh; display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); grid-template-rows: var(--title-h) minmax(0, 1fr);
+  grid-template-areas: "title title" "side view"; background: var(--bg); position: relative;
+  overflow: clip; /* clip, not hidden: focus and scrollIntoView must never scroll the window frame */
+}
+/* :root raises these above the theme files' older three-column grids (rail, sidebar, view) */
+:root .app[data-side] { grid-template-columns: var(--side-w) minmax(0, 1fr); grid-template-areas: "title title" "side view"; }
+:root .app[data-side="rail"] { grid-template-columns: var(--side-rail) minmax(0, 1fr); }
+:root[data-sidebar="right"] .app[data-side] { grid-template-columns: minmax(0, 1fr) var(--side-w); grid-template-areas: "title title" "view side"; }
+:root[data-sidebar="right"] .app[data-side="rail"] { grid-template-columns: minmax(0, 1fr) var(--side-rail); }
+:root[data-density="compact"] .app { --side-w: 14.5rem; --sd: .45rem; --nv-row: 2.05rem; --nv-h: 2.8rem; --p-h: 2.25rem; --title-h: max(38px, 2.7rem); }
+:root[data-density="roomy"] .app { --side-w: 17rem; --sd: .85rem; --nv-row: 2.6rem; --nv-h: 3.5rem; --p-h: 2.8rem; --title-h: max(46px, 3.3rem); }
+
+/* ── title bar: the window's drag area (decorations are off) ── */
+
+/* three columns so the search box sits in the middle of the window; both sides stay empty enough to drag. The right
+   side never gets narrower than its keys, so on a small window the search moves left a little instead. */
+.titlebar { grid-area: title; position: relative; z-index: 3; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+  align-items: center; gap: var(--s-2); min-width: 0; background: var(--bg-2); box-shadow: inset 0 -1px 0 var(--line); }
+.tb-side { display: flex; align-items: center; gap: var(--s-1); min-width: 0; align-self: stretch; }
+.tb-l { padding-left: var(--s-3); }
+.tb-r { justify-content: flex-end; }
+.brand { display: flex; align-items: center; flex: none; margin-right: var(--s-1); }
+.brand-mark { width: 20px; height: 20px; flex: none; background: center / contain no-repeat
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Crect x='14' y='14' width='228' height='228' rx='56' fill='%23ff7a1a'/%3E%3Cpath d='M80 210V96A48 48 0 0 1 176 96V210Z' fill='%23121212'/%3E%3Cpath d='M114 116V166L156 141Z' fill='%23fff'/%3E%3C/svg%3E"); }
+.tb-nav { display: flex; align-items: center; gap: 1px; flex: none; }
+.tb-k { width: 2rem; height: 2rem; display: grid; place-items: center; flex: none; border-radius: var(--radius-sm); color: var(--text-2);
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.tb-k .i { width: 1.05rem; height: 1.05rem; }
+.tb-k:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.tb-k:active:not(:disabled) { background: var(--surface-3); }
+.tb-k:disabled { color: var(--text-3); opacity: .45; }
+
+/* breadcrumb: game > view > character / mod / section */
+.crumb { display: flex; align-items: center; gap: 1px; min-width: 0; margin-left: var(--s-1); white-space: nowrap; font-size: var(--t-small); font-weight: 600; color: var(--text-3); overflow: hidden; }
+.crumb-part { display: flex; align-items: center; min-width: 0; }
+.crumb-b { display: flex; align-items: center; gap: var(--s-1); min-width: 0; max-width: 16rem; height: 1.85rem; padding: 0 var(--s-2); border-radius: var(--radius-sm); color: var(--text-2);
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.crumb-b:hover { background: var(--hover); color: var(--text); }
+.crumb-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.crumb-game { color: var(--text); font-weight: 750; }
+.crumb-dd { width: .8rem; height: .8rem; color: var(--text-3); }
+.crumb-view { color: var(--text); }
+.crumb-sep { flex: none; width: .85rem; height: .85rem; color: var(--text-3); opacity: .7; }
+.crumb-sep-b { width: 1.35rem; height: 1.85rem; display: grid; place-items: center; border-radius: var(--radius-xs); opacity: 1; }
+.crumb-sep-b .i { width: .8rem; height: .8rem; }
+.crumb-sep-b:hover { background: var(--hover); color: var(--text); }
+.crumb-part:last-child .crumb-b { max-width: 22rem; }
+/* the breadcrumb clips at its edges, so the focus ring sits inside the button */
+:is(.crumb-b, .crumb-sep-b):focus-visible, html.kbd :is(.crumb-b, .crumb-sep-b):focus { outline-offset: -2px; }
+html.pad :is(.crumb-b, .crumb-sep-b):focus { outline-offset: -3px; box-shadow: none; }
+/* the game and the page keep their names; the last part (a mod, a character) shortens first */
+.crumb-game, .crumb > .crumb-sep, .crumb-part:not(:last-child) { flex-shrink: 0; }
+.sp { flex: 1; align-self: stretch; min-width: .5rem; }
+/* on a narrow window the breadcrumb gets the space the themes' decorations would take */
+@container app (max-width: 64rem) { :root .tb-l .sp { padding: 0; min-width: .5rem; } .tb-l .sp .glyphs { display: none; } }
+
+/* the search box (a button that opens the palette). It narrows before the breadcrumb does. It grows in from a key when the app opens and after the first
+   setup, so it's noticed. */
+.tb-search { display: flex; align-items: center; gap: var(--s-2); width: clamp(9rem, 100cqi - 56rem, 22rem); height: 1.95rem; padding: 0 var(--s-1) 0 var(--s-3); overflow: hidden;
+  border-radius: var(--radius-sm); background: var(--surface); color: var(--text-3); box-shadow: inset 0 0 0 1px var(--line); font-size: var(--t-small); text-align: left;
+  transition: box-shadow var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.tb-search .i { width: .95rem; height: .95rem; flex: none; }
+.tb-search-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-search .kbd { font-size: var(--t-meta); flex: none; }
+.tb-search:hover { color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+.tb-search.intro { animation: tbGrow .55s cubic-bezier(.2, .7, .2, 1) .25s backwards; }
+.tb-search.intro :is(.tb-search-t, .kbd) { animation: tbText .3s var(--ease) .55s backwards; }
+@keyframes tbGrow { from { width: 2.2rem; } }
+@keyframes tbText { from { opacity: 0; } }
+@container app (max-width: 60rem) { .tb-search .kbd { display: none; } }
+@container app (max-width: 50rem) { .tb-search { width: 2.2rem; padding: 0; justify-content: center; } .tb-search-t { display: none; } }
+
+.winkeys { display: flex; align-self: stretch; margin-left: var(--s-1); }
+.wk { width: 46px; display: grid; place-items: center; color: var(--text-2); transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.wk .i { width: 15px; height: 15px; }
+.wk:hover { background: var(--hover); color: var(--text); }
+.wk-x:hover { background: #e81123; color: #fff; }
+
+/* ── game badge (ui/GameBadge.tsx): the exe's or App Store's icon, or letters on the game's colour ── */
+
+.gbadge { position: relative; display: grid; place-items: center; flex: none; overflow: hidden; border-radius: 23%; line-height: 1;
+  background: var(--g-accent); color: var(--g-on, #000); font-family: var(--font-display); font-weight: 800; letter-spacing: -.02em;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .14), inset 0 -2px 0 rgb(0 0 0 / .14); }
+.gbadge img { width: 100%; height: 100%; object-fit: cover; image-rendering: auto; }
+.gbadge.has-img { background: var(--img-bg); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .08); }
+.gbadge-t { font-size: calc(var(--gb-size, 44px) * .36); }
+.gbadge[data-len="3"] .gbadge-t { font-size: calc(var(--gb-size, 44px) * .31); }
+.gbadge[data-len="4"] .gbadge-t { font-size: calc(var(--gb-size, 44px) * .26); }
+
+/* ── sidebar ── */
+
+.side { grid-area: side; position: relative; z-index: 2; display: flex; flex-direction: column; gap: var(--sd); min-height: 0; padding: var(--sd) calc(var(--sd) + .05rem);
+  overflow: hidden; background: var(--bg-2); box-shadow: inset -1px 0 0 var(--line); }
+:root[data-sidebar="right"] .side { box-shadow: inset 1px 0 0 var(--line); }
+.side > * { flex: none; }
+.side-h { font-size: var(--t-meta); font-weight: 650; color: var(--text-3); }
+
+/* the account card, compact (shell/AccountCard.tsx draws it with the player card classes; this sizes it) */
+.side-top { position: relative; display: flex; align-items: stretch; gap: var(--s-1); }
+.side-top .player-card { flex: 1; min-width: 0; padding: .35rem .45rem; column-gap: .55rem; border-radius: var(--radius); }
+.side-top .player-card .player-banner { height: 100%; opacity: .32; }
+.side-top .player-card .player-av { width: 2.1rem !important; height: 2.1rem !important; outline-width: 2px; }
+.side-top .player-text { padding-top: 0; }
+/* square, so a theme's round hover is a circle and not an oval */
+.side-fold { flex: none; width: 1.75rem; height: 1.75rem; align-self: center; display: grid; place-items: center; border-radius: var(--radius-sm); color: var(--text-3);
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.side-fold:hover { background: var(--hover); color: var(--text); }
+.side-fold .i { width: 1rem; height: 1rem; }
+.side-me { width: 2.6rem; height: 2.6rem; margin: 0 auto; display: grid; place-items: center; border-radius: 50%; overflow: hidden; background: var(--surface-2); color: var(--text-3);
+  box-shadow: 0 0 0 2px var(--bg-2), 0 0 0 3.5px var(--line-2); }
+.side-me img { width: 100%; height: 100%; object-fit: cover; }
+
+/* the current game and the switcher */
+.side-game { display: flex; flex-direction: column; gap: var(--s-2); }
+.side-game-cur { position: relative; display: flex; align-items: center; gap: .6rem; min-width: 0; padding: .4rem .5rem .4rem .4rem; border-radius: var(--radius);
+  background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); text-align: left;
+  transition: box-shadow var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease); }
+.side-game-cur:hover { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+.side-game-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.side-game-t { font-weight: 750; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.side-game-s { font-size: var(--t-meta); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-game-dd { flex: none; width: .9rem; height: .9rem; color: var(--text-3); }
+.side-game:not(.has-switch) .side-game-dd { opacity: .45; }
+.side-game-add { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-3); border-radius: var(--radius); color: var(--accent-ink); box-shadow: inset 0 0 0 1.5px var(--line-2); font-weight: 650; }
+.side-game-add:hover { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+/* other games: a labelled row of square game icons, so they read as switchers and not as people */
+/* one row: what doesn't fit goes behind the "+N" key at the end (Sidebar.tsx GameStrip) */
+.side-games { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--s-1); min-width: 0; overflow: hidden; padding: .3rem .4rem; border-radius: var(--radius-sm); box-shadow: inset 0 0 0 1px var(--line); }
+.side-games-h { display: inline-flex; align-items: center; gap: var(--s-1); margin-right: auto; padding-left: .2rem; font-size: var(--t-meta); font-weight: 700; color: var(--text-3); }
+.side-games-h .i { width: .85rem; height: .85rem; }
+:root .side-g .gbadge { border-radius: 24%; }
+.side-g { position: relative; display: block; padding: 2px; border-radius: 30%; opacity: .78; transition: opacity var(--dur-fast) var(--ease); }
+.side-g:hover { opacity: 1; }
+.side-g { flex: none; }
+/* the row clips at its edges, so the focus ring sits inside the icon's button */
+.side-g:focus-visible, html.kbd .side-g:focus { outline-offset: -2px; }
+html.pad .side-g:focus { outline-offset: -3px; box-shadow: none; }
+.side-g-more { width: 30px; height: 30px; display: grid; place-items: center; padding: 0; border-radius: 24%; background: var(--surface-2); color: var(--text-2); font-size: var(--t-meta); font-weight: 750; font-variant-numeric: tabular-nums; }
+.side-g-more:hover { color: var(--text); background: var(--surface-3); }
+.side-g.running::after { content: ""; position: absolute; right: -1px; bottom: -1px; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); border: 2px solid var(--bg-2); }
+
+/* view buttons: one row each (icon, full name, badge at the right) unless data-nav="grid" asks for 2-column tiles.
+   Rows have a fixed height; spare height goes to the profile list, never to stretched buttons. */
+.side-nav { display: grid; grid-template-columns: 1fr; grid-auto-rows: var(--nv-row); gap: 2px; }
+.nv { position: relative; display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: var(--s-3); min-width: 0; height: auto;
+  padding: 0 var(--s-2) 0 var(--s-3); border-radius: var(--radius-sm); background: transparent; color: var(--text-2); font-weight: 650; font-size: .95em; text-align: left;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease); }
+.nv .i { width: 1.15rem; height: 1.15rem; color: var(--text-3); transition: color var(--dur-fast) var(--ease); }
+.nv:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.nv:hover:not(:disabled) .i { color: var(--text-2); }
+.nv:active:not(:disabled) { background: var(--surface-3); }
+.nv.on { background: var(--accent-soft); color: var(--text); }
+.nv.on .i { color: var(--accent-ink); }
+.nv:disabled { opacity: .4; }
+/* a theme's own fill for the open view, which sweeps in when it opens (zzz-shell.css, ef-shell.css). It moves by
+   transforms alone, so the sweep plays smoothly while the new page is still being built */
+.nv-fill { display: none; }
+.nv-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nv-b { position: static; flex: none; min-width: 1.3rem; height: 1.3rem; padding: 0 .36rem; display: grid; place-items: center; border-radius: 99px;
+  font-size: var(--t-meta); font-weight: 800; font-variant-numeric: tabular-nums; background: var(--accent); color: var(--on-accent); }
+.nv-b > span { text-box: trim-both cap alphabetic; } /* the count sits in the middle, as in a tag (kit .badge-t) */
+.nv-b.t-bad { background: var(--bad); color: var(--on-bad); }
+.nv-b.t-warn { background: var(--warn); color: var(--on-warn, #000); }
+.nv-b.t-ok { background: var(--ok); color: var(--on-ok, #000); }
+/* running: a pulsing dot, or a pulsing count when there is one (downloads) */
+.nv-b.t-run { background: var(--accent); animation: pulse 1.3s ease-in-out infinite; }
+/* nobody looking (lib/idle.ts): the dot holds still at full strength, so the window draws nothing behind a game */
+html[data-idle] .nv-b.t-run { animation: none; }
+.nv-b.t-run:empty { position: relative; width: .6rem; min-width: 0; height: .6rem; padding: 0; margin-right: .35rem; }
+/* the grid: fixed-height tiles, icon over the name, names sized to fit half the sidebar */
+:root[data-nav="grid"] .side-nav { grid-template-columns: 1fr 1fr; grid-auto-rows: var(--nv-h); gap: var(--s-1); }
+:root[data-nav="grid"] .nv { flex-direction: column; align-items: flex-start; justify-content: center; gap: var(--s-1); padding: 0 var(--s-2); font-size: var(--t-small); }
+:root[data-nav="grid"] .nv:where(:not(.on)) { background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
+:root[data-nav="grid"] .nv:hover:not(:disabled, .on) { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+/* the open view weighs less than a theme's own .nv.on, so a theme's dark text always sits on its own light fill */
+:where(:root[data-nav="grid"]) .nv.on, :where(:root[data-nav="grid"]) .nv.on:hover:not(:disabled) {
+  background: var(--accent-soft); color: var(--text); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 55%, transparent); }
+:root[data-nav="grid"] .nv-t { flex: none; max-width: 100%; }
+:root[data-nav="grid"] .nv-b { position: absolute; top: .35rem; right: .35rem; }
+:root[data-nav="grid"] .nv-b.t-run:empty { top: .55rem; right: .55rem; margin: 0; }
+
+/* profiles: the list scrolls when the window is short, the rest stays */
+.side-prof { flex: 1 1 auto; min-height: 4.6rem; display: flex; flex-direction: column; gap: var(--s-1); }
+.side-prof-h { display: flex; align-items: center; gap: 1px; padding: 0 .1rem 0 .35rem; }
+.side-prof-h .side-h { flex: 1; }
+.side-prof-h > button.side-h { align-self: stretch; text-align: start; transition: color var(--dur-fast) var(--ease); }
+.side-prof-h > button.side-h:hover { color: var(--text); }
+.side-hk { width: 1.7rem; height: 1.7rem; display: grid; place-items: center; border-radius: var(--radius-xs); color: var(--text-3);
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.side-hk .i { width: .95rem; height: .95rem; }
+.side-hk:hover { background: var(--hover); color: var(--text); }
+/* the list is a box that takes the spare height, so a short list reads as room for more, not a gap */
+.side-prof-list { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 1px; overflow: hidden auto; scrollbar-width: thin; padding: 3px;
+  border-radius: var(--radius-sm); background: color-mix(in srgb, var(--text) 3%, transparent); box-shadow: inset 0 0 0 1px var(--line); }
+.side[data-collapsed] .side-prof-list { padding: 2px 0; background: none; box-shadow: none; }
+/* folded profiles are bare pictures: space them so the picked one's ring never touches its neighbours */
+:root .side[data-collapsed] .side-prof-list { gap: 8px; padding-block: 6px; }
+.side-prof-wait { height: 2.2rem; border-radius: var(--radius-sm); background: var(--surface); opacity: .5; }
+.side-p { display: flex; align-items: center; gap: var(--s-2); flex: none; min-width: 0; height: var(--p-h); padding: 0 .5rem 0 .3rem; border-radius: var(--radius-sm); color: var(--text-2); text-align: left;
+  transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.side-p:hover { background: var(--hover); color: var(--text); }
+/* dragging a view or a profile into another place (ui/dragSort.ts): the others slide aside, the held one sits on top */
+html.is-dragging, html.is-dragging * { cursor: grabbing !important; user-select: none; }
+.is-sorting [data-sort] { pointer-events: none; transition: transform var(--dur-fast) var(--ease); }
+.is-sorting .is-dragged { position: relative; z-index: 2; transition: none; background-color: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line-2); }
+/* the profile list scrolls and clips 3px out, so the focus ring sits inside the row */
+.side-prof-list .side-p:focus-visible, html.kbd .side-prof-list .side-p:focus { outline-offset: -2px; }
+html.pad .side-prof-list .side-p:focus { outline-offset: -3px; }
+/* the controller's glow would be cut too; the open profile keeps its colour stripe */
+html.pad .side-prof-list .side-p:focus:not(.on) { box-shadow: none; }
+.side-p.on { background: var(--surface); color: var(--text); font-weight: 650; box-shadow: inset 3px 0 0 var(--p-color, var(--accent)); }
+/* the picture sits the same distance (--p-in) from the row's top, bottom and left edge, so it stays clear of the
+   row's ring or stripe in every theme, round rows included */
+.side-p { --p-in: 5px; padding-left: var(--p-in); }
+.side:not([data-collapsed]) .side-p > :is(.pthumb-mini, .side-p-plus) { width: calc(var(--p-h) - 2 * var(--p-in)) !important; height: calc(var(--p-h) - 2 * var(--p-in)) !important; }
+.side-p-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.side-p-on { flex: none; width: .95rem; height: .95rem; color: var(--accent-ink); }
+.side-p-k { flex: none; font-size: .68em; opacity: .75; }
+.side-p .spin { width: .9rem; height: .9rem; color: var(--text-3); }
+
+.side-foot { margin-top: auto; display: flex; flex-direction: column; gap: var(--s-2); }
+/* however short the window, the profile list keeps its header and one whole profile (never a sliver of one) */
+.side > .side-prof { flex: 1 1 auto; min-height: calc(2rem + var(--p-h) + 6px); }
+.side[data-collapsed] > .side-prof { min-height: calc(2.3rem + 2.6rem + 12px); }
+:root .side[data-collapsed] .side-prof-list { scrollbar-width: none; }
+/* a theme's decoration is a small footer detail above Play, never a block: themes keep it to one or two short lines */
+.side > .side-deco { flex: none; max-height: 2.6rem; overflow: hidden; }
+.side-prof + .side-deco + .side-foot, .side-prof + .side-foot { margin-top: 0; }
+
+/* folded to an icon rail */
+.side[data-collapsed] { padding-inline: .45rem; align-items: stretch; }
+.side[data-collapsed] .side-top { flex-direction: column; align-items: center; gap: .35rem; }
+.side[data-collapsed] .side-fold { width: 2rem; height: 2rem; }
+.side[data-collapsed] .side-game-cur { justify-content: center; padding: .3rem; background: transparent; box-shadow: none; }
+.side[data-collapsed] .side-game-cur:hover { background: var(--hover); }
+.side[data-collapsed] .side-game-text, .side[data-collapsed] .side-game-dd { display: none; }
+:root .side[data-collapsed] .side-nav { grid-template-columns: 1fr; grid-auto-rows: 2.6rem; gap: 2px; }
+/* folded, the view buttons and profiles are squares in the middle of the rail, so a theme's pill or round corners
+   draw a circle, never an oval */
+:root .side[data-collapsed] .nv { flex-direction: row; align-items: center; justify-content: center; padding: 0; width: 2.6rem; justify-self: center; }
+.side[data-collapsed] .nv .i { width: 1.3rem; height: 1.3rem; }
+.side[data-collapsed] .nv-t { display: none; }
+:root .side[data-collapsed] .nv-b { position: absolute; top: .2rem; right: .2rem; min-width: 1.05rem; height: 1.05rem; padding: 0 .25rem; font-size: .64em; }
+.side[data-collapsed] .side-prof-h { flex-direction: column; padding: 0; gap: 0; }
+.side[data-collapsed] .side-prof-h .side-h { display: none; }
+.side[data-collapsed] .side-hk { width: 2rem; height: 2rem; align-self: center; }
+.side[data-collapsed] .side-prof-h .side-hk:not(:first-of-type) { display: none; }
+.side[data-collapsed] .side-p { justify-content: center; padding: 0; width: 2.6rem; height: 2.6rem; align-self: center; }
+.side[data-collapsed] .side-p.on { background: transparent; box-shadow: none; }
+.side[data-collapsed] .side-p.on .pthumb { box-shadow: 0 0 0 2px var(--bg-2), 0 0 0 3.5px var(--p-color, var(--accent)); }
+.side[data-collapsed] .side-p-t, .side[data-collapsed] .side-p-on, .side[data-collapsed] .side-p-k { display: none; }
+.side[data-collapsed] .play { flex-direction: column; }
+.side[data-collapsed] .play .play-btn { flex: none; }
+.side[data-collapsed] .play-btn.btn { height: 2.9rem; padding: 0; justify-content: center; }
+.side[data-collapsed] .play-btn .btn-t, .side[data-collapsed] .play-more-w { display: none; }
+/* themes nudge the icon toward the name; with the name hidden it sits in the middle */
+.side[data-collapsed] .play-btn.btn > .i:first-child { margin: 0; }
+.side[data-collapsed] .play:has(.play-more) .play-btn.btn { border-radius: var(--radius); }
+.side[data-collapsed] .side-deco { display: none; }
+.side-p-add { color: var(--text-3); font-weight: 600; }
+.side-p-add .side-p-plus { width: 28px; height: 28px; display: grid; place-items: center; flex: none; border-radius: 30%; box-shadow: inset 0 0 0 1.5px var(--line-2); }
+.side-p-add .side-p-plus .i { width: .9rem; height: .9rem; }
+.side[data-collapsed] .side-p-add .side-p-plus { width: 34px; height: 34px; }
+
+/* short windows (heights in rem, base.css): the profile list gives way first (it scrolls), then the nav tightens, the
+   decoration and the folded rail's picture go, the view buttons turn into icons, and last the view buttons scroll.
+   Play always stays in the window. */
+@container app (max-height: 54rem) {
+  .app { --nv-row: 2.05rem; --nv-h: 2.75rem; }
+  .side-top .player-title { display: none; }
+}
+/* :root .app raises these above the theme files, which draw their own decoration and list nav */
+@container app (max-height: 46rem) {
+  :root .app .side > .side-deco, :root .app .side[data-collapsed] .side-me { display: none; }
+  :root:root .app .side[data-collapsed] > .side-nav { grid-auto-rows: 2.3rem; }
+  :root:root .app .side[data-collapsed] .nv { width: 2.3rem; }
+  /* profiles shrink a thousand times faster, so the nav only scrolls once the profile list is down to its smallest */
+  .side > .side-nav { flex-shrink: 1; min-height: 0; overflow: hidden auto; scrollbar-width: none; }
+  /* scrolling, the nav clips at its edges: the focus ring goes inside the button */
+  .side > .side-nav .nv:focus-visible, html.kbd .side > .side-nav .nv:focus { outline-offset: -2px; }
+  html.pad .side > .side-nav .nv:focus { outline-offset: -3px; }
+  html.pad .side > .side-nav .nv:focus:not(.on) { box-shadow: none; }
+  .side > .side-prof { flex-shrink: 1000; }
+}
+@container app (max-height: 40rem) {
+  :root .app .side:not([data-collapsed]) > .side-nav { grid-template-columns: repeat(4, 1fr); grid-template-rows: none; grid-auto-rows: 2.3rem; }
+  :root .app .side:not([data-collapsed]) .nv { align-items: center; justify-content: center; padding: 0; }
+  :root .side .nv-t { display: none; }
+  :root .app .side:not([data-collapsed]) .nv-b { position: absolute; top: .15rem; right: .15rem; }
+  /* the folded rail: smaller squares, and no game badge (the breadcrumb's game menu switches games too) */
+  :root .app .side[data-collapsed] > .side-game { display: none; }
+  :root:root .app .side[data-collapsed] > .side-nav { grid-auto-rows: 1.9rem; }
+  :root:root .app .side[data-collapsed] .nv { width: 1.9rem; }
+}
+
+/* ── profile pictures (screens/profiles/ProfileThumb.tsx, ProfileIcon.tsx) ── */
+
+.pthumb { position: relative; display: block; flex: none; overflow: hidden; background: color-mix(in srgb, var(--p-color, var(--accent)) 18%, var(--surface-2)); }
+.pthumb img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center 22%; }
+.pthumb-mini { border-radius: 30%; }
+.pthumb-mini:not(.has-img) { background: transparent; }
+.pthumb-mini > .profile-icon { width: 100% !important; height: 100% !important; }
+.pthumb-card { display: grid; gap: 2px; width: 100%; aspect-ratio: 16 / 9; border-radius: inherit; }
+.pthumb-card[data-n="2"] { grid-template-columns: 1fr 1fr; }
+.pthumb-card[data-n="3"] { grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; }
+.pthumb-card[data-n="3"] img:first-child { grid-row: 1 / span 2; }
+.pthumb-card[data-n="4"] { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.pthumb-card[data-n="5"] { grid-template-columns: repeat(6, 1fr); grid-template-rows: 1fr 1fr; }
+.pthumb-card[data-n="5"] img:nth-child(-n + 2) { grid-column: span 3; }
+.pthumb-card[data-n="5"] img:nth-child(n + 3) { grid-column: span 2; }
+.pthumb-card[data-n="6"] { grid-template-columns: repeat(3, 1fr); grid-template-rows: 1fr 1fr; }
+.pthumb-face { display: grid; place-items: center; width: 100%; height: 100%; }
+.profile-icon.is-default { display: inline-grid; place-items: center; border-radius: 30%; color: var(--on-accent); background: var(--p-color, var(--accent)); overflow: visible; }
+.profile-icon.is-default .i { width: 58%; height: 58%; }
+/* a line icon in the profile's colour (the colour is set inline; without one it sits on a plain tile) */
+.profile-icon.is-glyph, .profile-icon.is-initials { display: inline-grid; place-items: center; border-radius: 30%; background: var(--surface-2); color: var(--text-2); font-style: normal; }
+.profile-icon.is-glyph .i { width: 58%; height: 58%; --i-add: .8px; }
+.profile-icon.is-initials { font-weight: 700; }
+
+/* ── the view ── */
+
+.view { grid-area: view; position: relative; overflow: hidden auto; scroll-behavior: smooth; animation: viewIn var(--dur-slow) var(--ease-out); background: var(--bg);
+  container: view / inline-size; scroll-padding-block: .5rem; }
+.page { padding: var(--s-4) var(--inset-page) var(--s-8); display: flex; flex-direction: column; gap: var(--stack-gap, var(--s-4)); min-height: 100%; }
+.nogame { max-width: 32rem; margin: 18vh auto 0; padding: 0 var(--s-6); display: flex; flex-direction: column; gap: var(--s-4); align-items: flex-start; }
+.nogame h1 { font-family: var(--font-display); font-size: var(--t-title); font-weight: 700; letter-spacing: -.01em; }
+.nogame p { color: var(--text-2); }
+.crash-msg { max-width: 100%; padding: var(--s-2) var(--s-3); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--bad); font-family: var(--font-mono); font-size: .8rem; white-space: pre-wrap; }
+
+/* ── the Play button (screens/home/PlayButton.tsx): .play [.play-big .running .starting] holds button.play-btn and
+   .play-more-w > .ibtn.play-more ── */
+
+.play { position: relative; display: flex; align-items: stretch; gap: 3px; }
+.play .play-btn { flex: 1; min-width: 0; }
+.play-more-w { display: flex; }
+.play-btn.btn { position: relative; height: 3.2rem; font-size: 1.1em; font-weight: 800; letter-spacing: .01em; border-radius: var(--radius); overflow: hidden; }
+.play-btn.btn .btn-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.play-btn.btn-primary { box-shadow: 0 1px 2px rgb(0 0 0 / .25); }
+.play-btn.btn-primary > .i:first-child { width: 1.25em; height: 1.25em; flex: none; --i-solid: 1; --i-add: .4px; }
+.play-btn.btn:disabled { opacity: .6; }
+.play-btn.btn.busy { opacity: 1; }
+.play-btn.play-setup { box-shadow: inset 0 0 0 1px var(--line-2); }
+/* a set width: kit.css sizes a big icon button by aspect-ratio, which grows it only after the row is measured and pushed
+   it out of Home's banner */
+.play .ibtn.play-more { height: auto; align-self: stretch; width: 3.2rem; aspect-ratio: auto; display: grid; place-items: center; border-radius: var(--radius-sm) var(--radius) var(--radius) var(--radius-sm); }
+.play-big .ibtn.play-more { width: 3.6rem; }
+.play .play-more .i { margin: 0; }
+.play:has(.play-more) .play-btn.btn { border-radius: var(--radius) var(--radius-sm) var(--radius-sm) var(--radius); }
+.play.running .play-btn { opacity: 1; color: var(--ok); background: color-mix(in srgb, var(--ok) 13%, var(--surface-2)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 40%, transparent); }
+.play.running .play-btn > .i:first-child { --i-solid: 0; animation: pulse 1.6s var(--ease) infinite; }
+.play.running .play-btn.btn { padding-inline: var(--s-3); gap: var(--s-2); font-size: 1em; }
+.play.running .play-more { color: var(--text); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+.play-big .play-btn.btn { height: 3.6rem; font-size: 1.2em; }
+
+/* ── command palette (shell/CommandPalette.tsx) ── */
+
+.palette-ov { place-items: start center; padding: 9vh var(--s-4) var(--s-4); z-index: 80; }
+.palette { width: min(40rem, 100%); max-height: min(34rem, 80vh); display: flex; flex-direction: column; border-radius: var(--radius-lg); overflow: hidden;
+  background: var(--surface); box-shadow: var(--shadow-lg), inset 0 0 0 1px var(--line); animation: popIn var(--dur) var(--ease-out); }
+.palette-in { display: flex; align-items: center; gap: var(--s-3); padding: 0 var(--s-4); height: 3.3rem; flex: none; box-shadow: inset 0 -1px 0 var(--line); }
+.palette-in > .i { width: 1.15rem; height: 1.15rem; color: var(--text-3); flex: none; }
+.palette-in input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: 0; color: var(--text); font: inherit; font-size: 1.05em; }
+.palette-in input::placeholder { color: var(--text-3); }
+.palette-list { flex: 1; min-height: 0; overflow: auto; padding: .35rem; scrollbar-width: thin; }
+.palette-sec + .palette-sec { margin-top: var(--s-1); }
+.palette-h { padding: var(--s-2) var(--s-2) var(--s-1); font-size: var(--t-meta); font-weight: 650; color: var(--text-3); }
+.palette-i { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 2.45rem; padding: var(--s-1) var(--s-2); border-radius: var(--radius-sm); color: var(--text-2); text-align: left; }
+.palette-i > .i { width: 1.05rem; height: 1.05rem; flex: none; color: var(--text-3); }
+.palette-i.on { background: var(--accent-soft); color: var(--text); }
+.palette-i.on > .i { color: var(--accent-ink); }
+/* a controller can focus the rows; the list clips at its edges, so the ring sits inside the row */
+.palette-i:focus-visible, html.kbd .palette-i:focus { outline-offset: -2px; }
+html.pad .palette-i:focus { outline-offset: -3px; box-shadow: none; }
+.palette-img { width: 1.7rem; height: 1.7rem; flex: none; border-radius: 30%; object-fit: cover; background: var(--img-bg); margin-left: -.3rem; }
+.palette-tw { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.palette-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.palette-where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-meta); color: var(--text-3); }
+.palette-i.on .palette-where { color: inherit; opacity: .78; }
+.palette-hint { flex: none; font-size: var(--t-meta); color: var(--text-3); }
+.palette-none { padding: var(--s-6) var(--s-4); color: var(--text-3); text-align: center; }
+.palette-foot { display: flex; gap: var(--s-4); flex: none; padding: var(--s-2) var(--s-4); font-size: var(--t-meta); color: var(--text-3); box-shadow: inset 0 1px 0 var(--line); }
+.palette-foot span { display: flex; align-items: center; gap: var(--s-1); }
+/* Enter waiting for slow results: most waits are a few milliseconds, so the line shows only past a short one */
+.palette-foot :is(.palette-wait, .palette-slow) { margin-left: auto; min-width: 0; color: var(--text-2); }
+.palette-foot .palette-wait { gap: var(--s-2); animation: paletteWait 0s .2s backwards; }
+.palette-wait-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes paletteWait { from { visibility: hidden; } }
+
+/* ── drop zone ── */
+
+.dropzone { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: var(--scrim); pointer-events: none; animation: fadeIn 140ms ease-out; }
+.dropzone-card { display: flex; flex-direction: column; align-items: center; gap: var(--s-2); max-width: 27rem; padding: var(--s-8); text-align: center; border: 2px dashed var(--accent); border-radius: var(--radius-lg);
+  background: var(--surface); box-shadow: var(--shadow-lg); animation: popIn var(--dur) var(--ease-out); }
+.dropzone-card .i { width: 2.4rem; height: 2.4rem; --i-add: 0px; color: var(--accent-ink); }
+.dropzone-card strong { font-family: var(--font-display); font-size: 1.25rem; font-weight: 700; }
+.dropzone-card span { color: var(--text-2); }
+
+.keys-list { display: grid; grid-template-columns: auto 1fr; gap: var(--s-2) var(--s-4); align-items: center; }
+.keys-list > div { display: contents; }
+.keys-list kbd { justify-self: start; }
+/* a note right before or after a list of keys (Settings > Hotkeys, the ? sheet) never touches it */
+.hint + .keys-list { margin-top: var(--s-3); }
+:is(.keys-list, .sub-h + .waiting) + .hint { margin-top: var(--s-4); }
+.sub-h { margin: var(--s-4) 0 var(--s-2); font-size: .95rem; font-weight: 750; }
+
+@keyframes viewIn { from { opacity: 0; transform: translateY(6px); } }
+@keyframes pulse { 50% { opacity: .35; } }
+@keyframes runDot { 50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 35%, transparent); } }
+
+/* decoration (ui/Deco.tsx): off unless a theme turns it on */
+.backdrop, .side-deco, .glyphs { display: none; }
+
+/* ── step hints (shell/hints.ts): a quiet ring on the next thing to press, in place of a tour ── */
+
+/* first-start hints (shell/hints.ts): a view looks faintly selected (the selected view's colour, which Sidebar.tsx
+   reads into --nv-on-bg, at 40%), a button gets a faint outline. No motion */
+:root:root .app .side .nv.is-hint:not(.on, :hover) { background: color-mix(in srgb, var(--nv-on-bg, var(--accent-soft)) 40%, transparent); }
+:root:root .app .side .nv.is-hint:not(.on, :hover) .i { color: color-mix(in srgb, var(--accent-ink) 60%, var(--text-3)); }
+:root:root[data-nav="grid"] .app .side .nv.is-hint:not(.on, :hover) { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 25%, transparent); }
+.hint-ring { outline: 2px solid color-mix(in srgb, var(--accent) 40%, transparent); outline-offset: 2px; }
+
+/* what gachamod is waiting on (shell/Activity.tsx) */
+.tb-act { display: inline-flex; align-items: center; gap: var(--s-2); height: 2rem; max-width: 18rem; padding: 0 var(--s-2); margin-right: var(--s-1); flex: none;
+  border-radius: var(--radius-sm); color: var(--text-2); font-size: var(--t-small); }
+.tb-act:hover { background: var(--hover); color: var(--text); }
+.tb-act .spin { width: .85rem; height: .85rem; }
+.tb-act .i { width: .95rem; height: .95rem; }
+.tb-act-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-act-s, .tb-act-n { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.tb-act.is-long { color: var(--warn); }
+/* rows are split by a line, so no gap: the line sits halfway between them */
+.act-list { display: flex; flex-direction: column; }
+.act-row { padding: var(--s-2); border-radius: var(--radius-sm); }
+.act-row + .act-row { border-top: 1px solid var(--line); border-radius: 0; }
+.act-head { display: flex; align-items: center; gap: var(--s-2); }
+.act-head b { flex: 1; font-weight: 600; }
+.act-s { color: var(--text-3); font-variant-numeric: tabular-nums; }
+.act-hold { margin-top: var(--s-1); color: var(--text-2); font-size: var(--t-small); line-height: 1.4; }
+.act-row.is-long .act-s { color: var(--warn); }
+.act-none { padding: var(--s-2); color: var(--text-2); }
+
+/* the zoom level, for a moment after Ctrl+= or Ctrl+- (lib/zoom.ts) */
+.zoom-level { position: fixed; top: calc(var(--title-h, 3rem) + .6rem); left: 50%; z-index: 120; translate: -50% 0; padding: .3rem .7rem; border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow-lg), inset 0 0 0 1px var(--line); font-weight: 600; font-variant-numeric: tabular-nums;
+  pointer-events: none; opacity: 0; transition: opacity var(--dur) var(--ease); }
+.zoom-level.on { opacity: 1; }

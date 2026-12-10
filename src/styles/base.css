@@ -1,0 +1,132 @@
+/* base.css: reset, the token names every theme sets, and text defaults. Owner: THEME area.
+   Screens use only these tokens (never raw colours), so every theme restyles them (docs/spec.md, "Themes").
+   Themes set them on [data-theme="<id>"] (and :root for the default), so any element can carry its own
+   data-theme and data-scheme and show that theme inside it (Settings' theme previews do this).
+
+   Tokens:
+   --bg, --bg-2            window background, a deeper layer (rail, wells)
+   --surface, --surface-2  panels and cards, raised or hovered surfaces
+   --surface-3             a third layer (a hovered row on --surface-2, a pressed key)
+   --raised                something lifted out of a well (the selected part of a Segmented)
+   --line, --line-2        hairlines, stronger borders
+   --line-3                a 3:1 edge for controls that must read against the panel: check boxes, fields, the off
+                           switch (optional: kit.css falls back to the plain lines)
+   --text, --text-2, --text-3   primary, secondary, faint text
+   --accent, --on-accent   the one bright colour (current view, primary buttons), text on it
+   --accent-soft           accent at low alpha for selected backgrounds
+   --accent-ink            accent for text and icons drawn on surfaces (readable in light and dark)
+   --accent-2              a second highlight (New Eridu's yellow; the default theme's is a cooler tint)
+   --ok, --warn, --bad, --info   status colours
+   --on-bad                text on a --bad fill
+   --on-ok, --on-warn, --on-info   text on an --ok, --warn or --info fill (optional: kit.css falls back to white)
+   --ring                  keyboard and controller focus ring
+   --hover                 neutral wash for hovered rows and ghost buttons
+   --radius, --radius-sm, --radius-lg   corner sizes
+   --radius-xs, --radius-pill   tiny corners (kbd, tags), capsules
+   --shadow, --shadow-lg   card and floating shadows
+   --scrim                 behind dialogs
+   --tex                   a decorative background layer for heroes and wells (none, or New Eridu's hatch);
+                           use as `background: var(--tex), var(--surface)`
+   --img-bg                behind images while they load
+   --font, --font-display, --font-mono
+   --font-num              numbers in stats and counters (tabular figures)
+   --fs                    base text size (lib/zoom.ts changes it)
+   --ease, --dur           motion
+   --ease-out, --ease-spring   a plain ease-out, a quick settle for things that pop in (Default's has no overshoot;
+                           a game theme may give it one, as New Eridu does)
+   --dur-fast, --dur-slow  short hover feedback, entering panels
+   --game-accent           the current game's brand colour (set by lib/theme.ts, with --game-on-accent for text on
+                           it and --game-accent-dk, a darker shade that reads on white)
+   --d                     spacing factor from data-density (compact .86, cozy 1, roomy 1.15): kit sizes multiply by it
+
+   Set here for every theme (not per theme):
+   --s-1 … --s-8           spacing in 4px steps at 16px text (.25rem to 2rem), already multiplied by --d
+   --inset-page, --inset-panel, --inset-dialog   side padding of a page, a panel body, a dialog or drawer
+     (.page uses a fixed 1.2rem and .panel-b 1.1rem today, so moving them onto these changes them a little
+     and makes them follow density)
+   --t-meta, --t-small     text sizes in em of the surrounding text: counts and timestamps (.8em), secondary lines (.88em)
+   --t-title, --t-display  page titles and hero names (1.6rem), the largest headings (2rem); rem follows --fs
+
+   Layout attributes on <html> (lib/theme.ts applyLayout(), used by custom themes): data-density here;
+   data-sidebar and data-nav in shell.css. */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+/* density: these beat a theme's own values (a theme sets tokens on [data-theme], one attribute) */
+:root { --d: 1; }
+:root[data-density="compact"] { --d: .86; }
+:root[data-density="roomy"] { --d: 1.15; }
+/* spacing scale and type roles (see the list above). --d is set on the same element, so density changes these too. */
+:root {
+  --s-1: calc(.25rem * var(--d)); --s-2: calc(.5rem * var(--d)); --s-3: calc(.75rem * var(--d)); --s-4: calc(1rem * var(--d));
+  --s-5: calc(1.25rem * var(--d)); --s-6: calc(1.5rem * var(--d)); --s-7: calc(1.75rem * var(--d)); --s-8: calc(2rem * var(--d));
+  --inset-page: var(--s-5); --inset-panel: var(--s-4); --inset-dialog: var(--s-5);
+  --t-meta: .8em; --t-small: .88em; --t-title: 1.6rem; --t-display: 2rem;
+}
+html, body, #root { height: 100%; margin: 0; }
+html { --fs: 14px; font-size: var(--fs); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+body { background: var(--bg); color: var(--text); font-family: var(--font); line-height: 1.45; overflow: hidden; user-select: none; }
+/* Window-size rules use `@container app (…rem)`, not @media px: rem follows the text size setting (lib/zoom.ts), so
+   20px text in a 1000px window gets the same layout as 14px text in a 700px one. Screens can also ask about their own
+   width with `@container view` (shell.css). Neither makes a containing block, so fixed menus still use the window. */
+body { container: app / size; }
+/* a nested theme (a preview) re-reads its own tokens */
+[data-theme] { font-family: var(--font); color: var(--text); }
+:is(input, textarea, select, button) { font: inherit; color: inherit; letter-spacing: inherit; }
+button { cursor: pointer; background: none; border: 0; padding: 0; }
+button:disabled { cursor: default; }
+img { display: block; max-width: 100%; }
+a { color: var(--accent-ink); text-underline-offset: 2px; }
+h1, h2, h3, h4, p { margin: 0; }
+code, kbd, pre { font-family: var(--font-mono); }
+::selection { background: var(--accent); color: var(--on-accent); }
+input, textarea, .selectable, .selectable * { user-select: text; }
+input::placeholder, textarea::placeholder { color: var(--text-3); opacity: 1; }
+
+/* focus: a ring for keyboard and controller users only (lib/keys.ts and lib/gamepad.ts set html.kbd and html.pad) */
+:focus { outline: none; }
+:focus-visible, html.kbd :focus { outline: 2px solid var(--ring); outline-offset: 2px; }
+html.pad :focus { outline-width: 3px; outline-offset: 3px; box-shadow: 0 0 0 6px color-mix(in srgb, var(--ring) 22%, transparent); }
+html.kbd :is(input, textarea, select):focus { outline-offset: 0; }
+
+::-webkit-scrollbar { width: 11px; height: 11px; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text) 16%, transparent); border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; min-height: 40px; }
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--text) 30%, transparent); }
+::-webkit-scrollbar-thumb:active { background-color: var(--accent); }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+
+/* The animation switches in Settings, Appearance (lib/theme.ts sets them; the first start copies Windows' choice).
+   Interface animations off (data-motion="reduced"): transitions and one-shot animations end at once. Loading
+   indicators keep moving, and theme background motion has a separate switch, so it is left out here. */
+html:is([data-motion="reduced"], [data-motion="0"]) :not(.backdrop, .backdrop *, .glyphs, .season, .season *),
+html:is([data-motion="reduced"], [data-motion="0"]) :not(.backdrop, .backdrop *, .app, .home-hero, .side-deco, .empty-i, .char-tile-portrait, .crumb-view, .season *)::before,
+html:is([data-motion="reduced"], [data-motion="0"]) :not(.backdrop, .backdrop *, .app, .home-hero, .side-deco, .empty-i, .char-tile-portrait, .crumb-view, .season *)::after {
+  animation-duration: 1ms !important; animation-iteration-count: 1 !important; animation-delay: 0s !important; transition-duration: 1ms !important;
+}
+html:is([data-motion="reduced"], [data-motion="0"]) :is(.spin, .progress.indet .progress-bar, .skel, .nv-b.t-run) { animation-duration: 1.2s !important; animation-iteration-count: infinite !important; }
+/* theme background motion off: the drifting walls, stars, orbits and glyph tickers game themes draw stand still
+   (themes/*-shell.css), and seasonal touches hide (fun.css) */
+html[data-motion-bg="off"] :is(.backdrop, .backdrop *, .glyphs),
+html[data-motion-bg="off"] :is(.backdrop, .backdrop *, .app, .home-hero, .side-deco, .empty-i, .char-tile-portrait, .crumb-view)::before,
+html[data-motion-bg="off"] :is(.backdrop, .backdrop *, .app, .home-hero, .side-deco, .empty-i, .char-tile-portrait, .crumb-view)::after { animation: none !important; }
+/* smooth scrolling off: jumps land at once (lib/smoothScroll.ts reads the same attribute for the mouse wheel) */
+html[data-motion-scroll="off"] * { scroll-behavior: auto !important; }
+/* without hardware acceleration (lib/idle.ts sets html[data-gpu="off"]) nothing blurs, in any theme */
+[data-gpu="off"] * { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+
+/* icons (ui/Icon.tsx): Phosphor outlines, filled shapes. The stroke only thickens them a little (--i-add, px) so small
+   ones keep the weight of the text beside them. --i-solid: 1 swaps in the solid glyph where an icon has one. Paint sits
+   on the path, so an old custom theme's fill or stroke-width on .i can't hide or bloat it. */
+.i { width: 1.15em; height: 1.15em; flex: none; }
+.i > path { fill: currentColor; stroke: currentColor; stroke-width: var(--i-add, .35px); stroke-linejoin: round; }
+.i.fill { --i-solid: 1; }
+.i.has-solid > .i-o { opacity: calc(1 - var(--i-solid, 0)); }
+.i.has-solid > .i-f { opacity: var(--i-solid, 0); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.muted { color: var(--text-3); }
+.mono { font-family: var(--font-mono); }
+.num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.grow { flex: 1; }
+.row { display: flex; align-items: center; gap: .5rem; }
+.stack { display: flex; flex-direction: column; gap: .75rem; }
+.hint { color: var(--text-3); font-size: .86em; }

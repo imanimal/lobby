@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en" data-theme="zzz" data-scheme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Lobby</title>
+    <style>
+      /* first frame before the stylesheets load */
+      html { background: #000; }
+      html[data-scheme="light"] { background: #fff; }
+      html[data-theme="pocket"] { background: #15171c; }
+      html[data-theme="pocket"][data-scheme="light"] { background: #f4f1ea; }
+    </style>
+    <script>
+      // the look Settings last applied (lib/theme.ts), before the first paint
+      (function () {
+        try {
+          var p = JSON.parse(localStorage.getItem("lobby.paint") || "null");
+          if (!p) return;
+          var r = document.documentElement;
+          r.setAttribute("data-theme", p.theme || "zzz");
+          r.setAttribute("data-scheme", p.scheme || "dark");
+          r.setAttribute("data-motion", p.motion || "full");
+          r.setAttribute("data-accent", p.accent || "");
+          r.setAttribute("data-cards", p.cards || "m");
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

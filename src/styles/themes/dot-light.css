@@ -1,0 +1,28 @@
+/* themes/dot-light.css: Dot Matrix in white. Same parts as dark: black pills, black dots on light grey, the same
+   signal red. Tokens first, then the few rules that tokens can't flip. Owner: THEME area. */
+
+[data-theme="dot"][data-scheme="light"] {
+  color-scheme: light;
+  --k0: #f2f2f2; --k1: #e9e9e9; --k2: #fff; --k3: #f4f4f4; --k4: #e8e8e8; --k5: #fff;
+  --w0: #000; --w1: #0a0a0a; --w2: #444; --w3: #5e5e5e;
+  --sig: #d71921; --sig-fill: #d71921; --sig-on: #fff;
+  --inv: #0a0a0a; --inv-ink: #fff; --inv-hover: #2b2b2b; --inv-press: #3a3a3a;
+  --pop: #fff;
+  --seg-on: #0a0a0a; --seg-off: #d6d6d6;
+  --grid: radial-gradient(circle at 1px 1px, rgb(0 0 0 / .08) 1px, transparent 1.4px) 0 0 / 14px 14px;
+  --line: #e3e3e3; --line-2: #cfcfcf; --line-3: #8a8a8a;
+  --accent-soft: rgb(0 0 0 / .07); --accent-ink: #000;
+  --ok: #196f37; --warn: #8a5a00; --bad: #c4161c; --info: #1f63c7;
+  --on-ok: #fff; --on-warn: #fff; --on-bad: #fff; --on-info: #fff;
+  --ring: #000; --hover: rgb(0 0 0 / .05);
+  --shadow: none; --shadow-lg: 0 0 0 1px #d9d9d9, 0 24px 60px rgb(0 0 0 / .16); --shadow-sm: 0 4px 14px rgb(0 0 0 / .14);
+  --scrim: rgb(20 20 20 / .32);
+
+  /* a mod that is off: on white, darkening the picture reads as a shadow, so it fades instead */
+  .tile.off .tile-img > img { filter: grayscale(1); opacity: .55; }
+}
+[data-theme="dot"][data-scheme="light"][data-accent="game"] { --sig: var(--game-accent-dk); }
+[data-theme="dot"][data-scheme="light"][data-accent="amber"] { --sig: #b36b00; }
+[data-theme="dot"][data-scheme="light"][data-accent="cyan"] { --sig: #0a6fa0; }
+[data-theme="dot"][data-scheme="light"][data-accent="mono"] { --sig: #000; }
+[data-theme="dot"][data-scheme="light"][data-accent^="#"] { --sig: var(--accent-pick-dk); }

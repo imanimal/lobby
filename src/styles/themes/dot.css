@@ -1,0 +1,13 @@
+/* themes/dot.css: "Dot Matrix", a monochrome device look. Rules it follows are in docs/theme-dot.md.
+   This file: the parts list. dot-kit.css: tokens, textures and every kit class. Part 2 (dot-shell.css): the window.
+   Part 3 (dot-screens.css): screen classes. dot-light.css: the light scheme. Fonts: Doto, Space Grotesk and Space Mono
+   (fonts.css).
+
+   The look in one paragraph: black slabs on a faint dot grid, white type and grey hairlines. Page titles, the game
+   name and big numbers are dot matrix; labels are small mono caps. Controls are monochrome pills, and a picked one
+   inverts. Colour only marks: one red signal dot for what is live, a small tone dot on a status tag. Progress is a
+   light strip of short segments. Dark is native; light is the same device in white. */
+@import "/src/styles/themes/dot-kit.css";
+@import "/src/styles/themes/dot-shell.css";
+@import "/src/styles/themes/dot-screens.css";
+@import "/src/styles/themes/dot-light.css";

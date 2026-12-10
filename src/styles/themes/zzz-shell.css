@@ -1,0 +1,220 @@
+/* themes/zzz-shell.css: New Eridu, part 2: the window (App.tsx). A black stage with a drifting wall of ghost type,
+   black bars top and left, the sidebar as one grey framed object, and each screen as a full page with a black
+   top bar. */
+
+[data-theme="zzz"] {
+  .app { background: var(--stage); }
+  .titlebar, .side, .view { position: relative; z-index: 1; }
+
+  /* ── the wall behind everything: tilted rows of huge words and textured blocks, drifting ── */
+  .backdrop { display: block; position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; contain: strict; }
+  .backdrop::after { content: ""; position: absolute; inset: 0; background: radial-gradient(120% 90% at 60% 40%, transparent 30%, rgb(0 0 0 / .75)); }
+  .backdrop-wall { position: absolute; left: -15%; top: -35%; width: 130%; display: flex; flex-direction: column; gap: 12px; transform: rotate(-9deg); transform-origin: 50% 50%; }
+  .backdrop-row { display: flex; width: max-content; animation: zzDrift 140s linear infinite; will-change: transform; }
+  .backdrop-row.rev { animation-direction: reverse; animation-duration: 180s; }
+  .backdrop-row:nth-child(3n) { animation-duration: 110s; }
+  .backdrop-run { display: flex; flex: none; gap: 12px; padding-right: 12px; }
+  .bd-w, .bd-b { flex: none; height: 10.5rem; border-radius: 20px; background: #101010; }
+  .bd-w { display: grid; place-items: center; padding: .35rem 1.6rem 0; font-family: "Anton", Impact, sans-serif; font-size: 8.6rem; line-height: 1; letter-spacing: .01em; color: #1b1b1b; white-space: nowrap; text-transform: uppercase; }
+  .bd-w:nth-child(3n + 1) { color: transparent; -webkit-text-stroke: 2px #202020; background: var(--dots), #0c0c0c; }
+  .bd-w:nth-child(4n + 2) { font-style: italic; background: #131313; color: #1f1f1f; }
+  .bd-b { width: 10.5rem; }
+  .bd-dots { background: radial-gradient(circle at 5px 5px, #1c1c1c 2.2px, transparent 2.6px) 0 0 / 10px 10px, #0d0d0d; }
+  .bd-hatch { width: 15rem; background: repeating-linear-gradient(135deg, #171717 0 7px, #0d0d0d 7px 14px); }
+  .bd-ring { background: radial-gradient(circle, #0d0d0d 0 27%, #1a1a1a 27.5% 44%, #0d0d0d 44.5% 52%, #161616 52.5% 60%, #0f0f0f 60.5%); }
+  .bd-bars { width: 7rem; background: repeating-linear-gradient(90deg, #181818 0 9px, #0d0d0d 9px 18px); }
+  .bd-plain { width: 18rem; background: var(--dots), #121212; }
+
+  /* ── title bar: the black top bar ── */
+  .titlebar { background: var(--bar); box-shadow: inset 0 -2px 0 var(--bar-line); }
+  .tb-l { padding-left: .8rem; }
+  .tb-side { gap: .6rem; }
+  .brand-mark { width: 21px; height: 21px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Crect x='10' y='10' width='236' height='236' rx='64' fill='%230a0a0a' stroke='%235c5c5c' stroke-width='10'/%3E%3Cpath d='M80 210V96A48 48 0 0 1 176 96V210Z' fill='%23fff'/%3E%3Cpath d='M114 116V166L156 141Z' fill='%230a0a0a'/%3E%3C/svg%3E"); }
+  .tb-k { border-radius: 50%; color: var(--bar-text); }
+  .tb-k:hover:not(:disabled) { background: var(--bar-line); color: var(--acc-ink); }
+  /* the breadcrumb: one black capsule; its buttons fit inside it */
+  .crumb { align-self: center; margin-left: .4rem; padding: 2px .35rem; gap: 0; border-radius: 999px; background: var(--dots), #0c0c0c; border: 2px solid var(--ring-g); box-shadow: 0 0 0 1.5px var(--rim); font-weight: 800; font-style: italic; color: #9a9a9a; }
+  .crumb-b, .crumb-sep-b { height: 1.5rem; border-radius: 999px; color: #d4d4d4; }
+  .crumb-sep-b { width: 1.5rem; }
+  .crumb-b:hover, .crumb-sep-b:hover { background: #222; color: var(--acc-text, var(--acc)); }
+  .crumb-game { color: #fff; }
+  .crumb-view { color: var(--acc-text, var(--acc)); }
+  .crumb-dd, .crumb-sep { color: #8a8a8a; }
+  .tb-search { border-radius: 999px; background: var(--dots), #0c0c0c; color: #9a9a9a; box-shadow: inset 0 0 0 2px var(--ring-g), 0 0 0 1.5px var(--rim); font-weight: 700; font-style: italic; }
+  .tb-search:hover { color: #fff; box-shadow: inset 0 0 0 2px var(--ring-g), 0 0 0 1.5px var(--acc); }
+  .sp { display: flex; align-items: center; padding: 0 1.4rem; overflow: hidden; }
+  .sp .glyphs { flex: 1; color: var(--bar-line); pointer-events: none; height: .5rem; }
+  .wk { width: 44px; color: var(--bar-text); }
+  .wk:hover { background: var(--bar-line); color: var(--text); }
+  .wk-x:hover { background: var(--red); color: #0a0a0a; }
+  .wk .i { --i-add: .9px; }
+  .gbadge { border-radius: 11px; box-shadow: 0 0 0 2.5px var(--ink), 0 0 0 4px var(--rim); font-style: italic; font-weight: 900; background: var(--dots-ink), var(--g-accent); }
+
+  /* ── sidebar: one grey framed object holding black wells ── */
+  .side { margin: 8px 2px 8px 8px; padding: 6px; gap: 6px; border: 3px solid var(--ink); border-radius: 20px; scrollbar-width: none;
+    background: var(--noise), linear-gradient(180deg, var(--frame-hi), var(--frame) 5rem, var(--frame-lo)); box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .12), 0 4px 0 #000, 0 14px 30px rgb(0 0 0 / .5); }
+  &[data-sidebar="right"] .side { margin: 8px 8px 8px 2px; }
+  .side-h { color: var(--text-3); font-style: italic; letter-spacing: .1em; }
+  .player-card { border-radius: 13px; border: 0; background: var(--dots), var(--well); box-shadow: inset 0 0 0 2px var(--ink), inset 0 4px 10px rgb(0 0 0 / .4); overflow: hidden; }
+  .player-card:hover { background: var(--dots), var(--well-hi); }
+  /* in the sidebar the player is a pill: its round end wraps the round picture with the same centre, no banner */
+  .side-top { align-items: center; }
+  .side-top .player-card { padding: 6px 1rem 6px 6px; border-radius: 24px; }
+  .side-top .player-banner { display: none; }
+  .side-top .player-card .player-av { box-shadow: 0 0 0 2px var(--rim); }
+  .side-top .player-name { line-height: 1.15; }
+  .player-banner { background: var(--dots-ink), linear-gradient(90deg, var(--g-accent), color-mix(in srgb, var(--g-accent) 55%, #000)); box-shadow: inset 0 -2px 0 var(--ink); }
+  .player-card .player-av { outline: 0; box-shadow: 0 0 0 2.5px var(--ink), 0 0 0 4px var(--rim); background: #0a0a0a; }
+  .player-name { font-weight: 800; font-style: italic; color: var(--well-text); }
+  .player-title { color: var(--yellow-ink); font-weight: 700; }
+  .side-fold { border-radius: 50%; color: var(--text-3); }
+  .side-fold:hover { background: var(--well); color: var(--acc-ink); }
+  .side-me { box-shadow: 0 0 0 2.5px var(--ink), 0 0 0 4px var(--rim); background: #0a0a0a; }
+  /* the current game: the card's corners are the badge's corners plus the gap around it, so the curves run parallel */
+  .side-game-cur { padding: 7px .55rem 7px 7px; gap: .6rem; border-radius: 19px; background: var(--dots), var(--well); color: var(--well-text); box-shadow: inset 0 0 0 2px var(--ink); }
+  .side-game-cur:hover { background: var(--dots), var(--well-hi); }
+  .side-game-cur .gbadge { border-radius: 12px; box-shadow: 0 0 0 2px var(--rim); }
+  .side:not([data-collapsed]) .side-game-cur .gbadge { --gb-size: 3rem; width: 3rem !important; height: 3rem !important; }
+  .side-game-t { font-weight: 800; font-style: italic; font-size: .95rem; line-height: 1.08; }
+  .side-game-dd { color: var(--text-3); }
+  .side-game-s { color: var(--yellow-ink); font-weight: 700; }
+  .side-game-add { border-radius: 1.4rem; color: var(--acc-ink); font-weight: 800; font-style: italic; box-shadow: inset 0 0 0 2px var(--line-2); }
+  .side-games { border-radius: 999px; padding: .3rem .55rem .3rem .7rem; background: var(--dots), var(--well); box-shadow: inset 0 0 0 2px var(--ink); }
+  .side-games-h { font-style: italic; font-weight: 800; }
+  .side-g .gbadge { box-shadow: 0 0 0 2px var(--ink), 0 0 0 3px var(--rim); }
+  .side-g.running::after { border-color: var(--ink); background: var(--green); }
+  .side-g-more { border-radius: 50%; background: var(--ink); color: var(--text); box-shadow: 0 0 0 2px var(--ink), 0 0 0 3px var(--rim); }
+  /* view buttons: rows in a black well. Every state (hover, open, keyboard focus) is the same pill (::before), kept
+     inside the well like the game's own round buttons */
+  .side-nav { gap: 2px; padding: 4px; border-radius: 13px; background: var(--dots), var(--well); box-shadow: inset 0 0 0 2px var(--ink), inset 0 4px 10px rgb(0 0 0 / .4); }
+  .nv { isolation: isolate; overflow: clip; padding: 0 1rem 0 .85rem; gap: .65rem; border-radius: 0; background: none; box-shadow: none; color: var(--well-text); font-weight: 800; font-style: italic; }
+  .nv::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 999px; background: transparent; transition: background-color var(--dur-fast) var(--ease); }
+  .nv .i { color: var(--text-3); --i-add: .9px; }
+  .nv:hover:not(:disabled) { background: none; color: var(--acc-ink); }
+  .nv:hover:not(:disabled)::before { background: var(--well-hi); }
+  .nv:hover:not(:disabled) .i { color: var(--acc-ink); }
+  .nv.on, .nv.on:hover:not(:disabled) { color: var(--on-accent); background: none; box-shadow: none; }
+  .nv.on::before, .nv.on:hover:not(:disabled)::before { background: none; transition: none; }
+  /* the open one's orange pill (.nv-fill, under the pill above that draws focus) snaps in from the left. The box that
+     shows it slides right while the pill inside slides left by as much, so only the edge moves, and both run on the
+     GPU, so a page that takes a while to build doesn't stall it */
+  .nv-fill { display: block; position: absolute; top: 0; bottom: 0; left: -50%; right: 0; z-index: -2; overflow: hidden; pointer-events: none; visibility: hidden; }
+  .nv-fill::before { content: ""; position: absolute; top: 0; bottom: 0; left: calc(100% / 3); right: 0; border-radius: 999px; background: var(--dots-ink), linear-gradient(180deg, var(--acc-hi), var(--acc) 50%, var(--acc-lo)); }
+  .nv.on .nv-fill { visibility: visible; animation: zzSnapBox var(--dur-slow) var(--ease-spring); }
+  .nv.on .nv-fill::before { animation: zzSnapPill var(--dur-slow) var(--ease-spring); }
+  .nv.on .i, .nv.on:hover:not(:disabled) .i { color: var(--on-accent); }
+  .nv:focus-visible, &.kbd .nv:focus { outline: none; }
+  .nv:focus-visible::before, &.kbd .nv:focus::before { box-shadow: inset 0 0 0 2px var(--ring); }
+  .nv.on:focus-visible::before, &.kbd .nv.on:focus::before { box-shadow: inset 0 0 0 2.5px var(--on-accent); }
+  .nv-b { background: #0a0a0a; color: var(--yellow); font-style: normal; font-weight: 800; box-shadow: 0 0 0 1.5px #555; }
+  .nv.on .nv-b { background: #0a0a0a; color: var(--acc-text, var(--acc)); box-shadow: none; }
+  .nv-b.t-bad { background: var(--red); color: #fff; box-shadow: 0 0 0 2px var(--ink); }
+  .nv-b.t-run { background: var(--acc); color: var(--on-accent); box-shadow: none; }
+  .nv.on .nv-b.t-run { background: #0a0a0a; }
+  /* grid tiles: rounded squares, their corners following the well's (13px less the 4px gap) */
+  &[data-nav="grid"] .nv { padding: 0 .75rem; }
+  &[data-nav="grid"] :is(.nv, .nv-fill)::before { border-radius: 9px; }
+  &[data-nav="grid"] .nv:not(.on)::before { background: var(--well-hi); }
+  /* profiles */
+  .side-hk { border-radius: 50%; color: var(--text-3); }
+  .side-hk:hover { background: var(--well); color: var(--acc-ink); }
+  .side-p { border-radius: 999px; color: var(--text-2); font-weight: 700; font-style: italic; }
+  .side-p:hover { background: var(--hover); color: var(--text); }
+  .side-prof-list { padding: 4px; border-radius: 13px; background: var(--dots), var(--well); box-shadow: inset 0 0 0 2px var(--ink), inset 0 4px 10px rgb(0 0 0 / .4); }
+  .side-p { color: var(--well-text); }
+  .side-p.on { background: var(--well-hi); color: var(--well-text); font-weight: 800; box-shadow: inset 0 0 0 1.5px var(--p-color, var(--acc)); }
+  .side-p-on { color: var(--acc-ink); stroke-width: 2.3; }
+  /* round rows get round pictures, so the corners never touch the ring */
+  .side-p .pthumb-mini { border-radius: 50%; }
+  .side-p-add .side-p-plus { border-radius: 50%; box-shadow: inset 0 0 0 2px var(--line-2); }
+  .side-p-add:hover .side-p-plus { box-shadow: inset 0 0 0 2px var(--acc); color: var(--acc-ink); }
+  .side[data-collapsed] .side-p.on { background: transparent; box-shadow: none; }
+  .side[data-collapsed] { margin-left: 5px; padding: 4px; }
+  .side[data-collapsed] :is(.side-nav, .side-prof-list) { padding: 3px; }
+  .side[data-collapsed] .play { padding: 3px; border-radius: 16px; }
+  .side[data-collapsed] .play-btn.btn { border-radius: 13px; padding: 0; justify-content: center; }
+  .side[data-collapsed] .play-btn.btn-primary::after { display: none; }
+
+  /* the footer detail above Play: a glyph strip and a pressed-type label, one line each */
+  .side-deco { display: flex; flex-direction: column; gap: .3rem; padding: .15rem .55rem; color: var(--deco); }
+  .side-deco .glyphs.rev { display: none; }
+  .side-deco-m { font-size: .6rem; font-weight: 800; letter-spacing: .14em; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .side-foot { margin-top: 0; }
+
+  /* ── command palette: a framed object with a black well ── */
+  .palette { border: 3px solid var(--ink); border-radius: 20px; padding: 0 7px 7px; background: var(--noise), linear-gradient(180deg, var(--frame-hi), var(--frame) 3.4rem); box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .12), 0 5px 0 #000, 0 24px 60px rgb(0 0 0 / .6); animation: zzPop var(--dur-slow) var(--ease-spring); }
+  .palette-in { box-shadow: none; font-weight: 700; font-style: italic; }
+  .palette-in > .i { color: var(--acc-ink); --i-add: 1px; }
+  .palette-list { border-radius: 12px; background: var(--dots), var(--well); box-shadow: inset 0 0 0 2px var(--ink); }
+  .palette-h { color: var(--text-3); font-style: italic; }
+  .palette-i { border-radius: 1.45rem; color: var(--well-text); font-weight: 700; }
+  .palette-i.on { background: var(--dots-ink), var(--acc); color: var(--on-accent); }
+  .palette-i.on > .i, .palette-i.on .palette-hint { color: var(--on-accent); }
+  .palette-img { border-radius: 50%; box-shadow: 0 0 0 2px var(--ink); }
+  .palette-foot { box-shadow: none; font-weight: 700; }
+  .ctx .menu-i.on { background: var(--well-hi); color: var(--text); }
+  .menu-h { color: var(--text-3); font-style: italic; font-weight: 800; }
+  .menu-c { color: var(--acc-ink); }
+  .menu-i:hover:not(:disabled) :is(.menu-c, .menu-k, .menu-sub) { color: var(--on-accent); }
+  .qlink:where(:not(.badge)):hover { color: var(--acc-ink); }
+
+  /* ── the Play key: a lime capsule in a black housing ── */
+  .play { gap: 4px; padding: 4px; border-radius: 999px; background: #0a0a0a; box-shadow: inset 0 0 0 2px #1e1e1e, 0 0 0 1.5px var(--rim), 0 3px 0 1px #000; }
+  .play-btn.btn { height: 3rem; border-radius: 999px; font-size: 1.3em; font-weight: 900; text-transform: uppercase; justify-content: flex-start; padding: 0 1rem 0 .5rem; gap: .6rem; }
+  .play:has(.play-more) .play-btn.btn { border-radius: 999px; }
+  .play-btn.btn-primary { box-shadow: 0 0 0 1.5px var(--acc-dk); }
+  .play-btn.btn-primary > .i:first-child { width: 1rem; height: 1rem; padding: .36rem; margin-left: 0; --i-solid: 1; }
+  .play-btn.btn-primary::after { content: "»"; position: static; inset: auto; transform: none; background: none; margin-left: auto; font-style: normal; font-size: 1.25em; line-height: 1; opacity: .55; transition: none; }
+  .play-btn.btn-primary:hover:not(:disabled)::after { transform: none; transition: none; animation: zzNudge .5s linear infinite; opacity: 1; }
+  .play-btn.btn-primary:hover:not(:disabled) { transform: none; box-shadow: 0 0 0 2px #fff; }
+  .play .play-more { width: 3rem; height: 3rem; border-radius: 50%; background: #161616; color: var(--acc-text, var(--acc)); border: 3px solid var(--ring-g); box-shadow: none; filter: none; }
+  .play .play-more:hover:not(:disabled) { background: var(--acc); color: var(--on-accent); border-color: var(--ink); box-shadow: none; transform: none; }
+  .play.running .play-btn { opacity: 1; filter: none; color: var(--green); background: var(--dots), #0c0c0c; border-color: var(--ring-g); box-shadow: 0 0 0 1.5px var(--green); font-size: 1em; text-transform: none; }
+  .play.running .play-btn > .i:first-child { background: var(--green); color: #0a0a0a; --i-solid: 0; }
+  .play.running .play-more { background: #161616; color: var(--green); box-shadow: none; }
+  .play.starting .play-btn { background: repeating-linear-gradient(115deg, var(--acc) 0 12px, var(--acc-lo) 12px 24px); background-size: 53px 100%; animation: zzRun2 .6s linear infinite; opacity: 1; }
+  .play-btn.play-setup { justify-content: center; font-size: 1em; text-transform: none; }
+  .play-big .play-btn.btn { height: 3.2rem; }
+
+  /* ── the view: a full page over the wall, with a black top bar ── */
+  .view { background: none; animation: zzView var(--dur-slow) var(--ease-out); scroll-padding-top: 8rem; }
+  /* a page that opens on its own card (Home, a character, a profile) keeps a gap above it so the card's frame isn't cut */
+  .page { padding: .8rem .8rem 1.4rem .6rem; }
+  .page:has(> .page-h) { padding-top: 0; }
+  .page-h { position: sticky; top: 0; z-index: 6; margin: 0 -.8rem 0 -.6rem; padding: .5rem .8rem .55rem .6rem; gap: .5rem; overflow: hidden;
+    background: var(--dots), var(--page-h-bg); backdrop-filter: blur(14px) saturate(.6); box-shadow: inset 0 -2px 0 var(--bar-line), 0 6px 14px rgb(0 0 0 / .3); }
+  .page-h::after { content: ""; position: absolute; left: 0; bottom: 0; width: 7rem; height: 3px; background: var(--acc); clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 0 100%); }
+  .page-h-row { align-items: center; gap: .7rem; }
+  .page-h-t { display: flex; align-items: baseline; gap: .8rem; flex-wrap: wrap; min-width: 10rem; }
+  .page-h h1 { font-size: 1.55rem; font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: 0; gap: .55rem; line-height: 1; text-shadow: var(--tshadow); align-self: center; }
+  .page-h h1 .i { width: 2rem; height: 2rem; padding: .42rem; border-radius: 9px; background: var(--dots-ink), var(--acc); color: var(--on-accent); box-shadow: 0 0 0 2px var(--ink), 0 0 0 3.5px var(--acc-dk); --i-add: .25px; transform: rotate(-5deg); }
+  .page-h-sub { margin: 0; color: var(--text-3); font-weight: 700; font-size: .88em; }
+  .page-h-a { gap: .5rem; }
+  .page-h-ghost { display: block; position: absolute; right: .4rem; top: -.9rem; z-index: -1; font-family: "Anton", Impact, sans-serif; font-size: 5.6rem; line-height: 1; text-transform: uppercase; white-space: nowrap; color: var(--ghost); pointer-events: none; transform: skewX(-8deg); }
+  .page-h-more { gap: .45rem; }
+  .nogame h1 { font-weight: 900; font-style: italic; text-transform: uppercase; text-shadow: var(--tshadow); }
+
+  /* ── drop zone ── */
+  .dropzone { background: var(--dots), rgb(0 0 0 / .7); backdrop-filter: blur(8px); }
+  .dropzone-card { border: 3px solid var(--ink); border-radius: 20px; background: var(--dots-ink), var(--acc); color: var(--on-accent); box-shadow: 0 0 0 2px var(--acc-dk), 0 6px 0 #000; transform: rotate(-2deg); }
+  .dropzone-card .i { color: var(--on-accent); }
+  .dropzone-card strong { font-weight: 900; font-style: italic; text-transform: uppercase; }
+  .dropzone-card span { color: rgb(0 0 0 / .75); font-weight: 700; }
+  .sub-h { font-weight: 800; font-style: italic; }
+
+  &.kbd .menu-i:focus { background: var(--dots-ink), var(--acc); color: var(--on-accent); }
+}
+
+/* nobody looking (lib/idle.ts: the window is in the background or a game runs): the wall and the glyph ticker
+   hold still */
+[data-theme="zzz"][data-idle] :is(.backdrop-row, .glyphs.run) { animation-play-state: paused; }
+
+@keyframes zzDrift { to { transform: translateX(-50%); } }
+/* the box is half as wide again as the pill, so -48% of it is the pill's 72%: the pill starts 28% shown */
+@keyframes zzSnapBox { from { transform: translateX(-48%); } }
+@keyframes zzSnapPill { from { transform: translateX(72%); } }
+/* the shell's grid tiles draw hover and open as rectangles; New Eridu's plates replace them */
+:root[data-theme="zzz"][data-nav="grid"] .nv:is(:hover, .on):not(:disabled) { background: none; box-shadow: none; }
+@keyframes zzNudge { 50% { transform: translateX(4px); } }
+@keyframes zzRun2 { to { background-position: 53px 0; } }
+@keyframes zzView { from { opacity: 0; transform: translateX(14px) skewX(-1.5deg); } }

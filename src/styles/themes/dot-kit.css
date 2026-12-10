@@ -1,0 +1,463 @@
+/* themes/dot-kit.css: Dot Matrix, part 1: tokens, textures and every kit class. The rules here are the dark scheme,
+   the native one; dot-light.css turns it white. The look and its rules are in docs/theme-dot.md.
+
+   Black slabs on a faint dot grid, white type, grey hairlines, dot-matrix titles (Doto), mono caps labels (Space Mono)
+   and one red signal dot for what is live. Controls are monochrome pills; colour only ever marks. */
+
+[data-theme="dot"] {
+  color-scheme: dark;
+  /* materials */
+  --k0: #000; --k1: #070707; --k2: #111; --k3: #1a1a1a; --k4: #242424; --k5: #2e2e2e;
+  --w0: #fff; --w1: #f2f2f2; --w2: #a8a8a8; --w3: #949494;
+  /* the signal: a dot or a thin mark, never text or a big fill (the accent picker changes it, bottom of this file) */
+  --sig: #ff3d33; --sig-fill: #d71921; --sig-on: #fff;
+  /* inverted controls: what a primary button, a picked chip or a tip is (white on black here, black in light) */
+  --inv: var(--w0); --inv-ink: var(--k0); --inv-hover: #dcdcdc; --inv-press: #c8c8c8;
+  /* the one red fill: danger buttons. It stays red whatever signal colour is picked */
+  --danger: #d71921; --danger-hover: #b8141b; --danger-press: #9e1117; --on-danger: #fff;
+  /* a slab raised over the page: menus, toasts, bars */
+  --pop: var(--k3);
+  /* light strips: lit and unlit segments */
+  --seg-on: var(--w0); --seg-off: #262626;
+  /* one segment of a strip as a mask tile (9px wide, a 6px rounded dash in the middle), e.g.
+     `mask: var(--segs) 0 0 / 9px 100% round` over a lit fill */
+  --segs: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 6' preserveAspectRatio='none'%3E%3Crect x='1.5' width='6' height='6' rx='2'/%3E%3C/svg%3E");
+  /* fonts by job */
+  --f-dot: "Doto", "Space Mono", monospace; --f-label: "Space Mono", "JetBrains Mono", monospace;
+  --dot-var: "ROND" 100;
+  /* textures: background layers, e.g. `background: var(--grid), var(--k0)` */
+  --grid: radial-gradient(circle at 1px 1px, rgb(255 255 255 / .07) 1px, transparent 1.4px) 0 0 / 14px 14px;
+  /* a dotted rule, colour from currentColor: `background: var(--rule); height: 2px` */
+  --rule: radial-gradient(circle, currentColor .75px, transparent 1.1px) 0 50% / 5px 2px repeat-x;
+  /* the same dots in the 3:1 grey, for a rule on a box whose text colour can't be changed:
+     `background: var(--dotline) 0 100% / 5px 2px repeat-x` */
+  --dotline: radial-gradient(circle, var(--line-3) .75px, transparent 1.1px);
+  /* icons draw in fine lines */
+  --i-add: .1px;
+
+  /* the shared tokens (base.css) */
+  --bg: var(--k0); --bg-2: var(--k1); --surface: var(--k2); --surface-2: var(--k3); --surface-3: var(--k4); --raised: var(--k5);
+  --line: #1f1f1f; --line-2: #333; --line-3: #6b6b6b;
+  --text: var(--w1); --text-2: var(--w2); --text-3: var(--w3);
+  --accent: var(--inv); --on-accent: var(--inv-ink); --accent-soft: rgb(255 255 255 / .1); --accent-ink: var(--w0); --accent-2: var(--sig);
+  --ok: #5bd68a; --warn: #f5c04a; --bad: #ff5a4f; --info: #6cb6ff;
+  --on-ok: #000; --on-warn: #000; --on-bad: #000; --on-info: #000;
+  --ring: var(--w0); --hover: rgb(255 255 255 / .08);
+  --radius: 18px; --radius-sm: 12px; --radius-lg: 28px; --radius-xs: 6px; --radius-pill: 999px; --stack-gap: .9rem;
+  --shadow: none; --shadow-lg: 0 0 0 1px #262626, 0 24px 60px rgb(0 0 0 / .7); --shadow-sm: 0 4px 14px rgb(0 0 0 / .5);
+  --scrim: rgb(0 0 0 / .72);
+  --tex: var(--grid); --img-bg: var(--k3);
+  --font: "Space Grotesk", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace; --font-num: "Space Mono", "JetBrains Mono", monospace;
+  --ease: cubic-bezier(.2, 0, 0, 1); --ease-out: cubic-bezier(.2, 0, 0, 1); --ease-spring: cubic-bezier(.2, 0, 0, 1);
+  --dur: 160ms; --dur-fast: 110ms; --dur-slow: 220ms;
+}
+
+/* other signal colours (Settings, Appearance) */
+/* the game's colour, moved toward white only as far as it takes to show on black */
+[data-theme="dot"][data-accent="game"] { --sig: var(--game-accent-hi, var(--game-accent)); --sig-fill: var(--game-accent-dk); }
+[data-theme="dot"][data-accent="amber"] { --sig: #ffb020; --sig-fill: #b36b00; }
+[data-theme="dot"][data-accent="cyan"] { --sig: #34c8ff; --sig-fill: #0a6fa0; }
+[data-theme="dot"][data-accent="mono"] { --sig: var(--w0); --sig-fill: #d71921; }
+/* any colour from the picker (lib/theme.ts sets --accent-pick and text that reads on it); danger stays red */
+[data-theme="dot"][data-accent^="#"] { --sig: var(--accent-pick-hi); }
+
+/* ── kit classes ── */
+
+[data-theme="dot"] {
+  /* ── text: faint lines, small heads, links, key caps ── */
+  .hint, .muted { color: var(--text-3); }
+  .sub-h { font-family: var(--f-label); font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); }
+  /* links are white with a dotted underline that turns solid under the pointer */
+  a { color: var(--text); text-decoration-line: underline; text-decoration-style: dotted; text-decoration-thickness: 1.5px; text-decoration-color: var(--text-3); text-underline-offset: 3px; }
+  a:hover { text-decoration-style: solid; text-decoration-color: currentColor; }
+  .qlink { text-decoration-style: dotted; text-decoration-thickness: 1.5px; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); }
+  .qlink:where(:not(.badge)):hover, &.kbd .qlink:where(:not(.badge)):focus, &.pad .qlink:where(:not(.badge)):focus { text-decoration-style: solid; }
+  .link-btn { color: var(--text); text-decoration: underline dotted var(--text-3); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+  /* key caps: small mono caps on a dark key with a hairline and a deeper bottom edge */
+  .search-k, kbd, .kbd:not(html) { min-width: 1.75em; height: 1.7em; padding: 0 .5em; border-radius: var(--radius-xs);
+    font-family: var(--f-label); font-size: .72em; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+    background: var(--surface-2); color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line-2), inset 0 -1.5px 0 var(--line-2); }
+
+  /* ── buttons: monochrome pills. Primary is white, secondary a dark pill with a hairline, ghost only text ── */
+  .btn, .ibtn { border-radius: 999px; font-weight: 500; letter-spacing: 0;
+    transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease), opacity var(--dur) var(--ease); }
+  .btn { height: calc(2.3rem * var(--d, 1)); padding: 0 calc(1.05rem * var(--d, 1)); gap: .45rem; }
+  .btn-sm { height: calc(1.95rem * var(--d, 1)); padding: 0 .85rem; gap: .4rem; font-size: var(--t-small); }
+  .btn-lg { height: calc(2.9rem * var(--d, 1)); padding: 0 1.5rem; font-size: 1.05em; border-radius: 999px; }
+  .ibtn { border-radius: 50%; }
+  .btn-primary { color: var(--inv-ink); background: var(--inv); box-shadow: none; }
+  .btn-primary:hover:not(:disabled) { color: var(--inv-ink); background: var(--inv-hover); }
+  .btn-primary:active:not(:disabled) { background: var(--inv-press); }
+  .btn-secondary { color: var(--text); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .btn-secondary:hover:not(:disabled) { color: var(--text); background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line-3); }
+  .btn-secondary:active:not(:disabled) { background: var(--raised); }
+  .btn-ghost { color: var(--text-2); }
+  .btn-ghost:hover:not(:disabled) { color: var(--text); background: var(--hover); }
+  .btn-ghost:active:not(:disabled) { background: var(--surface-3); }
+  .btn-danger { color: var(--on-danger); background: var(--danger); box-shadow: none; }
+  .btn-danger:hover:not(:disabled) { color: var(--on-danger); background: var(--danger-hover); box-shadow: none; }
+  .btn-danger:active:not(:disabled) { background: var(--danger-press); }
+  /* an icon button that is switched on inverts, like a picked chip */
+  .ibtn.on { color: var(--inv-ink); background: var(--inv); }
+  .ibtn.on:hover:not(:disabled) { color: var(--inv-ink); background: var(--inv-hover); }
+  .btn:disabled, .ibtn:disabled { opacity: .36; filter: none; }
+  .btn.busy { opacity: .9; cursor: progress; }
+  .side-arrow .i { --i-add: .5px; }
+  /* a plate for buttons laid over a picture: smoked glass with a hairline (light: frosted white) */
+  .on-img { color: var(--text) !important; background: color-mix(in srgb, var(--k0) 64%, transparent) !important;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent) !important; }
+  .btn.on-img:hover:not(:disabled), .ibtn.on-img:hover:not(:disabled) { background: color-mix(in srgb, var(--k0) 80%, transparent) !important;
+    box-shadow: inset 0 0 0 1px var(--text) !important; }
+
+  /* ── fields: a black well pill with a grey 3:1 edge; typing in it turns the edge white ── */
+  .search { height: calc(2.3rem * var(--d, 1)); padding: 0 .35rem 0 .95rem; border-radius: 999px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line-3); color: var(--text-3); }
+  .search:hover { box-shadow: inset 0 0 0 1px var(--text-3); }
+  .search:focus-within { box-shadow: inset 0 0 0 1.5px var(--text); color: var(--text-2); }
+  .search input::placeholder { color: var(--text-3); }
+  .search-x { width: 1.7rem; height: 1.7rem; border-radius: 50%; color: var(--text-3); }
+  .search-x:hover { color: var(--text); background: var(--hover); }
+  .search-k { margin-right: .3rem; }
+  .field-l { font-family: var(--f-label); font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); }
+  .field input, .field textarea, .select select { padding: calc(.58rem * var(--d, 1)) .95rem; border-radius: 999px; color: var(--text); background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line-3); }
+  .field textarea { border-radius: 14px; }
+  .field :is(input, textarea)::placeholder { color: var(--text-3); }
+  .field :is(input, textarea):hover:not(:disabled), .select select:hover { box-shadow: inset 0 0 0 1px var(--text-3); }
+  .field :is(input, textarea):focus:not(:disabled), .select select:focus { box-shadow: inset 0 0 0 1.5px var(--text); }
+  .field :is(input, textarea):disabled, .select select:disabled { opacity: .45; }
+  .select select { padding-right: 2.3rem; }
+  .select select option { background: var(--surface); color: var(--text); }
+  .select .i { right: .8rem; color: var(--text-2); --i-add: .5px; }
+  .field-suggest:focus-visible, &.kbd .field-suggest:focus { outline-style: dotted; outline-offset: 3px; }
+
+  /* ── pickers: dark pills with a hairline; the picked one inverts ── */
+  .chip { height: calc(2rem * var(--d, 1)); padding: 0 .85rem; gap: .45rem; font-weight: 500; color: var(--text-2); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2);
+    transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease); }
+  .chip:hover { color: var(--text); background: var(--surface-3); box-shadow: inset 0 0 0 1px var(--line-3); }
+  .chip:active:not(.on) { background: var(--raised); }
+  .chip.on, .chip.on:hover { color: var(--inv-ink); background: var(--inv); box-shadow: none; }
+  .chip.on:hover { background: var(--inv-hover); }
+  .chip-img { margin-left: calc(.22rem - .85rem); box-shadow: 0 0 0 1px var(--line-2); }
+  .chip.on .chip-img { box-shadow: 0 0 0 1px color-mix(in srgb, var(--inv-ink) 25%, transparent); }
+  .chip-n { padding: .12rem .42rem; font-family: var(--f-label); font-size: .7rem; font-weight: 700; background: color-mix(in srgb, currentColor 14%, transparent); }
+  /* a count waiting on the user (updates) gets the red signal dot */
+  .chip.news:not(.on) .chip-n { padding-left: .85rem; color: var(--text);
+    background: radial-gradient(circle at .42rem 50%, var(--sig) 0 3px, transparent 3.5px), color-mix(in srgb, currentColor 14%, transparent); }
+
+  .seg { --seg-r: calc(.95rem * var(--d, 1) + 3px); padding: 3px; gap: 2px; border-radius: var(--seg-r); background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .seg-sm { --seg-r: calc(.8rem * var(--d, 1) + 3px); }
+  .seg-lg { --seg-r: calc(1.175rem * var(--d, 1) + 3px); }
+  .seg-o { padding: 0 .9rem; border-radius: 999px; color: var(--text-3); font-weight: 500; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+  .seg-sm .seg-o { padding: 0 .7rem; }
+  .seg-lg .seg-o { padding: 0 1.15rem; }
+  .seg-o:hover:not(:disabled) { color: var(--text); background: var(--hover); }
+  .seg-o.on, .seg-o.on:hover:not(:disabled) { color: var(--inv-ink); background: var(--inv); box-shadow: none; }
+  .seg-o.on .i { color: var(--inv-ink); }
+  .seg-o:disabled { opacity: .4; }
+
+  /* tabs: pills over a dotted rule; the open tab inverts */
+  .tabs { gap: 4px; padding-bottom: .6rem; border-bottom: 0; background: var(--dotline) 0 100% / 5px 2px repeat-x; }
+  .tab { padding: calc(.45rem * var(--d, 1)) .95rem; border-radius: 999px; color: var(--text-3); font-weight: 500; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+  .tab::after { display: none; }
+  .tab:hover { color: var(--text); background: var(--hover); }
+  .tab.on, .tab.on:hover { color: var(--inv-ink); background: var(--inv); }
+  .tab.on .i { color: var(--inv-ink); }
+  .tab-n { font-family: var(--f-label); font-size: .7rem; font-weight: 700; color: var(--text-2); background: var(--surface-3); }
+  .tab.on .tab-n { color: var(--inv-ink); background: color-mix(in srgb, var(--inv-ink) 14%, transparent); }
+
+  /* switch: off is a dark track with a grey ring knob; on is a white track with a black knob carrying a red dot. The
+     knob slides, the dot blinks on (no fade) */
+  .toggle-track { width: 2.6rem; height: 1.45rem; background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-3);
+    transition: background-color var(--dur-fast) linear, box-shadow var(--dur-fast) linear; }
+  .toggle-knob { top: 3px; left: 3px; width: calc(1.45rem - 6px); height: calc(1.45rem - 6px); background: transparent; box-shadow: inset 0 0 0 1.5px var(--text-3);
+    transition: transform var(--dur) var(--ease); }
+  .toggle-sm .toggle-track { width: 2.15rem; height: 1.2rem; }
+  .toggle-sm .toggle-knob { width: calc(1.2rem - 6px); height: calc(1.2rem - 6px); }
+  .toggle:hover:not(.off) .toggle-track { box-shadow: inset 0 0 0 1px var(--text-2); }
+  .toggle:not(.on, .off):hover .toggle-knob { box-shadow: inset 0 0 0 1.5px var(--text-2); }
+  .toggle.on .toggle-track, .toggle.on:hover:not(.off) .toggle-track { background: var(--inv); box-shadow: none; }
+  .toggle.on:hover:not(.off) .toggle-track { background: var(--inv-hover); }
+  .toggle.on .toggle-knob { background: radial-gradient(circle, var(--sig) 0 2.5px, transparent 3px), var(--inv-ink); box-shadow: none; transform: translateX(1.15rem); }
+  .toggle-sm.on .toggle-knob { transform: translateX(.95rem); }
+  .toggle-t, .check-t { color: var(--text); }
+  .toggle.off, .check.off { opacity: .4; }
+  /* the hidden input holds focus; the ring goes on the track or box */
+  .toggle input:focus-visible + .toggle-track, &.kbd .toggle input:focus + .toggle-track,
+  .check input:focus-visible + .check-box, &.kbd .check input:focus + .check-box { outline: 2px dotted var(--ring); outline-offset: 3px; }
+  &.pad .toggle input:focus + .toggle-track, &.pad .check input:focus + .check-box { outline-width: 3px; }
+
+  .check-box { width: 1.2rem; height: 1.2rem; border-radius: var(--radius-xs); background: var(--bg-2); box-shadow: inset 0 0 0 1.5px var(--line-3);
+    transition: background-color var(--dur-fast) linear, box-shadow var(--dur-fast) linear; }
+  .check:hover:not(.off) .check-box { box-shadow: inset 0 0 0 1.5px var(--text-2); }
+  .check-box .i { --i-add: 1.2px; transform: none; transition: none; }
+  .check.on .check-box, .check.on:hover:not(.off) .check-box { color: var(--inv-ink); background: var(--inv); box-shadow: none; }
+  .check.on:hover:not(.off) .check-box { background: var(--inv-hover); }
+
+  .swatch { box-shadow: inset 0 0 0 1px var(--line-2); }
+  .swatch:hover { box-shadow: inset 0 0 0 1px var(--line-2), 0 0 0 2px var(--bg), 0 0 0 3px var(--line-3); }
+  .swatch.on, .swatch.on:hover { box-shadow: inset 0 0 0 1px var(--line-2), 0 0 0 2px var(--bg), 0 0 0 4px var(--text); }
+
+  /* round pictures in a row: grey frame, a white ring when picked */
+  .pchip { color: var(--text-3); font-weight: 500; }
+  .pchip:hover, .pchip.on { color: var(--text); }
+  .pchip-img { box-shadow: 0 0 0 1px var(--line-2); transition: box-shadow var(--dur-fast) var(--ease); }
+  .pchip:hover .pchip-img { box-shadow: 0 0 0 1px var(--text-3); }
+  .pchip.on .pchip-img, .pchip.on:hover .pchip-img { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--text); }
+  .pchip-n { font-family: var(--f-label); font-size: .68rem; font-weight: 700; color: var(--text); background: var(--surface-3); box-shadow: 0 0 0 2px var(--bg); }
+  .pchip.on .pchip-n { color: var(--inv-ink); background: var(--inv); }
+
+  /* ── boxes: flat slabs, no shadow; a dotted rule under a panel's title ── */
+  .panel { border-radius: var(--radius); background: var(--surface); box-shadow: none; }
+  .panel-h { position: relative; min-height: 3rem; padding: .5rem var(--inset-panel); border-bottom: 0; }
+  .panel-h::after { content: ""; position: absolute; left: var(--inset-panel); right: var(--inset-panel); bottom: 0; height: 2px; background: var(--dotline) 0 50% / 5px 2px repeat-x; pointer-events: none; }
+  .panel-t { gap: .55rem; font-family: var(--f-label); font-size: .74rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text); }
+  .panel-t .i { width: 1rem; height: 1rem; color: var(--text-3); }
+  .panel-n { padding: .14rem .5rem; font-family: var(--f-label); font-size: .68rem; font-weight: 700; letter-spacing: .02em; color: var(--text-2); background: none; box-shadow: inset 0 0 0 1px var(--line-2); }
+  .panel-b .panel, .dialog-b .panel { background: var(--surface-2); }
+  /* a drawer is already a slab, so a panel in it is a section under a hairline */
+  .drawer-b .panel { background: none; border-radius: 0; box-shadow: inset 0 1px 0 var(--line); }
+
+  .card { border-radius: var(--radius); background: var(--surface); box-shadow: none; }
+  .card-btn:hover:not(:disabled) { box-shadow: inset 0 0 0 1px var(--text); }
+  .card-btn:active:not(:disabled) { background: var(--surface-2); }
+  .card-btn:disabled { opacity: .45; }
+  .card.sel, .card-btn.sel:hover:not(:disabled) { box-shadow: inset 0 0 0 2px var(--text); }
+
+  /* picture tiles: an 18px slab, the picture inset 6px at 12px corners in a grey frame */
+  .tile { border-radius: var(--radius); background: var(--surface); box-shadow: none; }
+  button.tile:hover, a.tile:hover, .tile.click:hover { box-shadow: inset 0 0 0 1px var(--text); }
+  .tile.sel, .tile.sel:hover { box-shadow: inset 0 0 0 2px var(--text); }
+  .tile-img { margin: 6px 6px 0; border-radius: 12px; }
+  .tile-img::after { border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line); }
+  .tile.off .tile-img > img { filter: grayscale(1) brightness(.6); }
+  .tile-body { gap: .2rem; padding: .55rem .8rem .75rem; }
+  .tile-t { font-weight: 600; }
+  .tile-meta { font-family: var(--f-label); font-size: .7rem; letter-spacing: .02em; }
+
+  .kv { padding: .5rem 0; }
+  .kv + .kv { border-top: 1px solid var(--line); }
+  .kv-l { font-family: var(--f-label); font-size: .68rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+  .kv-v { color: var(--text); font-variant-numeric: tabular-nums; }
+
+  /* a note: a raised slab with a hairline, its tone as a dot before the words */
+  .note { gap: .6rem; padding: .7rem .95rem; border-radius: 14px; color: var(--text-2); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .note::before { content: ""; flex: none; width: 6px; height: 6px; margin-top: calc(.725em - 3px); border-radius: 50%; background: var(--tone); }
+  .note > .i:first-child { color: var(--text-2); }
+  .note strong { color: var(--text); }
+
+  .floatbar { padding: .4rem .4rem .4rem 1.1rem; border-radius: 1.6rem; background: var(--pop); box-shadow: var(--shadow-lg); }
+  .floatbar-n { font-family: var(--f-label); font-size: .78rem; font-weight: 700; letter-spacing: .04em; }
+
+  .avatar { font-family: var(--f-label); font-weight: 700; color: var(--text); background: var(--surface-3); }
+  .avatar.ring { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--text); }
+
+  /* a game's letters stay monochrome; the game's own colour is a small dot in the corner */
+  .gbadge { border-radius: 28%; }
+  .gbadge:not(.has-img) { font-family: var(--f-label); font-weight: 700; letter-spacing: 0; color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2);
+    background: radial-gradient(circle at 78% 22%, var(--g-accent, var(--sig)) 0 calc(var(--gb-size, 44px) * .06), transparent calc(var(--gb-size, 44px) * .06 + .6px)), var(--surface-3); }
+  .gbadge.has-img { box-shadow: inset 0 0 0 1px var(--line-2); }
+
+  /* ── overlays ── */
+  /* the scrim is smoked glass with the dot grid on it */
+  .overlay { background: var(--grid), var(--scrim); }
+  .dialog { border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-lg); animation: dotKitRise var(--dur-slow) var(--ease); }
+  .dialog-h { min-height: 3.4rem; padding: 1.05rem 1rem .5rem var(--inset-dialog); }
+  .dialog-h h2, .drawer-h h2 { gap: .6rem; font-size: 1.2rem; font-weight: 600; letter-spacing: -.01em; }
+  /* the title's icon sits in a round hairline puck */
+  .dialog-h h2 .i { box-sizing: content-box; width: 1rem; height: 1rem; padding: .42rem; border-radius: 50%; color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .dialog-f { position: relative; padding: .9rem var(--inset-dialog) 1rem; border-top: 0; background: none; }
+  .dialog-f::before { content: ""; position: absolute; top: 0; left: var(--inset-dialog); right: var(--inset-dialog); height: 2px; background: var(--dotline) 0 50% / 5px 2px repeat-x; pointer-events: none; }
+
+  .overlay-side { padding: 8px; }
+  .drawer { background: var(--surface); box-shadow: inset 1px 0 0 var(--line); }
+  .overlay-side > .drawer { border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); animation: dotKitSlide var(--dur-slow) var(--ease); }
+  .overlay.gone > .drawer { animation: slideOut 160ms ease-in forwards; }
+  .drawer-h { position: relative; padding: 1rem 1rem .8rem var(--inset-dialog); border-bottom: 0; }
+  .drawer-h::after { content: ""; position: absolute; left: var(--inset-dialog); right: var(--inset-dialog); bottom: 0; height: 2px; background: var(--dotline) 0 50% / 5px 2px repeat-x; pointer-events: none; }
+  .drawer-f { border-top: 1px solid var(--line); background: none; }
+
+  .popover { padding: 5px; border-radius: var(--radius); background: var(--pop); box-shadow: var(--shadow-lg); animation: dotKitDrop 130ms var(--ease); }
+  .ctx { padding: 4px; border-radius: 16px; animation-duration: 110ms; }
+  .menu { gap: 1px; }
+  .menu hr { height: 2px; margin: .3rem .75rem; border: 0; background: var(--dotline) 0 50% / 5px 2px repeat-x; }
+  .menu-i { padding: .5rem .75rem; border-radius: 12px; color: var(--text-2); font-weight: 500; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+  .ctx .menu-i { padding: .4rem .65rem; border-radius: 11px; }
+  .menu-i .i { color: var(--text-3); }
+  .menu-i:hover:not(:disabled), .menu-i:focus-visible, &.kbd .menu-i:focus { color: var(--text); background: var(--surface-3); }
+  .menu-i:hover:not(:disabled) .i { color: var(--text); }
+  .ctx .menu-i.on { color: var(--text); background: var(--surface-3); }
+  .menu-i.danger, .menu-i.danger .i, .menu-i.danger:hover:not(:disabled), .menu-i.danger:hover:not(:disabled) .i { color: var(--bad); }
+  .menu-i.danger:hover:not(:disabled) { background: var(--surface-3); }
+  .menu-i:disabled { opacity: .38; }
+  .menu-h { padding: .55rem .75rem .3rem; font-family: var(--f-label); font-size: .66rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+  .menu .menu-k { min-width: 0; height: auto; padding: 0; background: none; box-shadow: none; font-family: var(--f-label); font-size: .68rem; font-weight: 400; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); }
+  .menu-sub { color: var(--text-3); }
+  .menu-c { color: var(--text); }
+  .menu-img { box-shadow: 0 0 0 1px var(--line-2); }
+
+  /* hover tips are inverted: a white bubble with black mono text */
+  .apptip { padding: .42rem .68rem; border-radius: 10px; font-family: var(--f-label); font-size: .76rem; font-weight: 400; line-height: 1.45; letter-spacing: 0;
+    color: var(--inv-ink); background: var(--inv); box-shadow: var(--shadow-sm); }
+
+  /* toasts: a raised slab with the tone as a dot, and the time left as a light strip along the bottom. The strip's
+     unlit segments are a background layer; .t-life is a solid bar that the app shrinks, and ::after paints the gaps
+     over it in the toast's own colour, so it stays cut into segments while it shrinks */
+  .toast { --life-x: 1rem; --life-y: 6px;
+    gap: .55rem; padding: .65rem .55rem 1.05rem .95rem; border-radius: 20px; color: var(--text);
+    background: linear-gradient(var(--seg-off) 0 0) var(--life-x) calc(100% - var(--life-y)) / calc(100% - var(--life-x) * 2) 3px no-repeat, var(--pop);
+    box-shadow: var(--shadow-lg); animation: dotKitRise var(--dur-slow) var(--ease); }
+  .toast.gone { animation: toastOut 180ms ease-in forwards; }
+  .toast::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+  .toast.bad::before { background: var(--bad); }
+  .toast.info::before { background: var(--info); }
+  .toast[data-open]::before { align-self: flex-end; margin-bottom: calc(var(--below, 0px) + 4px); }
+  .toast > .i, .toast.bad > .i, .toast.info > .i { width: 1rem; height: 1rem; color: var(--text-2); }
+  .toast::after { content: ""; position: absolute; left: var(--life-x); right: var(--life-x); bottom: var(--life-y); height: 3px; background: var(--pop); pointer-events: none;
+    -webkit-mask: linear-gradient(#000 0 0), var(--segs) 0 0 / 9px 100% round; -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0), var(--segs) 0 0 / 9px 100% round; mask-composite: exclude; }
+  .t-life, .toast.bad .t-life, .toast.info .t-life { left: var(--life-x); right: var(--life-x); bottom: var(--life-y); width: auto; height: 3px; border-radius: 0; opacity: 1; background: var(--seg-on); }
+  .toast-act { padding: .32rem .85rem; border-radius: 999px; color: var(--text); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line-3); }
+  .toast-act:hover { color: var(--inv-ink); background: var(--inv); box-shadow: none; }
+  .toast-act.toast-more { font-weight: 500; box-shadow: none; }
+  .toast-act.toast-more:hover { color: var(--text); background: var(--hover); }
+  .toast-link { color: var(--text); text-decoration: underline dotted var(--text-3); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+  .toast-link:hover, &.kbd .toast-link:focus, &.pad .toast-link:focus { text-decoration-style: solid; text-decoration-color: currentColor; }
+  .toast-x { border-radius: 50%; color: var(--text-3); }
+  .toast-x:hover { color: var(--text); background: var(--hover); }
+
+  /* the command palette: a sheet; the highlighted result inverts */
+  .palette { border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-lg); animation: dotKitDrop var(--dur) var(--ease); }
+  .palette-in { position: relative; height: 3.4rem; padding: 0 1.25rem; box-shadow: none; }
+  .palette-in::after { content: ""; position: absolute; left: 1.25rem; right: 1.25rem; bottom: 0; height: 2px; background: var(--dotline) 0 50% / 5px 2px repeat-x; pointer-events: none; }
+  .palette-in input { font-size: 1.1em; }
+  .palette-list { padding: .4rem; }
+  .palette-h { padding: .6rem .6rem .3rem; font-family: var(--f-label); font-size: .66rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+  .palette-i { border-radius: 14px; color: var(--text-2); }
+  .palette-i.on { color: var(--inv-ink); background: var(--inv); }
+  .palette-i.on > .i, .palette-i.on .palette-hint { color: var(--inv-ink); }
+  .palette-img { border-radius: 9px; }
+  .palette-hint { font-family: var(--f-label); font-size: .68rem; letter-spacing: .06em; text-transform: uppercase; }
+  .palette-foot { font-family: var(--f-label); font-size: .68rem; letter-spacing: .04em; box-shadow: inset 0 1px 0 var(--line); }
+
+  /* files dragged in: a sheet inside a ring of dots */
+  .dropzone { background: var(--grid), var(--scrim); }
+  .dropzone-card { border: 2px dotted var(--text-2); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-lg); }
+  .dropzone-card .i { color: var(--text); }
+  .dropzone-card strong { font-family: var(--f-dot); font-variation-settings: var(--dot-var); font-size: 1.75rem; font-weight: 700; letter-spacing: 0; line-height: 1.1; }
+  .dropzone-card span { color: var(--text-2); }
+
+  /* ── feedback ── */
+  /* tags: hairline pills, mono caps, the tone as a 6px dot (or the icon in the tone when there is one) */
+  .badge { gap: .38rem; height: 1.4rem; padding: 0 .55rem; border-radius: 999px; font-family: var(--f-label); font-size: .68rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--text-2); background: var(--badge-bg, transparent); box-shadow: inset 0 0 0 1px var(--line-2); }
+  /* the accent's mark is the signal dot (the accent itself is the white of the controls) */
+  .badge.t-accent, .stat.t-accent { --tone: var(--sig); }
+  .badge[class*="t-"], .badge.t-accent { color: var(--text); background: var(--badge-bg, transparent); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .badge.t-muted { color: var(--text-2); background: var(--badge-bg, transparent); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .badge[class*="t-"]:not(.t-muted, :has(> .i))::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--tone); }
+  .badge .i { --i-add: .4px; }
+  .badge[class*="t-"] > .i { color: var(--tone); }
+  .badge.t-muted > .i { color: var(--text-3); }
+  :is(button.badge, .badge.qlink):hover { filter: none; box-shadow: inset 0 0 0 1px var(--text); }
+  /* tags on a picture sit on a smoked plate */
+  :is(.tile-tl, .tile-tr) .badge, :where(.mod-card:not(.is-row) .mod-card-badges, .mod-drawer-badges, .gb-card-state) .badge {
+    --badge-bg: color-mix(in srgb, var(--k0) 86%, transparent); }
+
+  /* progress is a light strip: the track and the bar are cut into short rounded segments by one mask on the track,
+     lit white over unlit grey. Unknown progress runs a short lit run along it */
+  .progress { --seg-lit: var(--seg-on); height: 6px; border-radius: 0; background: var(--seg-off); box-shadow: none;
+    -webkit-mask: var(--segs) 0 0 / 9px 100% round; mask: var(--segs) 0 0 / 9px 100% round; }
+  .progress:is(.t-bad, .t-warn) { --seg-lit: var(--tone); }
+  .progress.t-muted { --seg-lit: var(--text-3); }
+  .progress-bar { border-radius: 0; background: var(--seg-lit); transition: width var(--dur) var(--ease); }
+  .progress.indet .progress-bar { width: 30%; background: linear-gradient(90deg, transparent, var(--seg-lit) 30% 70%, transparent); animation: dotKitScan 1.3s linear infinite; }
+
+  /* the spinner is a ring of dots with a lit half that ticks round */
+  .spin { border: 2px dotted color-mix(in srgb, currentColor 32%, transparent); border-top-color: currentColor; border-right-color: currentColor; animation: spin .96s steps(8) infinite; }
+
+  .waiting-t { gap: .6rem; color: var(--text-2); font-family: var(--f-label); font-size: .8rem; letter-spacing: .01em; }
+  .waiting-hold { color: var(--text-3); }
+
+  /* loading placeholder: a field of faint dots with a soft band passing over */
+  .skel { border-radius: var(--radius-sm); animation: dotKitSkel 1.4s linear infinite;
+    background: radial-gradient(circle at 1.5px 1.5px, var(--line-2) 1px, transparent 1.4px) 0 0 / 6px 6px,
+      linear-gradient(100deg, transparent 30%, var(--hover) 50%, transparent 70%) 100% 0 / 250% 100% no-repeat, var(--surface-2); }
+  .skel.round { border-radius: 50%; }
+
+  /* empty state: the icon inside a ring of dots */
+  .empty { gap: .45rem; }
+  .empty-i { width: 3.6rem; height: 3.6rem; margin-bottom: .3rem; border: 2px dotted var(--line-3); border-radius: 50%; color: var(--text-2); }
+  .empty-i .i { width: 1.6rem; height: 1.6rem; }
+  .empty h3 { font-size: 1.15rem; font-weight: 600; letter-spacing: -.01em; }
+  .empty p { color: var(--text-2); }
+
+  /* ── screen patterns ── */
+  .hero { border-radius: var(--radius-lg); background: var(--grid), var(--surface); box-shadow: none; }
+  .hero-k { font-family: var(--f-label); font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); }
+  .hero-t { font-family: var(--f-dot); font-variation-settings: var(--dot-var); font-weight: 700; letter-spacing: 0; line-height: 1.05; }
+
+  /* stats are readouts: the number in dot matrix, a mono caps label, the tone as a dot */
+  .stat { border-radius: var(--radius); background: var(--surface); box-shadow: none; }
+  button.stat:hover { background: var(--surface); box-shadow: inset 0 0 0 1px var(--text); }
+  .stat-v { font-family: var(--f-dot); font-variation-settings: var(--dot-var); font-size: 1.75rem; font-weight: 700; line-height: 1.1; color: var(--text); }
+  .stat-l { font-family: var(--f-label); font-size: .68rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .stat:is(.t-ok, .t-warn, .t-bad, .t-info, .t-accent) .stat-l::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: .45rem; border-radius: 50%; vertical-align: .1em; background: var(--tone); }
+  .stat-i { color: var(--text-3); }
+
+  .list-row { border-radius: 12px; }
+  button.list-row:hover, .list-row.click:hover { background: var(--hover); }
+  .list-row.sel { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--line-3); }
+  .list.lined .list-row + .list-row { box-shadow: inset 0 1px 0 var(--line); }
+  .list-row-img { border-radius: 10px; }
+  .list-row-t { font-weight: 600; }
+
+  .portraits > .portrait:hover { box-shadow: inset 0 0 0 1px var(--text); }
+  .portrait-c { font-family: var(--f-label); font-weight: 700; box-shadow: none; }
+
+  .gallery-main { border-radius: var(--radius); box-shadow: inset 0 0 0 1px var(--line); }
+  .gallery-th { border-radius: 12px; opacity: .55; }
+  .gallery-th:hover { opacity: .9; }
+  .gallery-th.on { opacity: 1; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--text); }
+  /* the picture viewer stays dark in both schemes */
+  .lightbox { background: radial-gradient(circle at 1px 1px, rgb(255 255 255 / .07) 1px, transparent 1.4px) 0 0 / 14px 14px, rgb(0 0 0 / .94); }
+  .lightbox > img { border-radius: 12px; }
+  .lightbox-prev, .lightbox-next, .lightbox-x { color: #fff; background: rgb(255 255 255 / .08); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .2); }
+  .lightbox-prev:hover, .lightbox-next:hover, .lightbox-x:hover { color: #000; background: #fff; box-shadow: none; }
+  .lightbox-n { font-family: var(--f-label); font-size: .72rem; letter-spacing: .06em; color: #fff; background: rgb(255 255 255 / .08); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .2); }
+
+  /* section heads: mono caps, then a dotted rule to the edge */
+  .sec-h { gap: .6rem; font-family: var(--f-label); font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+  .sec-h::after { height: 2px; background: var(--dotline) 0 50% / 5px 2px repeat-x; }
+
+  .codeblock { border-radius: 14px; background: var(--bg-2); box-shadow: inset 0 0 0 1px var(--line); color: var(--text-2); }
+  .prose a { color: var(--text); }
+  .prose code { border-radius: var(--radius-xs); background: var(--surface-2); }
+  .prose blockquote { border-left: 2px dotted var(--line-3); }
+  .prose hr { height: 2px; border: 0; background: var(--dotline) 0 50% / 5px 2px repeat-x; }
+  .dot { width: 6px; height: 6px; }
+  .cpick-prev { border-radius: 12px; }
+  .cpick-dark { background: #111; color: #f2f2f2; }
+  .cpick-light { background: #fff; color: #0a0a0a; }
+  .cpick-range:focus-visible, &.kbd .cpick-range:focus { outline-style: dotted; }
+  .img-wait { border-radius: 999px; font-family: var(--f-label); font-size: .74rem; color: var(--text); background: var(--pop); box-shadow: inset 0 0 0 1px var(--line-2), var(--shadow-sm); }
+}
+
+/* focus: a 2px dotted ring 3px out, in --ring. Only the style and the gap change here, kept low (:where, or no more
+   than the kit's own kbd rules) so the kit's inset rings on tabs, segments, menu rows and palette rows still win */
+:where([data-theme="dot"]) :focus-visible { outline-style: dotted; outline-offset: 3px; }
+[data-theme="dot"]:is(.kbd, .pad) :focus { outline-style: dotted; }
+[data-theme="dot"].kbd :focus:where(:not(input, textarea, select)) { outline-offset: 3px; }
+
+/* scrollbars: a slim grey pill */
+[data-theme="dot"] ::-webkit-scrollbar { width: 10px; height: 10px; }
+[data-theme="dot"] ::-webkit-scrollbar-thumb { background: var(--line-2); background-clip: padding-box; border: 3px solid transparent; border-radius: 10px; min-height: 40px; }
+[data-theme="dot"] ::-webkit-scrollbar-thumb:hover { background-color: var(--line-3); }
+[data-theme="dot"] ::-webkit-scrollbar-thumb:active { background-color: var(--text-2); }
+[data-theme="dot"] ::selection { background: var(--inv); color: var(--inv-ink); }
+
+@keyframes dotKitRise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes dotKitDrop { from { opacity: 0; transform: translateY(-4px); } }
+@keyframes dotKitSlide { from { opacity: 0; transform: translateX(24px); } }
+@keyframes dotKitScan { from { transform: translateX(-100%); } to { transform: translateX(334%); } }
+@keyframes dotKitSkel { to { background-position: 0 0, -150% 0; } }

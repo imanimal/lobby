@@ -1,0 +1,301 @@
+//! Starting games: picking and signing in to the right Steam account, gachamod and other ways to start, programs
+//! and pages that open with a game, then following the game until it closes (for "Playing" and play time).
+
+use crate::library::App;
+use crate::model::now;
+use crate::sources::Launch;
+use crate::steam;
+use crate::win;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tauri::Manager;
+
+/// How the user asked to start it.
+#[derive(Debug, Clone, serde::Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PlayHow {
+    /// "", "mods" (gachamod), "plain" (without mods even when mods are the default), or an extra's id
+    pub via: String,
+    /// A Steam account to use instead of the game's own pick.
+    pub account: Option<String>,
+}
+
+pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
+    let game = app.game(id).ok_or("That game isn't in the library any more.")?;
+    let found = app.found.read().unwrap().get(id).cloned().ok_or("That game isn't in the library any more.")?;
+    let user = &game.user;
+    if !game.installed {
+        return Err(format!("{} isn't installed.", game.name));
+    }
+    app.emit("launching", serde_json::json!({ "id": id, "step": "start" }));
+
+    // programs that start with it (a recorder, a mod manager), unless they already run
+    for tool in &user.tools {
+        if let Some(t) = app.found.read().unwrap().get(tool).cloned() {
+            let running = t.exe.as_ref().is_some_and(|e| win::processes().iter().any(|p| p.path.as_ref().is_some_and(|pp| steam::same_path(pp, e))));
+            if !running {
+                if let Some(l) = &t.launch {
+                    let _ = start_shell(l);
+                }
+            }
+        }
+    }
+
+    let mods = how.via == "mods" || (how.via.is_empty() && user.mods_default && game.gachamod.is_some());
+    let mut tracked_dir = found.dir.clone();
+    if mods {
+        let g = game.gachamod.as_deref().ok_or("gachamod can't start this game.")?;
+        win::shell_start(&format!("gachamod://play/{g}"), "", None)?;
+    } else if let Some(extra) = game.extras.iter().find(|e| e.id == how.via) {
+        win::shell_start(&extra.target, &extra.args, None)?;
+    } else if let Some(target) = user.play_with.as_ref().filter(|t| !t.is_empty() && how.via != "plain") {
+        win::shell_start(target, &user.play_with_args, Path::new(target).parent())?;
+    } else {
+        match found.launch.as_ref().ok_or("Lobby doesn't know how to start this one.")? {
+            Launch::Steam(appid) => {
+                let root = app.scan.read().unwrap().steam_root.clone().ok_or("Steam isn't installed.")?;
+                let account = pick_account(app, &game.owners, how.account.as_deref().or(user.account.as_deref()));
+                if let Some(acct) = account {
+                    let want = acct.id32;
+                    let current = steam::signed_in_as();
+                    let needs = match current {
+                        Some(cur) => cur != want,
+                        None => !steam::auto_login_user().eq_ignore_ascii_case(&acct.account_name),
+                    };
+                    if needs {
+                        app.emit("launching", serde_json::json!({ "id": id, "step": "switch", "account": acct.persona }));
+                        steam::switch_to(&root, &acct)?;
+                        // a Steam that just signed in loads for a moment before it takes a launch
+                        std::thread::sleep(Duration::from_secs(4));
+                    }
+                }
+                app.emit("launching", serde_json::json!({ "id": id, "step": "steam" }));
+                steam::launch(&root, *appid, &user.args)?;
+                tracked_dir = None; // Steam says when its games run
+            }
+            Launch::Shell { target, args, dir } => {
+                let all = [args.as_str(), user.args.as_str()].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" ");
+                let proc = win::shell_start(target, &all, dir.as_deref())?;
+                let app2 = app.clone();
+                let id2 = id.to_string();
+                let dir2 = tracked_dir.clone();
+                std::thread::spawn(move || follow(&app2, &id2, dir2.as_deref(), proc));
+                tracked_dir = None;
+            }
+        }
+    }
+    if mods {
+        // gachamod starts the game itself; follow it by its folder
+        if let Some(d) = tracked_dir.take() {
+            let app2 = app.clone();
+            let id2 = id.to_string();
+            std::thread::spawn(move || follow(&app2, &id2, Some(&d), None));
+        }
+    }
+    open_links(app, id);
+    after_launch(app);
+    app.emit("launching", serde_json::json!({ "id": id, "step": "done" }));
+    Ok(())
+}
+
+fn pick_account(app: &App, owners: &[String], want: Option<&str>) -> Option<steam::Account> {
+    let scan = app.scan.read().unwrap();
+    let accounts = &scan.accounts;
+    if let Some(w) = want {
+        if let Some(a) = accounts.iter().find(|a| a.id64 == w) {
+            return Some(a.clone());
+        }
+    }
+    if owners.is_empty() {
+        return None;
+    }
+    // the signed-in account when it owns the game, else the owner signed in most recently
+    if let Some(cur) = steam::signed_in_as() {
+        if let Some(a) = accounts.iter().find(|a| a.id32 == cur && owners.contains(&a.id64)) {
+            return Some(a.clone());
+        }
+    }
+    let mut owning: Vec<&steam::Account> = accounts.iter().filter(|a| owners.contains(&a.id64)).collect();
+    owning.sort_by_key(|a| (std::cmp::Reverse(a.remembered), std::cmp::Reverse(a.timestamp.unwrap_or(0))));
+    owning.first().map(|a| (*a).clone())
+}
+
+fn start_shell(l: &Launch) -> Result<(), String> {
+    match l {
+        Launch::Shell { target, args, dir } => win::shell_start(target, args, dir.as_deref()).map(|_| ()),
+        Launch::Steam(appid) => steam::open_url(&format!("steam://rungameid/{appid}")),
+    }
+}
+
+/// What Lobby's window does once a game starts.
+pub fn after_launch(app: &App) {
+    let how = app.store.settings().on_launch;
+    if let Some(w) = app.handle.get_webview_window("main") {
+        match how.as_str() {
+            "hide" => {
+                let _ = w.hide();
+            }
+            "minimize" => {
+                let _ = w.minimize();
+            }
+            _ => {}
+        }
+    }
+}
+
+pub fn open_links(app: &Arc<App>, id: &str) {
+    let user = app.store.user(id);
+    if user.links.is_empty() || user.links_open == "off" {
+        return;
+    }
+    if user.links_open == "browser" {
+        for l in &user.links {
+            let _ = win::shell_start(&l.url, "", None);
+        }
+    } else {
+        let _ = crate::browser::open(app, id);
+    }
+}
+
+/// Processes running from inside `dir`.
+fn in_dir(dir: &Path) -> Vec<u32> {
+    let d = dir.to_string_lossy().to_lowercase();
+    let d = d.trim_end_matches('\\');
+    if d.len() < 4 {
+        return Vec::new();
+    }
+    win::processes()
+        .into_iter()
+        .filter(|p| p.path.as_ref().is_some_and(|pp| pp.to_string_lossy().to_lowercase().starts_with(&format!("{d}\\"))))
+        .map(|p| p.pid)
+        .collect()
+}
+
+/// Follows a game Lobby started until it closes, then adds the time to its play time. `dir`: its install folder (the
+/// launcher may hand off to another process); `proc`: the process Lobby started, when there is one.
+pub fn follow(app: &Arc<App>, id: &str, dir: Option<&Path>, proc: Option<win::ProcWait>) {
+    let started = Instant::now();
+    let mut seen = false;
+    // the game may take a while to appear (a launcher starts it): look for it for two minutes
+    let mut current: Option<win::ProcWait> = None;
+    if let Some(d) = dir {
+        while started.elapsed() < Duration::from_secs(120) {
+            if let Some(w) = in_dir(d).into_iter().find_map(win::ProcWait::open) {
+                current = Some(w);
+                break;
+            }
+            if let Some(p) = &proc {
+                if p.wait(Some(Duration::from_millis(1500))) {
+                    // the program Lobby started ended without leaving anything running in the game's folder
+                    if started.elapsed() > Duration::from_secs(20) {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(1500));
+                }
+            } else {
+                std::thread::sleep(Duration::from_millis(1500));
+            }
+        }
+    } else {
+        current = proc;
+    }
+    let since = now();
+    while let Some(w) = current.take() {
+        if !seen {
+            seen = true;
+            app.set_running(id, true);
+        }
+        w.wait(None);
+        // another process of the game may still run (a launcher handing off, a second window)
+        if let Some(d) = dir {
+            std::thread::sleep(Duration::from_millis(1500));
+            current = in_dir(d).into_iter().find_map(win::ProcWait::open);
+        }
+    }
+    if seen {
+        app.set_running(id, false);
+        let mins = ((now() - since).max(0) / 60) as u64;
+        if !id.starts_with("steam:") {
+            app.store.edit_user(id, |u| {
+                u.tracked_minutes += mins;
+                u.tracked_last = Some(since);
+            });
+            app.assemble();
+        }
+    }
+}
+
+/// Follows Steam's own record of what it runs (the registry), so Steam games show as playing however they started.
+pub fn watch_steam(app: Arc<App>) {
+    let last = std::sync::Mutex::new((0u32, 0u32, Vec::<u32>::new()));
+    win::watch_hkcu(steam::STEAM_KEY, move || {
+        let running = steam::running_app();
+        let (user, _) = steam::active();
+        let updating = steam::updating_apps();
+        let mut l = last.lock().unwrap();
+        if l.0 != running {
+            if l.0 != 0 {
+                app.set_running(&format!("steam:{}", l.0), false);
+            }
+            if running != 0 {
+                app.set_running(&format!("steam:{running}"), true);
+            }
+        }
+        let changed = l.1 != user || l.2 != updating;
+        *l = (running, user, updating);
+        drop(l);
+        if changed {
+            app.assemble();
+        }
+    });
+}
+
+/// Watches Steam's library folders and Epic's manifests, so installs, updates and download progress show as they
+/// happen. Changes come in bursts; one re-read follows each burst.
+pub fn watch_files(app: Arc<App>) {
+    use notify::{RecursiveMode, Watcher};
+    let (tx, rx) = std::sync::mpsc::channel::<PathBuf>();
+    let mut watcher = match notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
+        if let Ok(e) = res {
+            for p in e.paths {
+                let _ = tx.send(p);
+            }
+        }
+    }) {
+        Ok(w) => w,
+        Err(_) => return,
+    };
+    let libs = app.scan.read().unwrap().steam_libs.clone();
+    for l in &libs {
+        let _ = watcher.watch(&l.join("steamapps"), RecursiveMode::NonRecursive);
+    }
+    let epic = crate::sources::program_data().join(r"Epic\EpicGamesLauncher\Data\Manifests");
+    let _ = watcher.watch(&epic, RecursiveMode::NonRecursive);
+    std::thread::spawn(move || {
+        let _keep = watcher;
+        while let Ok(p) = rx.recv() {
+            if !is_epic(&p) && !is_acf(&p) {
+                continue;
+            }
+            let mut full = is_epic(&p);
+            // let the burst finish
+            while let Ok(p) = rx.recv_timeout(Duration::from_millis(400)) {
+                full |= is_epic(&p);
+            }
+            if full {
+                app.full_scan();
+            } else {
+                app.assemble();
+            }
+        }
+    });
+}
+
+fn is_acf(p: &Path) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("acf"))
+}
+
+fn is_epic(p: &Path) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("item"))
+}

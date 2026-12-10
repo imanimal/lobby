@@ -1,0 +1,151 @@
+// The backend's types and commands (src-tauri/src/commands.rs), and its events.
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { call, inTauri } from "./tauri";
+import type { ApiError } from "./api/types";
+
+export type { ApiError };
+
+export interface Extra { id: string; label: string; target: string; args: string; kind: "play" | "tool" | string }
+export interface Status { state: "downloading" | "installing" | "update" | "queued" | "paused" | "verifying" | "uninstalling" | "broken" | string; done?: number | null; total?: number | null; note?: string | null }
+export interface Link { title: string; url: string }
+export interface GameUser {
+  name: string | null;
+  favorite: boolean;
+  hidden: boolean;
+  collections: string[];
+  args: string;
+  account: string | null;
+  links: Link[];
+  linksOpen: "lobby" | "browser" | "off" | "";
+  tools: string[];
+  modsDefault: boolean;
+  playWith: string | null;
+  playWithArgs: string;
+  art: Record<string, string>;
+  trackedMinutes: number;
+  trackedLast: number | null;
+  notes: string;
+  artReset: number;
+}
+export interface Game {
+  id: string;
+  source: string;
+  kind: "game" | "app" | "instance" | string;
+  name: string;
+  installed: boolean;
+  installDir: string | null;
+  exe: string | null;
+  size: number | null;
+  lastPlayed: number | null;
+  /** Minutes. */
+  playtime: number | null;
+  owners: string[];
+  detail: string | null;
+  launcher: string | null;
+  gachamod: string | null;
+  storeUrl: string | null;
+  status: Status | null;
+  actions: string[];
+  steamApp: number | null;
+  extras: Extra[];
+  user: GameUser;
+  artRev: number;
+}
+export interface SteamAccount { id64: string; accountName: string; persona: string; remembered: boolean; signedIn: boolean; lastLogin: number | null; hasAvatar: boolean; games: number }
+export interface SourceInfo { id: string; name: string; found: boolean; games: number; exe: string | null }
+export interface Library { games: Game[]; accounts: SteamAccount[]; sources: SourceInfo[]; collections: string[] }
+export interface Running { id: string; since: number }
+export interface Candidate { id: string; name: string; target: string; args: string; dir: string; icon: string; from: string; kind: string; suggested: boolean }
+export interface BookmarkFolder { browser: string; path: string; links: Link[] }
+export interface Settings {
+  theme: "zzz" | "dot" | "pocket" | string;
+  scheme: "dark" | "light" | "system" | string;
+  accent: string;
+  startWithWindows: boolean;
+  startHidden: boolean;
+  closeToTray: boolean;
+  onLaunch: "hide" | "minimize" | "stay" | string;
+  summonKey: string;
+  steamApiKey: string;
+  steamgriddbKey: string;
+  autoUpdate: boolean;
+  gameFolders: string[];
+  motion: "system" | "full" | "reduced" | string;
+  cardSize: "s" | "m" | "l" | string;
+  showApps: boolean;
+  fetchArt: boolean;
+  firstRunDone: boolean;
+}
+export interface DriveUse { root: string; label: string; total: number; free: number; removable: boolean; games: number; gameIds: string[] }
+export interface ExtraData { id: string; label: string; group: string; path: string; bytes: number; game: string | null; clearable: boolean }
+export interface Storage { drives: DriveUse[]; extras: ExtraData[] }
+export interface BrowserTab { label: string; url: string; title: string; loading: boolean }
+export interface BrowserState { game: string; gameName: string; tabs: BrowserTab[]; active: number }
+export interface AppInfo { version: string; dataDir: string; startedHidden: boolean }
+export interface UpdateInfo { version: string; notes: string | null }
+export interface PlayHow { via?: string; account?: string | null }
+export interface Launching { id: string; step: "start" | "switch" | "steam" | "done"; account?: string }
+
+export const errorText = (e: unknown) => (e as ApiError)?.brief ?? String(e);
+
+export const api = {
+  library: () => call<Library>("library_get"),
+  refresh: () => call<void>("library_refresh"),
+  running: () => call<Running[]>("running_get"),
+  candidates: () => call<Candidate[]>("candidates_get"),
+  addCandidates: (ids: string[], skip: string[]) => call<void>("candidates_add", { ids, skip }),
+  addGame: (target: string, name?: string, kind?: string, args?: string) => call<string>("game_add", { target, name, kind, args }),
+  removeGame: (id: string) => call<void>("game_remove", { id }),
+  play: (id: string, how?: PlayHow) => call<void>("game_play", { id, how }),
+  action: (id: string, action: string) => call<void>("game_action", { id, action }),
+  setGame: (id: string, patch: Partial<GameUser>) => call<void>("game_set", { id, patch }),
+  setCollections: (list: string[]) => call<void>("collections_set", { list }),
+  setArt: (id: string, kind: string, from: string) => call<void>("game_art_set", { id, kind, from }),
+  resetArt: (id: string, kind?: string) => call<void>("game_art_reset", { id, kind }),
+  steamSwitch: (id64: string) => call<void>("steam_switch", { id64 }),
+  steamOwned: () => call<number>("steam_owned_fetch"),
+  settings: () => call<Settings>("settings_get"),
+  setSettings: (patch: Partial<Settings>) => call<Settings>("settings_set", { patch }),
+  storage: () => call<Storage>("storage_get"),
+  clearStorage: (path: string) => call<number>("storage_clear", { path }),
+  openPath: (path: string) => call<void>("open_path", { path }),
+  openProgram: (target: string) => call<void>("open_program", { target }),
+  bookmarks: () => call<BookmarkFolder[]>("bookmarks_get"),
+  browserOpen: (id: string) => call<void>("browser_open", { id }),
+  browserState: () => call<BrowserState>("browser_state"),
+  browserTab: (index: number) => call<void>("browser_tab", { index }),
+  browserClose: (index: number) => call<void>("browser_close_tab", { index }),
+  browserNav: (what: "back" | "forward" | "reload" | "external") => call<void>("browser_nav", { what }),
+  browserAdd: (url: string) => call<void>("browser_add", { url }),
+  appInfo: () => call<AppInfo>("app_info"),
+  updateCheck: () => call<UpdateInfo | null>("update_check"),
+  updateInstall: () => call<void>("update_install"),
+  quit: () => call<void>("quit"),
+  mainWindow: (what: "hide" | "minimize" | "show") => call<void>("main_window", { what }),
+};
+
+export function openUrl(url: string) {
+  if (!inTauri) { window.open(url, "_blank", "noopener"); return Promise.resolve(); }
+  return call<void>("open_url", { url });
+}
+
+/** Listens to a backend event; returns the way to stop. */
+export function on<T>(event: string, f: (payload: T) => void): () => void {
+  if (!inTauri) return () => {};
+  let stop: UnlistenFn | null = null;
+  let gone = false;
+  void listen<T>(event, (e) => f(e.payload)).then((u) => { if (gone) u(); else stop = u; });
+  return () => { gone = true; stop?.(); };
+}
+
+/** The address of a game's art ("cover", "hero", "logo", "header", "icon") or an account's avatar. */
+export function artUrl(kind: string, id: string, rev = 0): string {
+  return `http://art.localhost/${kind}/${encodeURIComponent(id)}${rev ? `?v=${rev}` : ""}`;
+}
+
+export const SOURCE_NAMES: Record<string, string> = {
+  steam: "Steam", epic: "Epic Games", hoyoplay: "HoYoPlay", gryphline: "GRYPHLINK", riot: "Riot Client", battlenet: "Battle.net",
+  ubisoft: "Ubisoft Connect", gog: "GOG", modrinth: "Modrinth", manual: "Added by you", shortcut: "Shortcut", steamShortcut: "Steam shortcut",
+};
+export const sourceName = (s: string) => SOURCE_NAMES[s] ?? s;
+export const displayName = (g: Game) => (g.user.name?.trim() ? g.user.name : g.name);

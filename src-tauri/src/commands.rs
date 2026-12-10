@@ -1,0 +1,463 @@
+//! The commands the window calls (src/lib/api.ts mirrors them). Slow work runs off the main thread.
+
+use crate::launch::PlayHow;
+use crate::library::App;
+use crate::model::{Added, BookmarkFolder, Candidate, Library, Settings};
+use crate::sources::Launch;
+use crate::{art, browser, launch, steam, storage, win};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use tauri::{AppHandle, Manager, State};
+
+type Res<T> = Result<T, String>;
+type St<'a> = State<'a, Arc<App>>;
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Res<T> + Send + 'static) -> Res<T> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn library_get(app: St) -> Library {
+    app.library()
+}
+
+#[tauri::command]
+pub fn library_refresh(app: St) {
+    let a = app.inner().clone();
+    std::thread::spawn(move || a.full_scan());
+}
+
+#[tauri::command]
+pub fn running_get(app: St) -> Vec<crate::model::Running> {
+    app.running_list()
+}
+
+#[tauri::command]
+pub fn candidates_get(app: St) -> Vec<Candidate> {
+    app.candidates()
+}
+
+/// Adds shortcuts from the scan to the library; the rest of the offered ones are remembered as skipped.
+#[tauri::command]
+pub fn candidates_add(app: St, ids: Vec<String>, skip: Vec<String>) {
+    let cands = app.candidates();
+    app.store.edit(|d| {
+        for c in cands.iter().filter(|c| ids.contains(&c.id)) {
+            if !d.added.iter().any(|a| a.id == c.id) {
+                d.added.push(Added { id: c.id.clone(), name: c.name.clone(), target: c.target.clone(), args: c.args.clone(), dir: c.dir.clone(), icon: c.icon.clone(), kind: c.kind.clone() });
+            }
+            d.dismissed.retain(|x| x != &c.id);
+        }
+        for s in skip {
+            if !d.dismissed.contains(&s) {
+                d.dismissed.push(s);
+            }
+        }
+    });
+    let a = app.inner().clone();
+    std::thread::spawn(move || a.full_scan());
+}
+
+/// Adds a program, shortcut or link the user picked. Returns its id.
+#[tauri::command]
+pub fn game_add(app: St, target: String, name: Option<String>, kind: Option<String>, args: Option<String>) -> Res<String> {
+    let target = target.trim().trim_matches('"').to_string();
+    if target.is_empty() {
+        return Err("Pick a program or shortcut.".into());
+    }
+    let p = PathBuf::from(&target);
+    let (mut target, mut args, mut dir, mut icon) = (target.clone(), args.unwrap_or_default(), String::new(), String::new());
+    if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")) {
+        let l = win::read_lnk(&p).ok_or("Couldn't read that shortcut.")?;
+        target = l.target;
+        if args.is_empty() {
+            args = l.args;
+        }
+        dir = l.dir;
+        icon = l.icon;
+    } else if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("url")) {
+        let text = std::fs::read_to_string(&p).map_err(|e| e.to_string())?;
+        target = text.lines().find_map(|l| l.strip_prefix("URL=")).unwrap_or_default().trim().to_string();
+        icon = text.lines().find_map(|l| l.strip_prefix("IconFile=")).unwrap_or_default().trim().to_string();
+    }
+    let name = name.filter(|n| !n.trim().is_empty()).unwrap_or_else(|| p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| target.clone()));
+    let id = app.store.edit(|d| {
+        d.next_id += 1;
+        let id = format!("manual:{}", d.next_id);
+        d.added.push(Added { id: id.clone(), name, target, args, dir, icon, kind: kind.unwrap_or_else(|| "game".into()) });
+        id
+    });
+    app.assemble();
+    Ok(id)
+}
+
+#[tauri::command]
+pub fn game_remove(app: St, id: String) {
+    app.store.edit(|d| {
+        d.added.retain(|a| a.id != id);
+        if id.starts_with("lnk:") && !d.dismissed.contains(&id) {
+            d.dismissed.push(id.clone());
+        }
+    });
+    app.assemble();
+}
+
+#[tauri::command]
+pub async fn game_play(app: St<'_>, id: String, how: Option<PlayHow>) -> Res<()> {
+    let a = app.inner().clone();
+    blocking(move || launch::play(&a, &id, how.unwrap_or_default())).await
+}
+
+#[tauri::command]
+pub async fn game_action(app: St<'_>, id: String, action: String) -> Res<()> {
+    let a = app.inner().clone();
+    blocking(move || action_now(&a, &id, &action)).await
+}
+
+fn action_now(app: &Arc<App>, id: &str, action: &str) -> Res<()> {
+    let game = app.game(id).ok_or("That game isn't in the library any more.")?;
+    let found = app.found.read().unwrap().get(id).cloned().ok_or("That game isn't in the library any more.")?;
+    let appid = game.steam_app.filter(|_| game.source == "steam");
+    let open = |u: &str| win::shell_start(u, "", None).map(|_| ());
+    match action {
+        "install" => {
+            let appid = appid.ok_or("Only Steam games install from here.")?;
+            switch_for(app, &game.owners, game.user.account.as_deref())?;
+            steam::open_url(&format!("steam://install/{appid}"))
+        }
+        "uninstall" => steam::open_url(&format!("steam://uninstall/{}", appid.ok_or("Uninstall it in its own launcher.")?)),
+        "verify" => steam::open_url(&format!("steam://validate/{}", appid.ok_or("Only Steam games verify from here.")?)),
+        "update" => match appid {
+            Some(_) => steam::open_url("steam://open/downloads"),
+            None => action_now(app, id, "launcher"),
+        },
+        "launcher" => match &found.open_in {
+            Some(Launch::Shell { target, args, dir }) => win::shell_start(target, args, dir.as_deref()).map(|_| ()),
+            Some(Launch::Steam(a)) => steam::open_url(&format!("steam://nav/games/details/{a}")),
+            None => Err("It has no launcher to open.".into()),
+        },
+        "folder" => {
+            let d = game.install_dir.ok_or("Lobby doesn't know its folder.")?;
+            win::reveal(Path::new(&d));
+            Ok(())
+        }
+        "store" => open(game.store_url.as_deref().ok_or("It has no store page.")?),
+        "community" => open(&format!("https://steamcommunity.com/app/{}", appid.ok_or("Only Steam games have a community hub.")?)),
+        "achievements" => {
+            let a = appid.ok_or("Only Steam games have achievements here.")?;
+            match game.owners.first() {
+                Some(o) => open(&format!("https://steamcommunity.com/profiles/{o}/stats/{a}/achievements")),
+                None => open(&format!("https://steamcommunity.com/stats/{a}/achievements")),
+            }
+        }
+        "shortcut" => desktop_shortcut(app, &game.name, id, found.exe.as_deref()),
+        "links" => browser::open(app, id),
+        x if x.starts_with("extra:") => {
+            let e = game.extras.iter().find(|e| e.id == x[6..]).ok_or("That option is gone.")?;
+            win::shell_start(&e.target, &e.args, None).map(|_| ())
+        }
+        _ => Err(format!("Unknown action {action}.")),
+    }
+}
+
+/// Signs Steam in to an account that owns the game, when the signed-in one doesn't.
+fn switch_for(app: &App, owners: &[String], want: Option<&str>) -> Res<()> {
+    let (root, accounts) = {
+        let s = app.scan.read().unwrap();
+        (s.steam_root.clone(), s.accounts.clone())
+    };
+    let Some(root) = root else { return Err("Steam isn't installed.".into()) };
+    let current = steam::signed_in_as();
+    if let Some(w) = want.and_then(|w| accounts.iter().find(|a| a.id64 == w)) {
+        return if current == Some(w.id32) { Ok(()) } else { steam::switch_to(&root, w) };
+    }
+    if owners.is_empty() || accounts.iter().any(|a| Some(a.id32) == current && owners.contains(&a.id64)) {
+        return Ok(());
+    }
+    if let Some(a) = accounts.iter().filter(|a| owners.contains(&a.id64)).max_by_key(|a| (a.remembered, a.timestamp.unwrap_or(0))) {
+        steam::switch_to(&root, a)?;
+    }
+    Ok(())
+}
+
+/// A desktop shortcut that starts the game through Lobby (so the right Steam account signs in first).
+fn desktop_shortcut(app: &App, name: &str, id: &str, exe: Option<&Path>) -> Res<()> {
+    let me = std::env::current_exe().map_err(|e| e.to_string())?;
+    let desk = win::known_folder("desktop").ok_or("Couldn't find the desktop.")?;
+    let safe: String = name.chars().filter(|c| !r#"<>:"/\|?*"#.contains(*c)).collect();
+    let mut icon = exe.map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
+    if icon.is_empty() {
+        if let Some(appid) = id.strip_prefix("steam:").and_then(|a| a.parse::<u32>().ok()) {
+            let s = app.scan.read().unwrap();
+            if let (Some(root), Some(info)) = (&s.steam_root, s.appinfo.get(&appid)) {
+                if let Some(p) = info.icon.as_deref().and_then(|h| steam::client_icon(root, h)) {
+                    icon = p.to_string_lossy().into_owned();
+                }
+            }
+        }
+    }
+    if icon.is_empty() {
+        icon = me.to_string_lossy().into_owned();
+    }
+    win::write_lnk(
+        &desk.join(format!("{safe}.lnk")),
+        &win::Lnk { target: me.to_string_lossy().into(), args: format!("--play \"{id}\""), dir: me.parent().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default(), icon, icon_index: 0 },
+    )
+}
+
+/// Changes a game's own settings. `patch` has the fields to change, as in GameUser.
+#[tauri::command]
+pub fn game_set(app: St, id: String, patch: serde_json::Value) -> Res<()> {
+    app.store.edit_user(&id, |u| -> Res<()> {
+        let mut v = serde_json::to_value(&*u).map_err(|e| e.to_string())?;
+        if let (Some(o), Some(p)) = (v.as_object_mut(), patch.as_object()) {
+            for (k, val) in p {
+                o.insert(k.clone(), val.clone());
+            }
+        }
+        *u = serde_json::from_value(v).map_err(|e| e.to_string())?;
+        Ok(())
+    })?;
+    if let Some(cs) = patch.get("collections").and_then(|c| c.as_array()) {
+        app.store.edit(|d| {
+            for c in cs.iter().filter_map(|c| c.as_str()) {
+                if !d.collections.iter().any(|x| x == c) {
+                    d.collections.push(c.to_string());
+                }
+            }
+        });
+    }
+    app.assemble();
+    Ok(())
+}
+
+#[tauri::command]
+pub fn collections_set(app: St, list: Vec<String>) {
+    app.store.edit(|d| {
+        for g in d.games.values_mut() {
+            g.collections.retain(|c| list.contains(c));
+        }
+        d.collections = list;
+    });
+    app.assemble();
+}
+
+#[tauri::command]
+pub async fn game_art_set(app: St<'_>, id: String, kind: String, from: String) -> Res<()> {
+    let name = art::save_user_art(&app, &id, &kind, &from).await?;
+    let old = app.store.edit_user(&id, |u| u.art.insert(kind.clone(), name));
+    if let Some(old) = old {
+        let _ = std::fs::remove_file(app.data_dir.join("art").join(old));
+    }
+    app.assemble();
+    Ok(())
+}
+
+/// Goes back to the art Lobby finds by itself (and looks again online).
+#[tauri::command]
+pub fn game_art_reset(app: St, id: String, kind: Option<String>) {
+    let removed: Vec<String> = app.store.edit_user(&id, |u| match &kind {
+        Some(k) => u.art.remove(k).into_iter().collect(),
+        None => std::mem::take(&mut u.art).into_values().collect(),
+    });
+    for f in removed {
+        let _ = std::fs::remove_file(app.data_dir.join("art").join(f));
+    }
+    art::forget(&app, &id);
+    app.store.edit_user(&id, |u| u.art_reset = crate::model::now());
+    app.assemble();
+}
+
+#[tauri::command]
+pub async fn steam_switch(app: St<'_>, id64: String) -> Res<()> {
+    let a = app.inner().clone();
+    blocking(move || {
+        let (root, acct) = {
+            let s = a.scan.read().unwrap();
+            (s.steam_root.clone(), s.accounts.iter().find(|x| x.id64 == id64).cloned())
+        };
+        let root = root.ok_or("Steam isn't installed.")?;
+        let acct = acct.ok_or("Steam doesn't have that account saved.")?;
+        steam::switch_to(&root, &acct)?;
+        a.assemble();
+        Ok(())
+    })
+    .await
+}
+
+/// Reads every account's owned games with the Steam web API key from Settings.
+#[tauri::command]
+pub async fn steam_owned_fetch(app: St<'_>) -> Res<usize> {
+    let key = app.store.settings().steam_api_key.trim().to_string();
+    if key.is_empty() {
+        return Err("Add a Steam web API key in Settings first.".into());
+    }
+    let ids: Vec<String> = app.scan.read().unwrap().accounts.iter().map(|a| a.id64.clone()).collect();
+    let n = crate::library::fetch_owned(&app.cache_dir, &key, &ids).await?;
+    let a = app.inner().clone();
+    std::thread::spawn(move || a.full_scan());
+    Ok(n)
+}
+
+#[tauri::command]
+pub fn settings_get(app: St) -> Settings {
+    app.store.settings()
+}
+
+#[tauri::command]
+pub fn settings_set(handle: AppHandle, app: St, patch: serde_json::Value) -> Res<Settings> {
+    let before = app.store.settings();
+    let after = app.store.edit(|d| -> Res<Settings> {
+        let mut v = serde_json::to_value(&d.settings).map_err(|e| e.to_string())?;
+        if let (Some(o), Some(p)) = (v.as_object_mut(), patch.as_object()) {
+            for (k, val) in p {
+                o.insert(k.clone(), val.clone());
+            }
+        }
+        d.settings = serde_json::from_value(v).map_err(|e| e.to_string())?;
+        Ok(d.settings.clone())
+    })?;
+    if before.start_with_windows != after.start_with_windows {
+        crate::apply_autostart(&handle, after.start_with_windows);
+    }
+    if before.summon_key != after.summon_key {
+        crate::apply_summon_key(&handle, &before.summon_key, &after.summon_key)?;
+    }
+    if before.game_folders != after.game_folders || before.show_apps != after.show_apps {
+        let a = app.inner().clone();
+        std::thread::spawn(move || a.full_scan());
+    }
+    Ok(after)
+}
+
+#[tauri::command]
+pub async fn storage_get(app: St<'_>) -> Res<storage::Storage> {
+    let a = app.inner().clone();
+    blocking(move || Ok(storage::scan(&a))).await
+}
+
+#[tauri::command]
+pub async fn storage_clear(path: String) -> Res<u64> {
+    blocking(move || storage::clear(&path)).await
+}
+
+#[tauri::command]
+pub fn open_path(path: String) {
+    win::reveal(Path::new(&path));
+}
+
+#[tauri::command]
+pub fn open_url(url: String) -> Res<()> {
+    let ok = ["http://", "https://", "steam://", "com.epicgames.launcher://", "gachamod://", "uplay://", "mailto:"].iter().any(|p| url.starts_with(p));
+    if !ok {
+        return Err("Lobby only opens web and launcher links.".into());
+    }
+    win::shell_start(&url, "", None).map(|_| ())
+}
+
+/// Starts a program by its path (a launcher from the Accounts page, a tool).
+#[tauri::command]
+pub fn open_program(app: St, target: String) -> Res<()> {
+    let known = {
+        let lib = app.library();
+        lib.sources.iter().any(|s| s.exe.as_deref() == Some(target.as_str()))
+    };
+    if !known {
+        return Err("Lobby only opens the launchers it found.".into());
+    }
+    win::shell_start(&target, "", None).map(|_| ())
+}
+
+#[tauri::command]
+pub async fn bookmarks_get(app: St<'_>) -> Res<Vec<BookmarkFolder>> {
+    let tmp = app.cache_dir.join("tmp");
+    blocking(move || Ok(browser::bookmark_folders(&tmp))).await
+}
+
+#[tauri::command]
+pub fn browser_open(app: St, id: String) -> Res<()> {
+    browser::open(&app, &id)
+}
+
+#[tauri::command]
+pub fn browser_state() -> browser::BrowserState {
+    browser::state()
+}
+
+#[tauri::command]
+pub fn browser_tab(handle: AppHandle, index: usize) {
+    browser::activate(&handle, index);
+}
+
+#[tauri::command]
+pub fn browser_close_tab(handle: AppHandle, index: usize) {
+    browser::close_tab(&handle, index);
+}
+
+#[tauri::command]
+pub fn browser_nav(handle: AppHandle, what: String) {
+    browser::nav(&handle, &what);
+}
+
+#[tauri::command]
+pub fn browser_add(handle: AppHandle, url: String) -> Res<()> {
+    let url = if url.contains("://") { url } else { format!("https://{url}") };
+    let i = browser::add_tab(&handle, &url, "")?;
+    browser::activate(&handle, i);
+    Ok(())
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AppInfo {
+    version: String,
+    data_dir: String,
+    started_hidden: bool,
+}
+
+#[tauri::command]
+pub fn app_info(handle: AppHandle, app: St) -> AppInfo {
+    AppInfo {
+        version: handle.package_info().version.to_string(),
+        data_dir: app.data_dir.to_string_lossy().into(),
+        started_hidden: std::env::args().any(|a| a == "--hidden"),
+    }
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateInfo {
+    version: String,
+    notes: Option<String>,
+}
+
+#[tauri::command]
+pub async fn update_check(handle: AppHandle) -> Res<Option<UpdateInfo>> {
+    use tauri_plugin_updater::UpdaterExt;
+    let up = handle.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
+    Ok(up.map(|u| UpdateInfo { version: u.version.clone(), notes: u.body.clone() }))
+}
+
+#[tauri::command]
+pub async fn update_install(handle: AppHandle) -> Res<()> {
+    use tauri_plugin_updater::UpdaterExt;
+    let up = handle.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?.ok_or("Lobby is up to date.")?;
+    up.download_and_install(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
+    handle.restart();
+}
+
+#[tauri::command]
+pub fn quit(handle: AppHandle) {
+    handle.exit(0);
+}
+
+#[tauri::command]
+pub fn main_window(handle: AppHandle, what: String) {
+    if let Some(w) = handle.get_webview_window("main") {
+        let _ = match what.as_str() {
+            "hide" => w.hide(),
+            "minimize" => w.minimize(),
+            _ => w.show(),
+        };
+    }
+}

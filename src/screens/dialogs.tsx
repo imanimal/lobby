@@ -1,0 +1,169 @@
+// Dialogs opened from anywhere (a card's menu, the game page, the sidebar): one at a time, drawn by <DialogHost />.
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { open as pickFile } from "@tauri-apps/plugin-dialog";
+import { api, artUrl, displayName, errorText, type Candidate, type Game } from "../lib/api";
+import { cell, library, setUser } from "../lib/store";
+import { Button, Checkbox, Confirm, Dialog, Empty, Segmented, Spinner, TextField, useBusy } from "../ui/kit";
+import { Icon } from "../ui/Icon";
+import { LazyImg } from "../ui/LazyImg";
+import { toast } from "../ui/toast";
+
+const shown = cell<ReactNode>(null);
+export const closeDialog = () => shown.set(null);
+export function DialogHost() { return <>{shown.use()}</>; }
+
+export function askRemove(g: Game) {
+  shown.set(
+    <Confirm title={`Remove ${displayName(g)}?`} danger yes="Remove" onClose={closeDialog}
+      onYes={async () => { try { await api.removeGame(g.id); } catch (e) { toast(errorText(e), true); } }}>
+      <p>It comes off Lobby's list. The game itself stays where it is, and Look for games again won't bring it back.</p>
+    </Confirm>,
+  );
+}
+
+export const editArt = (g: Game) => shown.set(<ArtDialog id={g.id} />);
+export const editCollections = (g: Game) => shown.set(<CollectionsDialog id={g.id} />);
+export const addGames = () => shown.set(<AddGamesDialog />);
+
+const KINDS = [
+  { value: "cover", label: "Cover", hint: "The tall picture on the card (600 by 900 works best)" },
+  { value: "hero", label: "Banner", hint: "The wide picture across the top of the game's page" },
+  { value: "logo", label: "Logo", hint: "The title drawn over the banner (a PNG with a clear background)" },
+  { value: "icon", label: "Icon", hint: "The small square in lists and the tray" },
+] as const;
+
+function ArtDialog({ id }: { id: string }) {
+  const g = library.use()?.games.find((x) => x.id === id);
+  const [kind, setKind] = useState<(typeof KINDS)[number]["value"]>("cover");
+  const [url, setUrl] = useState("");
+  const [busy, run] = useBusy();
+  if (!g) return null;
+  const set = (from: string) => run(async () => {
+    try { await api.setArt(g.id, kind, from); setUrl(""); } catch (e) { toast(errorText(e), true); }
+  });
+  const fromFile = async () => {
+    const f = await pickFile({ multiple: false, filters: [{ name: "Pictures", extensions: ["png", "jpg", "jpeg", "webp", "gif"] }] });
+    if (typeof f === "string") await set(f);
+  };
+  const info = KINDS.find((k) => k.value === kind)!;
+  const custom = !!g.user.art[kind];
+  return (
+    <Dialog title={`Art for ${displayName(g)}`} icon="image" onClose={closeDialog} size="lg" footer={<Button variant="primary" onClick={closeDialog}>Done</Button>}>
+      <div className="art-edit">
+        <Segmented value={kind} onChange={setKind} options={KINDS.map((k) => ({ value: k.value, label: k.label }))} label="Which picture" />
+        <div className={`art-edit-pic art-${kind}`}>
+          <LazyImg key={`${kind}-${g.artRev}`} src={artUrl(kind, g.id, g.artRev)} alt="" fallback={<span className="art-edit-none">No {info.label.toLowerCase()} yet</span>} />
+        </div>
+        <p className="hint">{info.hint}. {custom ? "This one is yours." : "Lobby found this one by itself."}</p>
+        <div className="art-edit-row">
+          <Button icon="folder" busy={busy} onClick={() => void fromFile()}>Pick a file</Button>
+          <form className="art-edit-url" onSubmit={(e) => { e.preventDefault(); if (url.trim()) void set(url.trim()); }}>
+            <TextField value={url} onChange={setUrl} placeholder="Or paste a picture's web address" />
+            <Button type="submit" disabled={!url.trim() || busy}>Use</Button>
+          </form>
+        </div>
+        <div className="art-edit-row">
+          <Button variant="ghost" icon="undo" disabled={!custom || busy} onClick={() => void run(() => api.resetArt(g.id, kind))}
+            title="Goes back to the picture Lobby finds by itself">Use Lobby's {info.label.toLowerCase()}</Button>
+          <Button variant="ghost" icon="refresh" disabled={busy} onClick={() => void run(() => api.resetArt(g.id))}
+            title="Forgets every picture for this game, yours too, and looks for them again">Look for all of them again</Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+function CollectionsDialog({ id }: { id: string }) {
+  const lib = library.use();
+  const g = lib?.games.find((x) => x.id === id);
+  const [name, setName] = useState("");
+  if (!g || !lib) return null;
+  const all = [...new Set([...lib.collections, ...g.user.collections])];
+  const toggle = (c: string, on: boolean) => void setUser(g, { collections: on ? [...g.user.collections, c] : g.user.collections.filter((x) => x !== c) });
+  return (
+    <Dialog title={`Collections for ${displayName(g)}`} icon="layers" onClose={closeDialog} size="sm" footer={<Button variant="primary" onClick={closeDialog}>Done</Button>}>
+      <div className="stack">
+        {all.length === 0 && <p className="hint">No collections yet. Make one below, like "Co-op" or "Gacha".</p>}
+        {all.map((c) => <Checkbox key={c} checked={g.user.collections.includes(c)} onChange={(v) => toggle(c, v)} label={c} />)}
+        <form className="row-form" onSubmit={(e) => { e.preventDefault(); const n = name.trim(); if (n && !g.user.collections.includes(n)) { toggle(n, true); setName(""); } }}>
+          <TextField value={name} onChange={setName} placeholder="New collection" />
+          <Button type="submit" icon="plus" disabled={!name.trim()}>Add</Button>
+        </form>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Shortcuts and programs Lobby found that aren't in the library yet, and a way to add any program by hand. */
+function AddGamesDialog() {
+  const [list, setList] = useState<Candidate[] | null>(null);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [busy, run] = useBusy();
+  useEffect(() => {
+    void api.candidates().then((c) => { setList(c); setPicked(new Set(c.filter((x) => x.suggested).map((x) => x.id))); }).catch((e) => toast(errorText(e), true));
+  }, []);
+  const groups = useMemo(() => {
+    const m = new Map<string, Candidate[]>();
+    for (const c of list ?? []) m.set(c.from, [...(m.get(c.from) ?? []), c]);
+    return [...m.entries()];
+  }, [list]);
+  const flip = (id: string, on: boolean) => setPicked((p) => { const n = new Set(p); if (on) n.add(id); else n.delete(id); return n; });
+  const browse = async () => {
+    const f = await pickFile({ multiple: false, filters: [{ name: "Programs and shortcuts", extensions: ["exe", "lnk", "url", "bat", "cmd"] }] });
+    if (typeof f !== "string") return;
+    try { await api.addGame(f); toast("Added. It's in the library now.", "info"); closeDialog(); } catch (e) { toast(errorText(e), true); }
+  };
+  const save = () => run(async () => {
+    const ids = [...picked];
+    const skip = (list ?? []).filter((c) => !picked.has(c.id)).map((c) => c.id);
+    try { await api.addCandidates(ids, skip); closeDialog(); if (ids.length) toast(`Added ${ids.length} to the library.`, "info"); } catch (e) { toast(errorText(e), true); }
+  });
+  return (
+    <Dialog title="Add games" icon="plus" onClose={closeDialog} size="lg" footer={<>
+      <Button variant="ghost" icon="folder" onClick={() => void browse()} className="me-auto">Add a program by hand</Button>
+      <Button variant="ghost" onClick={closeDialog}>Cancel</Button>
+      <Button variant="primary" busy={busy} disabled={!list} onClick={() => void save()}>{picked.size ? `Add ${picked.size}` : "Save"}</Button>
+    </>}>
+      {list === null ? <div className="center-wait"><Spinner /> Reading your desktop, Start menu, and game folders</div>
+        : list.length === 0 ? <Empty icon="check" title="Nothing new">Every game shortcut Lobby found is in the library. Add a program by hand, or add a folder of games in Settings.</Empty>
+        : (
+          <div className="cand-list">
+            <p className="hint">Ticked ones go in the library. The rest won't be offered again (you can still add them by hand).</p>
+            {groups.map(([from, items]) => (
+              <section key={from} className="cand-group">
+                <h3 className="cand-h">{from}</h3>
+                {items.map((c) => (
+                  <label key={c.id} className="cand" title={`${c.target} ${c.args}`.trim()}>
+                    <input type="checkbox" checked={picked.has(c.id)} onChange={(e) => flip(c.id, e.target.checked)} />
+                    <span className="cand-ico"><LazyImg src={artUrl("icon", c.id)} alt="" fallback={<Icon name={c.kind === "app" ? "window" : "controller"} />} /></span>
+                    <span className="cand-t">{c.name}</span>
+                    <span className="cand-s">{c.target.split(/[\\/]/).slice(-2).join("\\")}</span>
+                  </label>
+                ))}
+              </section>
+            ))}
+          </div>
+        )}
+    </Dialog>
+  );
+}
+
+/** The first start: says what Lobby found, and offers the shortcuts it isn't sure about. */
+export function Welcome({ onDone }: { onDone: () => void }) {
+  const lib = library.use();
+  const n = lib?.games.length ?? 0;
+  const found = lib?.sources.filter((s) => s.found && s.games > 0) ?? [];
+  return (
+    <Dialog title="Lobby" icon="controller" onClose={onDone} size="md" footer={<>
+      <Button variant="ghost" onClick={() => { onDone(); addGames(); }}>Check the shortcuts it found</Button>
+      <Button variant="primary" onClick={onDone}>Go to the library</Button>
+    </>}>
+      {n === 0 ? <div className="center-wait"><Spinner /> Looking through Steam, Epic, HoYoPlay, and the rest</div> : (
+        <div className="stack">
+          <p>Found {n} games and apps{found.length ? ` in ${found.map((s) => s.name).join(", ")}` : ""}.</p>
+          <p className="hint">Lobby stays in the tray and starts with Windows. Press Ctrl+Alt+G anywhere to bring it up. All of that can change in Settings.</p>
+        </div>
+      )}
+    </Dialog>
+  );
+}
