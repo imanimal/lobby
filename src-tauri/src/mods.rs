@@ -42,6 +42,18 @@ pub struct Loader {
 }
 
 impl Loader {
+    /// Its short name on the Play button when Play starts the game through it.
+    pub fn tag(&self) -> &'static str {
+        match self.id.as_str() {
+            "pockymod" => "Pockymod",
+            "vortex" => "Vortex",
+            "xxmi" => "XXMI",
+            "grimoire" => "Grimoire",
+            "dmm" => "DMM",
+            _ => "Mods",
+        }
+    }
+
     pub fn manages(&self, dir: Option<&Path>, steam_app: Option<u32>, name: &str, gachamod: Option<&str>) -> bool {
         let key = name_key(name);
         self.games.iter().any(|m| match m {

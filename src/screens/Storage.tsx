@@ -124,7 +124,7 @@ export function Storage() {
                     <span className="size-ico"><GameArt g={g} kind="icon" /></span>
                     <span className="size-main">
                       <button type="button" className="size-t linkish" title={name} onClick={() => openGame(g)}>{name}</button>
-                      <span className="size-s">{sourceName(g.source)} on {(g.installDir ?? "").slice(0, 2)} · {g.lastPlayed ? `played ${timeAgo(g.lastPlayed)}` : "never played"}</span>
+                      <span className="size-s">{sourceName(g.source)} on {(g.installDir ?? "").slice(0, 2).toUpperCase()} · {g.lastPlayed ? `played ${timeAgo(g.lastPlayed)}` : "never played"}</span>
                     </span>
                     <span className="size-bar" aria-hidden="true" />
                     <span className="size-n">{formatBytes(g.size ?? 0)}</span>

@@ -61,14 +61,14 @@ export function PlayButton({ g, big, label, autoFocus }: { g: Game; big?: boolea
       <div className={`play${big ? " play-big" : ""}${busy ? " installing" : ""}`} onContextMenu={menuHandler(() => playButtonMenu(g))}>
         <Button className="play-btn" variant={can ? "primary" : "secondary"} size="lg" icon={busy ? "downloads" : "install"}
           disabled={!can && !g.launcher}
-          title={busy ? (g.source === "epic" ? "Installing. Downloads shows how far it is" : "Installing. Open the launcher to see it") : can ? how : `Install it in ${g.launcher ?? "its launcher"}`}
+          title={busy ? (g.source === "epic" ? "Installing. Downloads shows how far it is" : "Installing. Open the launcher to see it") : status === "paused" ? "Picks the paused download up where it stopped" : can ? how : `Install it in ${g.launcher ?? "its launcher"}`}
           onClick={(e) => {
             if (busy && g.source === "epic") return go({ view: "downloads" });
             if (can) install(g);
             else void act(g, "launcher");
             if (can && !busy) fired(e, { tone: "soft", n: 12 });
           }}>
-          {busy ? "Installing" : "Install"}
+          {busy ? "Installing" : g.status?.state === "paused" ? "Resume" : "Install"}
         </Button>
       </div>
     );

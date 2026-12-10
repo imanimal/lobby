@@ -90,8 +90,9 @@ dl.kv dt { color: var(--text-3); font-size: .93em; }
 .xd-n { min-width: 5rem; text-align: right; font-weight: 650; font-variant-numeric: tabular-nums; }
 .st-kept > summary { cursor: pointer; list-style: none; }
 .st-kept > summary::-webkit-details-marker { display: none; }
-.st-kept > summary h3::before { content: "A"; display: inline-block; width: .8rem; color: var(--text-3); transition: rotate var(--dur) var(--ease); }
-.st-kept[open] > summary h3::before { rotate: 90deg; }
+/* a chevron from two borders, so it doesn't depend on the theme's font having an arrow */
+.st-kept > summary h3::before { content: ""; align-self: center; width: .42rem; height: .42rem; margin: 0 .15rem 0 .05rem; border: solid var(--text-3); border-width: 0 2px 2px 0; rotate: -45deg; transition: rotate var(--dur) var(--ease); }
+.st-kept[open] > summary h3::before { rotate: 45deg; }
 /* name, then a bar scaled to the biggest game, the size, and the menu. A narrow drawer drops the bar first */
 .size-list { list-style: none; margin: 0; padding: 0; }
 .size-row { display: grid; grid-template-columns: 2.5rem minmax(0, 1fr) clamp(5rem, 22cqi, 10rem) 5.5rem 2rem; align-items: center; column-gap: var(--s-3); min-height: 3.7rem; padding: .35rem .5rem; border-radius: var(--radius-sm); }

@@ -48,7 +48,7 @@ export function playButtonMenu(g: Game): MenuEntry[] {
   const has = (a: string) => g.actions.includes(a);
   if (!g.installed) {
     return [
-      has("install") && { label: "Install", icon: "install", onClick: () => install(g) },
+      has("install") && { label: installLabel(g), icon: "install", onClick: () => install(g) },
       !!g.launcher && has("launcher") && { label: `Open in ${g.launcher}`, icon: "external", onClick: () => void act(g, "launcher") },
       { label: "Open page", icon: "info", onClick: () => openGame(g) },
       "-",
@@ -62,6 +62,9 @@ export function playButtonMenu(g: Game): MenuEntry[] {
     ...playMenu(g),
   ];
 }
+
+/** A paused download picks up where it stopped, so it says so. */
+export const installLabel = (g: Game) => (g.status?.state === "paused" ? "Resume download" : "Install");
 
 /** Uninstall, said the way it happens for this game (`Game.uninstall`). nogames asks first only where nothing else will. */
 function uninstallItem(g: Game): MenuItem {
@@ -83,7 +86,7 @@ export function gameMenu(g: Game): MenuEntry[] {
   return [
     g.installed
       ? { label: "Play", icon: "play", keys: "Enter", onClick: () => void play(g) }
-      : has("install") && { label: "Install", icon: "install", onClick: () => install(g) },
+      : has("install") && { label: installLabel(g), icon: "install", onClick: () => install(g) },
     ways.length > 0 && g.installed && { label: "Start options", icon: "sliders", items: ways },
     { label: "Open page", icon: "info", onClick: () => openGame(g) },
     !!g.launcher && has("launcher") && { label: `Open in ${g.launcher}`, icon: "external", onClick: () => void act(g, "launcher") },

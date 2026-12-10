@@ -528,7 +528,7 @@ fn loader_ways(f: &Found, loaders: &[crate::mods::Loader], gachamod: Option<&str
     let managing: Vec<&crate::mods::Loader> = loaders.iter().filter(|l| l.manages(f.dir.as_deref(), f.steam_app, &f.name, gachamod) && (l.id != "mods" || gachamod.is_some())).collect();
     for l in managing.iter().filter(|l| l.id != "mods") {
         if !extras.iter().any(|e| e.id == l.id) {
-            extras.push(Extra { id: l.id.clone(), label: l.label.clone(), target: l.target.clone(), args: l.args.clone(), kind: l.kind.into(), ..Default::default() });
+            extras.push(Extra { id: l.id.clone(), label: l.label.clone(), target: l.target.clone(), args: l.args.clone(), kind: l.kind.into(), tag: l.tag().into() });
         }
     }
     if !user.play_picked && user.play_default.is_empty() {

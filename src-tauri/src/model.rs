@@ -61,7 +61,7 @@ pub struct Extra {
     /// "play" starts the game another way (XXMI); "launch" is one of Steam's launch choices (VR, desktop, safe mode);
     /// "tool" opens a program for it (a mod manager).
     pub kind: String,
-    /// A short name for the Play button when this is how Play starts it ("VR", "Desktop"). Launch choices only.
+    /// A short name for the Play button when this is how Play starts it ("VR", "Desktop", "Pockymod").
     pub tag: String,
 }
 

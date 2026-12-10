@@ -21,7 +21,7 @@ export function playWays(g: Game): PlayWay[] {
     ...(g.gachamod ? [{ id: "mods", label: "With mods (gachamod)", tag: "Mods", title: "gachamod starts it with your mods on" }] : []),
     ...extras.map((e) => ({
       id: e.id, label: e.label, title: `${e.target} ${e.args}`.trim(),
-      tag: e.id === "xxmi" ? "XXMI" : e.id === "grimoire" ? "Grimoire" : e.id.startsWith("loader:") ? "Loader" : "Other",
+      tag: e.tag || (e.id.startsWith("loader:") ? "Loader" : "Other"),
     })),
   ];
 }
