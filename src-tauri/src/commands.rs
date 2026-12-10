@@ -133,8 +133,10 @@ fn action_now(app: &Arc<App>, id: &str, action: &str) -> Res<()> {
         "uninstall" => uninstall(app, &game, &found),
         "verify" => steam::open_url(&format!("steam://validate/{}", appid.ok_or("Only Steam games verify from here.")?)),
         "update" => match appid {
-            Some(_) => steam::open_url("steam://open/downloads"),
+            Some(_) => steam_update_now(app, &[id.to_string()]).map(|said| app.emit("notice", said)),
             None if legendary::manages(app, id).is_some() => legendary::update(app, &[id.to_string()]).map(|_| ()),
+            None if crate::updates::update(app, &[id.to_string()]) > 0 => Ok(()),
+            None if crate::updates::job(id).is_some() => Ok(()),
             None => action_now(app, id, "launcher"),
         },
         "launcher" => match &found.open_in {

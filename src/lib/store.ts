@@ -133,6 +133,31 @@ export async function act(g: Game, action: string) {
   try { await api.action(g.id, action); } catch (e) { toast(errorText(e), true); }
 }
 
+/** Whether nogames runs this game's update itself, with no launcher window: Steam's (Steam restarts in the tray),
+ * Epic's through legendary, and the launchers whose own update service nogames can ask. */
+export const updatesHere = (g: Game, e = epic.get()) => g.source === "steam" || epicManages(g, e) || g.actions.includes("update");
+
+/** Updates these games in one go. A launcher nogames can't ask opens once, however many of its games wait. */
+export async function updateGames(games: Game[]) {
+  const steam = games.filter((g) => g.source === "steam");
+  const epicOnes = games.filter((g) => epicManages(g));
+  const opened = new Set<string>();
+  for (const g of games) {
+    if (g.source === "steam" || epicManages(g)) continue;
+    if (!g.actions.includes("update")) {
+      const key = g.launcher ?? g.id;
+      if (opened.has(key)) continue;
+      opened.add(key);
+    }
+    void act(g, "update");
+  }
+  const say = async (p: Promise<string>) => { try { toast(await p, "info"); } catch (e) { toast(errorText(e), true); } };
+  await Promise.all([
+    epicOnes.length ? say(api.epicUpdate(epicOnes.map((g) => g.id))) : null,
+    steam.length ? say(api.steamUpdate(steam.map((g) => g.id))) : null,
+  ]);
+}
+
 export async function setUser(g: Game, patch: Partial<Game["user"]>) {
   // shown at once; the library event that follows has the saved copy
   library.set((lib) => lib && { ...lib, games: lib.games.map((x) => (x.id === g.id ? { ...x, user: { ...x.user, ...patch } } : x)) });

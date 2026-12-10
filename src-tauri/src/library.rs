@@ -331,7 +331,9 @@ impl App {
                 }
             }
             // an update another launcher's service told of, unless something else is going on with it
-            if f.status.is_none() && f.installed {
+            if let Some(job) = crate::updates::job(&f.id) {
+                f.status = Some(job);
+            } else if f.status.is_none() && f.installed {
                 f.status = f.check.as_ref().and_then(|c| c.status(&latest));
             }
             let can_play = f.launch.is_some() || gachamod.is_some() || extras.iter().any(|e| e.kind == "play");
@@ -569,6 +571,10 @@ fn actions_of(f: &Found, can_play: bool) -> (Vec<&'static str>, Option<&'static 
     };
     if uninstall.is_some() {
         actions.push("uninstall");
+    }
+    // nogames runs its update itself, with no launcher window
+    if f.source == "steam" || crate::updates::can_update(f.check.as_ref()) {
+        actions.push("update");
     }
     if f.installed && f.launch.is_some() {
         actions.push("shortcut");

@@ -256,6 +256,109 @@ async fn refresh(app: &Arc<App>, all: bool) {
     }
 }
 
+// ── updating through each launcher, with no launcher window ──
+
+/// Updates one game without showing its launcher. Blocks until it's done, telling of each change on the way.
+type Updater = fn(&Check, Option<&Path>, &(dyn Fn(Status) + Send + Sync)) -> Result<(), String>;
+
+/// The launcher a check belongs to and the module that updates its games, for the launchers nogames can update.
+fn updater(c: &Check) -> Option<(&'static str, Updater)> {
+    match c {
+        _ => None,
+    }
+}
+
+/// Whether nogames updates this game by itself (Update then shows on it in place of "Open in its launcher").
+pub fn can_update(check: Option<&Check>) -> bool {
+    check.and_then(updater).is_some()
+}
+
+#[derive(Default)]
+struct Jobs {
+    /// Queued and running updates by library id. A game shows its job's status until the job ends.
+    status: HashMap<String, Status>,
+    /// Launchers download side by side, each one game at a time.
+    waiting: HashMap<&'static str, std::collections::VecDeque<String>>,
+    working: HashSet<&'static str>,
+}
+
+fn jobs() -> std::sync::MutexGuard<'static, Jobs> {
+    static J: OnceLock<Mutex<Jobs>> = OnceLock::new();
+    J.get_or_init(Default::default).lock().unwrap()
+}
+
+/// The update nogames is running or has queued for a game.
+pub fn job(id: &str) -> Option<Status> {
+    jobs().status.get(id).cloned()
+}
+
+/// Queues these games' updates. Returns how many it took (the rest aren't ones nogames can update, or are queued
+/// already).
+pub fn update(app: &Arc<App>, ids: &[String]) -> usize {
+    let mut taken = 0;
+    for id in ids {
+        let key = app.found.read().unwrap().get(id).and_then(|f| f.check.as_ref().and_then(updater)).map(|(key, _)| key);
+        let Some(key) = key else { continue };
+        let start = {
+            let mut j = jobs();
+            if j.status.contains_key(id) {
+                continue;
+            }
+            j.waiting.entry(key).or_default().push_back(id.clone());
+            j.working.insert(key)
+        };
+        show(app, id, Status { state: "queued".into(), ..Default::default() });
+        taken += 1;
+        if start {
+            let a = app.clone();
+            std::thread::spawn(move || work(&a, key));
+        }
+    }
+    taken
+}
+
+/// One launcher's queue, a game at a time, until it's empty.
+fn work(app: &Arc<App>, key: &'static str) {
+    loop {
+        let next = {
+            let mut j = jobs();
+            let next = j.waiting.get_mut(key).and_then(|q| q.pop_front());
+            if next.is_none() {
+                j.working.remove(key);
+            }
+            next
+        };
+        let Some(id) = next else { return };
+        let found = app.found.read().unwrap().get(&id).cloned();
+        let ended = match found.as_ref().and_then(|f| Some((f, f.check.as_ref()?, updater(f.check.as_ref()?)?.1))) {
+            Some((f, check, run)) => {
+                show(app, &id, Status { state: "downloading".into(), ..Default::default() });
+                run(check, f.dir.as_deref(), &|st| show(app, &id, st)).map_err(|e| format!("{} didn't update. {e}", f.name))
+            }
+            None => Ok(()),
+        };
+        jobs().status.remove(&id);
+        if let Err(e) = ended {
+            app.emit("notice", e);
+        }
+        // the version on disk changed: read it again, which also takes the job's status off the game
+        app.full_scan();
+    }
+}
+
+/// A job's new status, straight to the window (the "status" event), without putting the library together again.
+fn show(app: &App, id: &str, st: Status) {
+    if let Some(s) = jobs().status.get_mut(id) {
+        *s = st.clone();
+    } else {
+        jobs().status.insert(id.to_string(), st.clone());
+    }
+    if let Some(g) = app.games.write().unwrap().iter_mut().find(|g| g.id == id) {
+        g.status = Some(st.clone());
+    }
+    app.emit("status", serde_json::json!({ "id": id, "status": st }));
+}
+
 /// MD5 (RFC 1321) as lower-case hex. GRYPHLINK names a game's file list by it.
 pub fn md5_hex(data: &[u8]) -> String {
     const S: [u32; 64] = [

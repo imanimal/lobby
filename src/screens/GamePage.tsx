@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 import { open as pickFile } from "@tauri-apps/plugin-dialog";
 import { api, artUrl, displayName, errorText, sourceName, type BookmarkFolder, type Game, type Link } from "../lib/api";
-import { act, play, setTab, setUser, useGame, useLibrary, useRunning } from "../lib/store";
+import { act, play, setTab, setUser, updateGames, updatesHere, useGame, useLibrary, useRunning } from "../lib/store";
 import { Badge, Button, Checkbox, Empty, IconButton, Panel, Progress, Row, Segmented, Select, Spinner, Tabs, TextField, Toggle, formatBytes, timeAgo } from "../ui/kit";
 import { Icon, type IconName } from "../ui/Icon";
 import { DropNote, GameArt } from "../ui/GameArt";
@@ -127,7 +127,11 @@ function StatusStrip({ g }: { g: Game }) {
       <Icon name={st.state === "broken" ? "warn" : st.state === "update" ? "update" : "downloads"} />
       <span className="gp-status-t">{words[st.state] ?? st.state}{st.total ? ` · ${formatBytes(st.done ?? 0)} of ${formatBytes(st.total)}` : ""}{st.note ? `. ${st.note}` : ""}</span>
       {pct !== null && <Progress value={pct} />}
-      <Button size="sm" onClick={() => void act(g, st.state === "broken" ? "verify" : "update")}>{st.state === "broken" ? "Verify files" : `Open ${g.launcher ?? "the launcher"}`}</Button>
+      {st.state === "update" && updatesHere(g)
+        ? <Button size="sm" icon="update" onClick={() => void updateGames([g])}>Update now</Button>
+        : st.state === "broken" || st.state === "update"
+          ? <Button size="sm" onClick={() => void act(g, st.state === "broken" ? "verify" : "update")}>{st.state === "broken" ? "Verify files" : `Open ${g.launcher ?? "the launcher"}`}</Button>
+          : !updatesHere(g) && g.launcher ? <Button size="sm" onClick={() => void act(g, "launcher")}>Open {g.launcher}</Button> : null}
     </div>
   );
 }
