@@ -26,12 +26,16 @@ export function askRemove(g: Game) {
 }
 
 export const askSteamPassword = (a: SteamAccount) => shown.set(<PasswordDialog a={a} />);
-/** Uninstalling through a launcher that doesn't ask first (Steam asks for itself, so its games skip this). */
+/** Uninstalling where nogames removes the files itself (legendary, the Recycle Bin), so nothing else asks first. */
 export function askUninstall(g: Game) {
+  const frees = g.size ? ` That frees ${formatBytes(g.size)}.` : "";
+  const what = g.uninstall === "recycle"
+    ? <p>nogames moves <span className="mono">{g.installDir ?? "its folder"}</span> to the Recycle Bin, so you can still get it back from there.{frees}</p>
+    : <p>legendary deletes its files from <span className="mono">{g.installDir ?? "its folder"}</span>.{frees} You can install it again from its page.</p>;
   shown.set(
     <Confirm title={`Uninstall ${displayName(g)}?`} danger yes="Uninstall" onClose={closeDialog}
       onYes={async () => { try { await api.action(g.id, "uninstall"); } catch (e) { toast(errorText(e), true); } }}>
-      <p>{g.launcher ?? "Its uninstaller"} removes it from this PC{g.size ? ` and frees ${formatBytes(g.size)}` : ""}.</p>
+      {what}
     </Confirm>,
   );
 }

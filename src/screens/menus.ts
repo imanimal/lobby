@@ -63,6 +63,19 @@ export function playButtonMenu(g: Game): MenuEntry[] {
   ];
 }
 
+/** Uninstall, said the way it happens for this game (`Game.uninstall`). nogames asks first only where nothing else will. */
+function uninstallItem(g: Game): MenuItem {
+  const run = () => void act(g, "uninstall");
+  const base = { icon: "trash", danger: true } as const;
+  switch (g.uninstall) {
+    case "steam": return { ...base, label: "Uninstall", title: "Steam asks before it removes anything", onClick: run };
+    case "program": return { ...base, label: "Uninstall", title: `Opens ${g.launcher ? `${g.launcher}'s` : "its"} uninstaller, which asks first`, onClick: run };
+    case "launcher": return { ...base, label: `Uninstall in ${g.launcher ?? "its launcher"}`, title: `Opens ${g.launcher ?? "its launcher"}, which removes it`, onClick: run };
+    case "folder": return { ...base, label: "Uninstall", title: "It has no uninstaller, so this opens its folder for you to delete", onClick: run };
+    default: return { ...base, label: "Uninstall…", title: g.uninstall === "recycle" ? "Asks first, then moves its folder to the Recycle Bin" : "Asks first, then legendary deletes its files", onClick: () => askUninstall(g) };
+  }
+}
+
 export function gameMenu(g: Game): MenuEntry[] {
   const has = (a: string) => g.actions.includes(a);
   const tools = g.extras.filter((e) => e.kind === "tool");
@@ -94,9 +107,7 @@ export function gameMenu(g: Game): MenuEntry[] {
         has("verify") && { label: "Verify files", icon: "check", title: "Steam checks the files and downloads any that are missing or damaged", onClick: () => void act(g, "verify") },
         has("shortcut") && { label: "Desktop shortcut", icon: "link", title: g.source === "steam" ? "Starts the game through nogames, so the right Steam account signs in first" : "Starts the game through nogames", onClick: () => void act(g, "shortcut") },
         has("uninstall") && "-",
-        has("uninstall") && (g.source === "steam"
-          ? { label: "Uninstall", icon: "trash", danger: true, title: "Steam asks before it removes anything", onClick: () => void act(g, "uninstall") }
-          : { label: "Uninstall…", icon: "trash", danger: true, title: `Asks first, then ${g.launcher ?? "its uninstaller"} removes it`, onClick: () => askUninstall(g) }),
+        has("uninstall") && uninstallItem(g),
         has("remove") && { label: "Remove from nogames", icon: "x", danger: true, title: "Takes it off the list. Nothing on disk changes", onClick: () => askRemove(g) },
       ],
     },

@@ -337,6 +337,65 @@ pub fn watch_files(app: Arc<App>) {
     });
 }
 
+/// Watches the files where launchers besides Steam and Epic keep each game's version (see updates.rs). A change
+/// rescans the library, so a finished update or one the launcher just noticed shows. Set again after each full scan,
+/// since the games may have changed; the old watcher goes, and its thread with it.
+pub fn watch_versions(app: &Arc<App>) {
+    use notify::{RecursiveMode, Watcher};
+    use std::collections::HashSet;
+    type Current = Option<(Vec<PathBuf>, notify::RecommendedWatcher)>;
+    static CURRENT: std::sync::Mutex<Current> = std::sync::Mutex::new(None);
+    let mut files: Vec<PathBuf> = app.found.read().unwrap().values().flat_map(|f| f.check.as_ref().map(|c| c.files(f.dir.as_deref())).unwrap_or_default()).collect();
+    files.sort();
+    files.dedup();
+    let mut current = CURRENT.lock().unwrap();
+    if current.as_ref().is_some_and(|(f, _)| *f == files) {
+        return;
+    }
+    let (tx, rx) = std::sync::mpsc::channel::<PathBuf>();
+    let Ok(mut watcher) = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
+        if let Ok(e) = res {
+            for p in e.paths {
+                let _ = tx.send(p);
+            }
+        }
+    }) else {
+        return;
+    };
+    let dirs: HashSet<PathBuf> = files.iter().filter_map(|f| f.parent().map(Path::to_path_buf)).collect();
+    for d in &dirs {
+        let _ = watcher.watch(d, RecursiveMode::NonRecursive);
+    }
+    let wanted: HashSet<String> = files.iter().map(|f| crate::sources::dir_key(f)).collect();
+    let app = app.clone();
+    std::thread::spawn(move || {
+        while let Ok(p) = rx.recv() {
+            if !wanted.contains(&crate::sources::dir_key(&p)) {
+                continue;
+            }
+            // let the launcher finish writing
+            while rx.recv_timeout(Duration::from_secs(2)).is_ok() {}
+            app.full_scan();
+        }
+    });
+    *current = Some((files, watcher));
+}
+
+/// Follows Windows' list of installed programs, so a game an uninstaller removed (or an installer added) leaves or
+/// joins the library by itself.
+pub fn watch_programs(app: Arc<App>) {
+    const KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall";
+    const KEY32: &str = r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall";
+    for (machine, key) in [(true, KEY), (true, KEY32), (false, KEY)] {
+        let a = app.clone();
+        win::watch_key(machine, key, move || {
+            // an uninstaller removes its entry before it finishes deleting files
+            std::thread::sleep(Duration::from_secs(3));
+            a.full_scan();
+        });
+    }
+}
+
 fn is_local_vdf(p: &Path) -> bool {
     p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("local.vdf"))
 }

@@ -344,15 +344,220 @@ unsafe fn bitmap_png(hbmp: windows_sys::Win32::Graphics::Gdi::HBITMAP) -> Option
         c[2] = un(b);
         c[3] = a;
     }
+    encode_png(&Rgba { w: w as u32, h: h as u32, px })
+}
+
+/// Straight (not premultiplied) RGBA pixels, top row first.
+struct Rgba {
+    w: u32,
+    h: u32,
+    px: Vec<u8>,
+}
+
+fn encode_png(img: &Rgba) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     {
-        let mut enc = png::Encoder::new(&mut out, w as u32, h as u32);
+        let mut enc = png::Encoder::new(&mut out, img.w, img.h);
         enc.set_color(png::ColorType::Rgba);
         enc.set_depth(png::BitDepth::Eight);
         let mut wr = enc.write_header().ok()?;
-        wr.write_image_data(&px).ok()?;
+        wr.write_image_data(&img.px).ok()?;
     }
     Some(out)
+}
+
+fn decode_png(data: &[u8]) -> Option<Rgba> {
+    let mut dec = png::Decoder::new(std::io::Cursor::new(data));
+    dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16 | png::Transformations::ALPHA);
+    let mut r = dec.read_info().ok()?;
+    let mut buf = vec![0u8; r.output_buffer_size()?];
+    let info = r.next_frame(&mut buf).ok()?;
+    let (w, h) = (info.width, info.height);
+    let n = (w * h) as usize;
+    let src = &buf[..info.buffer_size()];
+    let px: Vec<u8> = match info.color_type {
+        png::ColorType::Rgba => src.to_vec(),
+        png::ColorType::Rgb => src.chunks(3).flat_map(|c| [c[0], c[1], c[2], 255]).collect(),
+        png::ColorType::GrayscaleAlpha => src.chunks(2).flat_map(|c| [c[0], c[0], c[0], c[1]]).collect(),
+        png::ColorType::Grayscale => src.iter().flat_map(|&v| [v, v, v, 255]).collect(),
+        _ => return None,
+    };
+    (px.len() == n * 4).then_some(Rgba { w, h, px })
+}
+
+/// One frame of an icon: a PNG, or a bitmap with its height doubled for the transparency mask under it.
+fn decode_icon_frame(data: &[u8]) -> Option<Rgba> {
+    if data.starts_with(b"\x89PNG") {
+        return decode_png(data);
+    }
+    let u16_at = |o: usize| data.get(o..o + 2).map(|b| u16::from_le_bytes([b[0], b[1]]));
+    let u32_at = |o: usize| data.get(o..o + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+    let head = u32_at(0)? as usize;
+    let w = u32_at(4)? as i32;
+    let h = (u32_at(8)? as i32).abs() / 2;
+    let bpp = u16_at(14)? as u32;
+    let used = u32_at(32)? as usize;
+    if w <= 0 || h <= 0 || w > 1024 || h > 1024 {
+        return None;
+    }
+    let (w, h) = (w as usize, h as usize);
+    let colors = if bpp <= 8 { if used > 0 { used } else { 1 << bpp } } else { 0 };
+    let pal = head;
+    let xor = pal + colors * 4;
+    let stride = (w * bpp as usize).div_ceil(32) * 4;
+    let mask = xor + stride * h;
+    let mstride = w.div_ceil(32) * 4;
+    if data.len() < mask {
+        return None;
+    }
+    let mut px = vec![0u8; w * h * 4];
+    for y in 0..h {
+        // bitmap rows run bottom up
+        let row = &data[xor + (h - 1 - y) * stride..];
+        for x in 0..w {
+            let o = (y * w + x) * 4;
+            let (b, g, r, a) = match bpp {
+                32 => (row[x * 4], row[x * 4 + 1], row[x * 4 + 2], row[x * 4 + 3]),
+                24 => (row[x * 3], row[x * 3 + 1], row[x * 3 + 2], 255),
+                1 | 4 | 8 => {
+                    let bit = x * bpp as usize;
+                    let i = (row[bit / 8] >> (8 - bpp as usize - bit % 8)) & ((1u16 << bpp) - 1) as u8;
+                    let c = data.get(pal + i as usize * 4..pal + i as usize * 4 + 3)?;
+                    (c[0], c[1], c[2], 255)
+                }
+                _ => return None,
+            };
+            px[o..o + 4].copy_from_slice(&[r, g, b, a]);
+        }
+    }
+    // without alpha of its own, the mask says which pixels show
+    if bpp != 32 || px.chunks(4).all(|c| c[3] == 0) {
+        for y in 0..h {
+            let row = data.get(mask + (h - 1 - y) * mstride..mask + (h - y) * mstride);
+            for x in 0..w {
+                let hidden = row.is_some_and(|r| r[x / 8] & (0x80 >> (x % 8)) != 0);
+                px[(y * w + x) * 4 + 3] = if hidden { 0 } else { 255 };
+            }
+        }
+    }
+    Some(Rgba { w: w as u32, h: h as u32, px })
+}
+
+/// The frames an icon group lists, biggest first: (width, colour depth, frame number or offset, bytes).
+fn icon_entries(dir: &[u8], entry: usize) -> Vec<(u32, u16, u32, u32)> {
+    let count = dir.get(4..6).map(|b| u16::from_le_bytes([b[0], b[1]]) as usize).unwrap_or(0);
+    let mut out: Vec<(u32, u16, u32, u32)> = (0..count)
+        .filter_map(|i| {
+            let e = dir.get(6 + i * entry..6 + (i + 1) * entry)?;
+            let w = if e[0] == 0 { 256 } else { e[0] as u32 };
+            let bpp = u16::from_le_bytes([e[6], e[7]]);
+            let bytes = u32::from_le_bytes([e[8], e[9], e[10], e[11]]);
+            // an .ico gives each frame's offset, an exe's group gives its resource number
+            let at = if entry == 16 { u32::from_le_bytes([e[12], e[13], e[14], e[15]]) } else { u16::from_le_bytes([e[12], e[13]]) as u32 };
+            Some((w, bpp, at, bytes))
+        })
+        .collect();
+    out.sort_by_key(|(w, bpp, _, _)| std::cmp::Reverse((*w, *bpp)));
+    out
+}
+
+fn ico_image(data: &[u8]) -> Option<Rgba> {
+    if data.get(..4)? != [0, 0, 1, 0] {
+        return None;
+    }
+    icon_entries(data, 16).into_iter().find_map(|(_, _, at, bytes)| decode_icon_frame(data.get(at as usize..at as usize + bytes as usize)?))
+}
+
+/// The largest frame of an exe's or dll's icon. `index` counts icon groups from 0; a negative one is a resource number.
+fn pe_icon_image(path: &Path, index: i32) -> Option<Rgba> {
+    use windows_sys::Win32::Foundation::{FreeLibrary, BOOL, HMODULE};
+    use windows_sys::Win32::System::LibraryLoader::*;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{RT_GROUP_ICON, RT_ICON};
+    unsafe extern "system" fn each(_: HMODULE, _: *const u16, name: *const u16, out: isize) -> BOOL {
+        let names = &mut *(out as *mut Vec<Vec<u16>>);
+        // a number when it fits in 16 bits, otherwise a name that only lives during this call
+        if (name as usize) >> 16 == 0 {
+            names.push(vec![name as usize as u16]);
+        } else {
+            let mut n = 0;
+            while *name.add(n) != 0 {
+                n += 1;
+            }
+            let mut s = std::slice::from_raw_parts(name, n).to_vec();
+            s.push(0);
+            names.push(s);
+        }
+        1
+    }
+    unsafe fn bytes(m: HMODULE, name: *const u16, kind: *const u16) -> Option<Vec<u8>> {
+        let r = FindResourceW(m, name, kind);
+        if r.is_null() {
+            return None;
+        }
+        let g = LoadResource(m, r);
+        let p = LockResource(g) as *const u8;
+        let n = SizeofResource(m, r) as usize;
+        (!p.is_null() && n > 0).then(|| std::slice::from_raw_parts(p, n).to_vec())
+    }
+    let name_ptr = |n: &Vec<u16>| if n.len() == 1 { n[0] as usize as *const u16 } else { n.as_ptr() };
+    let p = wide(path.as_os_str());
+    unsafe {
+        let m = LoadLibraryExW(p.as_ptr(), null_mut(), LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE);
+        if m.is_null() {
+            return None;
+        }
+        let mut names: Vec<Vec<u16>> = Vec::new();
+        EnumResourceNamesW(m, RT_GROUP_ICON, Some(each), &mut names as *mut _ as isize);
+        let pick = if index < 0 { names.iter().find(|n| n.len() == 1 && n[0] as i32 == -index) } else { names.get(index as usize).or(names.first()) };
+        let img = pick.and_then(|n| bytes(m, name_ptr(n), RT_GROUP_ICON)).and_then(|dir| {
+            icon_entries(&dir, 14).into_iter().find_map(|(_, _, id, _)| decode_icon_frame(&bytes(m, id as usize as *const u16, RT_ICON)?))
+        });
+        FreeLibrary(m);
+        img
+    }
+}
+
+/// Cuts the see-through border off a picture and centres what's left in a square, so a small icon drawn in the
+/// middle of a big frame fills its tile like the others. None when nothing in it shows.
+fn trim(img: &Rgba) -> Option<Rgba> {
+    let (w, h) = (img.w as usize, img.h as usize);
+    let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0, 0);
+    for y in 0..h {
+        for x in 0..w {
+            if img.px[(y * w + x) * 4 + 3] > 16 {
+                x0 = x0.min(x);
+                y0 = y0.min(y);
+                x1 = x1.max(x + 1);
+                y1 = y1.max(y + 1);
+            }
+        }
+    }
+    if x1 <= x0 || y1 <= y0 {
+        return None;
+    }
+    let side = (x1 - x0).max(y1 - y0);
+    let (ox, oy) = ((side - (x1 - x0)) / 2, (side - (y1 - y0)) / 2);
+    let mut px = vec![0u8; side * side * 4];
+    for y in y0..y1 {
+        let from = (y * w + x0) * 4..(y * w + x1) * 4;
+        let to = ((y - y0 + oy) * side + ox) * 4;
+        px[to..to + from.len()].copy_from_slice(&img.px[from]);
+    }
+    Some(Rgba { w: side as u32, h: side as u32, px })
+}
+
+/// A file's icon as a PNG, as large as the file has it and without empty space around it. An .ico or an exe's own
+/// icon is read straight from the file, since Explorer hands back small icons centred in a big empty square. Other
+/// files (shortcuts, files with an icon from their type) get Explorer's icon, trimmed the same way.
+pub fn icon_image(path: &Path, index: i32) -> Option<Vec<u8>> {
+    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let own = match ext.as_str() {
+        "ico" => std::fs::read(path).ok().and_then(|d| ico_image(&d)),
+        "exe" | "dll" => pe_icon_image(path, index),
+        _ => None,
+    };
+    let img = own.and_then(|i| trim(&i)).or_else(|| trim(&decode_png(&file_icon_png(path, 256)?)?))?;
+    encode_png(&img)
 }
 
 // ── drives ──
@@ -409,24 +614,34 @@ pub fn drives() -> Vec<Drive> {
 
 /// Calls `f` every time something under HKCU\`key` changes (values or subkeys). Runs on its own thread for ever.
 pub fn watch_hkcu(key: &'static str, f: impl Fn() + Send + 'static) {
+    watch_key(false, key, f);
+}
+
+/// Calls `f` every time something under `key` changes, in HKLM when `machine` is set, else in HKCU. A change while `f`
+/// runs calls it once more afterwards. Runs on its own thread for ever.
+pub fn watch_key(machine: bool, key: &'static str, f: impl Fn() + Send + 'static) {
     use windows_sys::Win32::System::Registry::*;
     std::thread::spawn(move || unsafe {
         let mut hkey: HKEY = null_mut();
         let k = wide(key);
+        let hive = if machine { HKEY_LOCAL_MACHINE } else { HKEY_CURRENT_USER };
         // the key may not exist yet (Steam never ran): look again now and then
         loop {
-            if RegOpenKeyExW(HKEY_CURRENT_USER, k.as_ptr(), 0, KEY_NOTIFY | KEY_READ, &mut hkey) == 0 {
+            if RegOpenKeyExW(hive, k.as_ptr(), 0, KEY_NOTIFY | KEY_READ, &mut hkey) == 0 {
                 break;
             }
             std::thread::sleep(Duration::from_secs(60));
         }
         let ev = CreateEventW(null(), 0, 0, null());
+        let arm = || RegNotifyChangeKeyValue(hkey, 1, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, ev, 1) == 0;
+        while !arm() {
+            std::thread::sleep(Duration::from_secs(5));
+        }
         loop {
-            if RegNotifyChangeKeyValue(hkey, 1, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, ev, 1) != 0 {
-                std::thread::sleep(Duration::from_secs(5));
-                continue;
-            }
             WaitForSingleObject(ev, u32::MAX);
+            while !arm() {
+                std::thread::sleep(Duration::from_secs(5));
+            }
             f();
         }
     });
@@ -656,6 +871,28 @@ pub fn rsa_encrypt(modulus: &[u8], exponent: &[u8], data: &[u8]) -> Option<Vec<u
 }
 
 // ── files ──
+
+/// Moves a file or folder to the Recycle Bin. Windows asks first only when it's too big for the bin and would be
+/// deleted for good.
+pub fn recycle(path: &Path) -> Result<(), String> {
+    use windows_sys::Win32::UI::Shell::{SHFileOperationW, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_WANTNUKEWARNING, FO_DELETE, SHFILEOPSTRUCTW};
+    let mut from: Vec<u16> = path.as_os_str().encode_wide().collect();
+    from.extend([0, 0]);
+    unsafe {
+        let mut op: SHFILEOPSTRUCTW = std::mem::zeroed();
+        op.wFunc = FO_DELETE;
+        op.pFrom = from.as_ptr();
+        op.fFlags = (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING) as u16;
+        let r = SHFileOperationW(&mut op);
+        if r != 0 {
+            return Err(format!("Windows couldn't move {} to the Recycle Bin (error {r}).", path.display()));
+        }
+        if op.fAnyOperationsAborted != 0 {
+            return Err("Nothing was moved.".into());
+        }
+    }
+    Ok(())
+}
 
 /// Bytes a folder takes, not following links. Stops early (returning what it has) once `stop` says so.
 pub fn dir_size(path: &Path) -> u64 {

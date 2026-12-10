@@ -130,7 +130,7 @@ fn action_now(app: &Arc<App>, id: &str, action: &str) -> Res<()> {
                 Switched::Yes | Switched::Stopped => Ok(()),
             }
         }
-        "uninstall" => steam::open_url(&format!("steam://uninstall/{}", appid.ok_or("Uninstall it in its own launcher.")?)),
+        "uninstall" => uninstall(app, &game, &found),
         "verify" => steam::open_url(&format!("steam://validate/{}", appid.ok_or("Only Steam games verify from here.")?)),
         "update" => match appid {
             Some(_) => steam::open_url("steam://open/downloads"),
@@ -143,7 +143,8 @@ fn action_now(app: &Arc<App>, id: &str, action: &str) -> Res<()> {
             None => Err("It has no launcher to open.".into()),
         },
         "folder" => {
-            let d = game.install_dir.ok_or("nogames doesn't know its folder.")?;
+            // a program that sits in a shared folder (Downloads) shows selected there
+            let d = game.install_dir.or(game.exe).ok_or("nogames doesn't know its folder.")?;
             win::reveal(Path::new(&d));
             Ok(())
         }
@@ -163,6 +164,32 @@ fn action_now(app: &Arc<App>, id: &str, action: &str) -> Res<()> {
             win::shell_start(&e.target, &e.args, None).map(|_| ())
         }
         _ => Err(format!("Unknown action {action}.")),
+    }
+}
+
+/// Removes a game the way its launcher or installer does (see `sources::Uninstall`). The window asks first where
+/// nothing else will: legendary's uninstall and the Recycle Bin.
+fn uninstall(app: &Arc<App>, game: &Game, found: &crate::sources::Found) -> Res<()> {
+    use crate::sources::Uninstall;
+    if app.running.lock().unwrap().contains_key(&game.id) {
+        return Err(format!("{} is running. Close it first.", game.name));
+    }
+    match found.uninstall.as_ref().ok_or("nogames doesn't know how to uninstall this one.")? {
+        Uninstall::Steam(appid) => steam::open_url(&format!("steam://uninstall/{appid}")),
+        Uninstall::Legendary => legendary::uninstall(app, &game.id).map(|said| app.emit("notice", said)),
+        // the uninstaller asks for itself; its entry leaving the registry rescans the library
+        Uninstall::Run { target, args } => win::shell_start(target, args, None).map(|_| ()),
+        Uninstall::Launcher => action_now(app, &game.id, "launcher"),
+        Uninstall::Recycle(dir) => {
+            win::recycle(dir)?;
+            let a = app.clone();
+            std::thread::spawn(move || a.full_scan());
+            Ok(())
+        }
+        Uninstall::Folder(dir) => {
+            win::reveal(dir);
+            Ok(())
+        }
     }
 }
 
@@ -375,6 +402,10 @@ pub fn game_set(app: St, id: String, patch: serde_json::Value) -> Res<()> {
         if let (Some(o), Some(p)) = (v.as_object_mut(), patch.as_object()) {
             for (k, val) in p {
                 o.insert(k.clone(), val.clone());
+            }
+            // a way picked by hand, even the usual one, stays picked over the mod manager used last
+            if p.contains_key("playDefault") {
+                o.insert("playPicked".into(), serde_json::Value::Bool(true));
             }
         }
         *u = serde_json::from_value(v).map_err(|e| e.to_string())?;

@@ -3,7 +3,7 @@
 import type { EpicAccount, Game, GameUser, Library, Settings, Storage } from "./api";
 
 const user = (p: Partial<GameUser> = {}): GameUser => ({
-  name: null, favorite: false, hidden: false, collections: [], args: "", account: null, links: [], linksOpen: "lobby", tools: [], playDefault: "",
+  name: null, favorite: false, hidden: false, collections: [], args: "", account: null, links: [], linksOpen: "lobby", tools: [], playDefault: "", playPicked: false,
   playWith: null, playWithArgs: "", art: {}, trackedMinutes: 0, trackedLast: null, notes: "", artReset: 0, ...p,
 });
 const now = Math.floor(Date.now() / 1000);
@@ -23,14 +23,16 @@ function actionsFor(g: Game, more: string[]): string[] {
   return [...a, ...more.filter((x) => g.installed && !a.includes(x))];
 }
 const LAUNCHERS: Record<string, string> = { steam: "Steam", epic: "Epic Games", hoyoplay: "HoYoPlay", riot: "Riot Client", battlenet: "Battle.net", gryphline: "GRYPHLINK" };
+const UNINSTALL: Record<string, string> = { steam: "steam", epic: "launcher", gryphline: "launcher" };
 const game = (name: string, source: string, p: Partial<Game> = {}, more: string[] = []): Game => {
   const g: Game = {
     id: `${source === "shortcut" ? "lnk" : source}:${++n}`, source, kind: "game", name, installed: true, installDir: `D:\\Games\\${name}`, exe: null, size: (n * 7 + 3) * 1e9,
     lastPlayed: now - n * day * 1.7, playtime: n * 140, owners: source === "steam" ? ["76561190000000001"] : [], detail: null, launcher: LAUNCHERS[source] ?? null,
-    gachamod: null, storeUrl: null, status: null, actions: [], steamApp: source === "steam" ? 1000 + n : null, extras: [], steamArgs: "", user: user(), artRev: 0, ...p,
+    gachamod: null, storeUrl: null, status: null, actions: [], uninstall: null, steamApp: source === "steam" ? 1000 + n : null, extras: [], steamArgs: "", user: user(), artRev: 0, ...p,
   };
   if (!g.installed) g.installDir = null;
-  return { ...g, actions: p.actions ?? actionsFor(g, more) };
+  const actions = p.actions ?? actionsFor(g, more);
+  return { ...g, actions, uninstall: actions.includes("uninstall") ? (UNINSTALL[source] ?? "program") : null };
 };
 
 const games: Game[] = [

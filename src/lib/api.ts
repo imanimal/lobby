@@ -22,6 +22,8 @@ export interface GameUser {
   tools: string[];
   /** How Play starts it: "" the usual way, "mods" (gachamod), or the id of a play extra. */
   playDefault: string;
+  /** The user picked `playDefault` themselves. Until then the library fills in the mod manager used last. */
+  playPicked: boolean;
   playWith: string | null;
   playWithArgs: string;
   art: Record<string, string>;
@@ -49,6 +51,10 @@ export interface Game {
   storeUrl: string | null;
   status: Status | null;
   actions: string[];
+  /** What Uninstall does: "steam" (Steam asks first), "program" (its uninstaller, which asks), "launcher" (opens the
+   * launcher, which removes it), "legendary" (nogames deletes its files), "recycle" (its folder goes to the Recycle
+   * Bin), "folder" (opens the folder: it has no uninstaller). The last three ask in nogames first. */
+  uninstall: string | null;
   steamApp: number | null;
   extras: Extra[];
   /** Launch options set in Steam itself (Properties), for the account that usually starts it. */

@@ -15,6 +15,11 @@ use tauri::http::{Request, Response};
 
 pub const KINDS: &[&str] = &["cover", "hero", "logo", "header", "icon"];
 
+/// Changes when icons are made differently, so the window asks for them again instead of keeping old ones.
+pub const ICON_REV: u32 = 2;
+/// The cached icon's file name. Icons cached before ICON_REV 2 were Explorer's, padded out to a big square.
+const ICON_FILE: &str = "icon-2.png";
+
 fn client() -> &'static reqwest::Client {
     static C: OnceLock<reqwest::Client> = OnceLock::new();
     C.get_or_init(|| reqwest::Client::builder().timeout(Duration::from_secs(15)).user_agent("nogames game launcher").build().unwrap_or_default())
@@ -91,7 +96,7 @@ async fn find(app: &Arc<App>, kind: &str, id: &str) -> Option<(Vec<u8>, &'static
         let c = app.scan.read().unwrap().candidates.iter().find(|c| c.id == id).cloned()?;
         let src = if c.icon.is_empty() { c.target.clone() } else { c.icon.rsplit_once(',').filter(|(_, n)| n.trim().parse::<i32>().is_ok()).map(|(p, _)| p.to_string()).unwrap_or(c.icon.clone()) };
         let p = PathBuf::from(crate::win::expand_env(&src));
-        return icon_png(&p, &app.cache_dir.join("art").join(safe(id)).join("icon.png")).await;
+        return icon_png(&p, &app.cache_dir.join("art").join(safe(id)).join(ICON_FILE)).await;
     };
     let cache = app.cache_dir.join("art").join(safe(id));
     // Modrinth instances are all Minecraft: past an instance's own icon they share Minecraft's art, looked up once
@@ -113,7 +118,7 @@ async fn find(app: &Arc<App>, kind: &str, id: &str) -> Option<(Vec<u8>, &'static
     }
     if let Some(p) = local {
         if is_icon_file(&p) {
-            return icon_png(&p, &cache.join("icon.png")).await;
+            return icon_png(&p, &cache.join(ICON_FILE)).await;
         }
         if let Ok(b) = std::fs::read(&p) {
             return Some((b, mime(&p)));
@@ -177,7 +182,7 @@ async fn find(app: &Arc<App>, kind: &str, id: &str) -> Option<(Vec<u8>, &'static
             _ => None,
         });
         if let Some(e) = exe {
-            return icon_png(&e, &cache.join("icon.png")).await;
+            return icon_png(&e, &cache.join(ICON_FILE)).await;
         }
     }
     None
@@ -187,15 +192,16 @@ fn is_icon_file(p: &Path) -> bool {
     p.extension().is_some_and(|e| ["ico", "exe", "lnk", "dll"].iter().any(|x| e.eq_ignore_ascii_case(x)))
 }
 
-/// A program's or .ico's icon as a PNG, kept in the cache.
+/// A program's or .ico's icon as a PNG, kept in the cache: its largest picture, with no empty border.
 async fn icon_png(src: &Path, cached: &Path) -> Option<(Vec<u8>, &'static str)> {
     if let Ok(b) = std::fs::read(cached) {
         return Some((b, "image/png"));
     }
     let src = src.to_path_buf();
-    let png = tauri::async_runtime::spawn_blocking(move || crate::win::file_icon_png(&src, 256)).await.ok()??;
+    let png = tauri::async_runtime::spawn_blocking(move || crate::win::icon_image(&src, 0)).await.ok()??;
     if let Some(d) = cached.parent() {
         let _ = std::fs::create_dir_all(d);
+        let _ = std::fs::remove_file(d.join("icon.png"));
     }
     let _ = std::fs::write(cached, &png);
     Some((png, "image/png"))

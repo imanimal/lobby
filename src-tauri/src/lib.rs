@@ -7,12 +7,14 @@ mod launch;
 mod legendary;
 mod library;
 mod model;
+mod mods;
 mod signin;
 mod sources;
 mod steam;
 mod steam_auth;
 mod storage;
 mod store;
+mod updates;
 mod vdf;
 mod win;
 
@@ -216,7 +218,9 @@ pub fn run() {
                 a.full_scan();
                 launch::watch_steam(a.clone());
                 launch::watch_files(a.clone());
+                launch::watch_programs(a.clone());
                 legendary::start(a.clone());
+                updates::start(a.clone());
                 if let Some(id) = PENDING_PLAY.lock().unwrap().take() {
                     let a2 = a.clone();
                     std::thread::spawn(move || {

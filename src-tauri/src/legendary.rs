@@ -400,8 +400,10 @@ pub fn overlay(app: &App, all: &mut Vec<Found>) {
         // the same game installed through its own launcher (Star Rail through HoYoPlay) needs no second card
         let names: HashSet<String> = all.iter().filter(|f| f.installed).map(|f| crate::library::name_key(&f.name)).collect();
         let art = |name: &str| s.owned.iter().find(|o| o.app == name).map(|o| sources::epic_art(&o.images)).unwrap_or_default();
-        // installed through legendary, so the Epic launcher has no file for them
-        for (name, i) in s.installed.iter().filter(|(n, _)| !ids.contains(&format!("epic:{n}"))) {
+        // a game whose folder is gone was removed some other way (the Epic launcher uninstalled one legendary took in)
+        let present = |name: &str| s.installed.get(name).is_some_and(|i| i.dir.is_dir());
+        // installed through legendary, so the Epic launcher has no file for them, and legendary removes them
+        for (name, i) in s.installed.iter().filter(|(n, _)| !ids.contains(&format!("epic:{n}")) && present(n)) {
             let mut f = Found::new(format!("epic:{name}"), "epic", i.title.clone());
             let exe = i.dir.join(i.exe.trim_start_matches('/').replace('/', "\\"));
             f.exe = exe.exists().then(|| exe.clone());
@@ -411,11 +413,12 @@ pub fn overlay(app: &App, all: &mut Vec<Found>) {
             f.launcher = Some("Epic Games".into());
             f.detail = Some(format!("Version {}", i.version));
             f.art_urls = art(name);
+            f.uninstall = Some(sources::Uninstall::Legendary);
             all.push(f);
         }
         for o in &s.owned {
             let id = format!("epic:{}", o.app);
-            if ids.contains(&id) || s.installed.contains_key(&o.app) || names.contains(&crate::library::name_key(&o.title)) {
+            if ids.contains(&id) || present(&o.app) || names.contains(&crate::library::name_key(&o.title)) {
                 continue;
             }
             let mut f = Found::new(id, "epic", o.title.clone());
@@ -759,6 +762,44 @@ pub fn install(app: &Arc<App>, id: &str, base: PathBuf) -> Result<String, String
     app.epic.lock().unwrap().installs.insert(name.clone(), base.clone());
     queue(app, vec![name]);
     Ok(format!("Installing {title} in {}.", base.display()))
+}
+
+/// Removes a game legendary installed itself (`uninstall`), after the window asked. A game the Epic launcher installed
+/// stays the launcher's to remove: legendary's %ProgramData% is a folder of nogames' own, so legendary would delete the
+/// files and leave the launcher's record of the game behind. Says what it did.
+pub fn uninstall(app: &Arc<App>, id: &str) -> Result<String, String> {
+    let name = manages(app, id).ok_or("legendary doesn't have this game.")?;
+    let title = title_of(app, &name);
+    if egl_games().iter().any(|g| g.app == name) {
+        return Err(format!("The Epic launcher installed {title}. Uninstall it there."));
+    }
+    if app.epic.lock().unwrap().jobs.contains_key(&name) {
+        return Err(format!("{title} is updating. Uninstall it once that's done."));
+    }
+    let a = app.clone();
+    std::thread::spawn(move || {
+        let _w = WRITE.lock().unwrap();
+        show(&a, &name, Status { state: "uninstalling".into(), ..Default::default() });
+        let r = run(["-y", "uninstall", name.as_str()]);
+        let installed = read_installed();
+        let gone = !installed.contains_key(&name);
+        {
+            let mut s = a.epic.lock().unwrap();
+            s.jobs.remove(&name);
+            s.installed = installed;
+            s.updates.remove(&name);
+        }
+        if !gone {
+            let why = match r {
+                Err(e) => e,
+                Ok(r) => complaint(&r.log).unwrap_or_else(|| "legendary stopped before it finished.".into()),
+            };
+            a.emit("notice", format!("{} wasn't uninstalled: {why}", title_of(&a, &name)));
+        }
+        send(&a);
+        a.assemble();
+    });
+    Ok(format!("Uninstalling {title}."))
 }
 
 /// What Epic says a game downloads and takes on disk, from its newest manifest (`info --json`).

@@ -35,6 +35,10 @@ pub struct Game {
     pub store_url: Option<String>,
     pub status: Option<Status>,
     pub actions: Vec<String>,
+    /// What "uninstall" does: "steam" (Steam asks first), "legendary" (removes the game's files), "program" (runs the
+    /// game's or its launcher's uninstaller), "launcher" (opens the launcher, which removes it), "recycle" (moves the
+    /// game's folder to the Recycle Bin, so the window asks first), or "folder" (opens the folder).
+    pub uninstall: Option<String>,
     /// Steam app id behind the art and links, also for games from other launchers that are on Steam's store.
     pub steam_app: Option<u32>,
     /// Other ways to start it: a mod loader, a mod manager.
@@ -98,8 +102,10 @@ pub struct GameUser {
     /// Library ids of programs to start along with the game (a recorder, a mod manager).
     pub tools: Vec<String>,
     /// How Play starts it: "" the usual way, "mods" through gachamod, or the id of another way in `extras` (XXMI,
-    /// Grimoire, a mod loader).
+    /// Grimoire, a mod loader). Until the user picks one, the library fills in the mod manager used last.
     pub play_default: String,
+    /// The user picked `play_default` themselves, even if they picked the usual way.
+    pub play_picked: bool,
     /// Older saves had only "Play with mods"; it moves to `play_default` on load.
     #[serde(skip_serializing)]
     pub mods_default: bool,

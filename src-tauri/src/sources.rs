@@ -43,6 +43,64 @@ pub struct Found {
     pub owners: Vec<String>,
     /// The launch choices Steam offers for it (VR or desktop, safe mode), when it has more than one.
     pub choices: Vec<crate::steam::LaunchCfg>,
+    /// How it's removed from the PC.
+    pub uninstall: Option<Uninstall>,
+    /// What the launcher says about the installed version, to look for an update.
+    pub check: Option<crate::updates::Check>,
+}
+
+/// How a game is removed from the PC.
+#[derive(Debug, Clone)]
+pub enum Uninstall {
+    /// Steam removes it, and asks first.
+    Steam(u32),
+    /// legendary removes a game it installed.
+    Legendary,
+    /// The uninstaller Windows lists for it, or its launcher's uninstall command.
+    Run { target: String, args: String },
+    /// Only its launcher removes it: opens the launcher on it.
+    Launcher,
+    /// Nothing removes it: its own folder goes to the Recycle Bin once the user agrees.
+    Recycle(PathBuf),
+    /// Nothing removes it and its folder holds other things too: opens the folder.
+    Folder(PathBuf),
+}
+
+impl Uninstall {
+    /// What the window shows: steam, legendary, program, launcher, recycle or folder.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Uninstall::Steam(_) => "steam",
+            Uninstall::Legendary => "legendary",
+            Uninstall::Run { .. } => "program",
+            Uninstall::Launcher => "launcher",
+            Uninstall::Recycle(_) => "recycle",
+            Uninstall::Folder(_) => "folder",
+        }
+    }
+
+    /// An uninstall entry's command (the plain one, so the uninstaller shows and asks).
+    fn of(p: &Program) -> Option<Self> {
+        let cmd = if p.uninstall.is_empty() { &p.quiet } else { &p.uninstall };
+        split_command(cmd).map(|(target, args)| Uninstall::Run { target, args })
+    }
+}
+
+/// A command line split into its program and the rest. The program may be quoted or not, spaces and all
+/// (`C:\Program Files\HoYoPlay\launcher.exe --uninstall_game=hk4e_global`).
+pub fn split_command(cmd: &str) -> Option<(String, String)> {
+    let c = cmd.trim();
+    if c.is_empty() {
+        return None;
+    }
+    if let Some(rest) = c.strip_prefix('"') {
+        let (prog, args) = rest.split_once('"').unwrap_or((rest, ""));
+        return Some((prog.to_string(), args.trim().to_string()));
+    }
+    // ASCII lower case keeps every byte where it was
+    let end = c.to_ascii_lowercase().find(".exe").map(|i| i + 4).filter(|&e| c[e..].is_empty() || c[e..].starts_with(' '));
+    let end = end.unwrap_or_else(|| c.find(' ').unwrap_or(c.len()));
+    Some((c[..end].to_string(), c[end..].trim().to_string()))
 }
 
 impl Found {
@@ -69,6 +127,8 @@ impl Found {
             steam_app: None,
             owners: Vec::new(),
             choices: Vec::new(),
+            uninstall: None,
+            check: None,
         }
     }
 }
@@ -101,6 +161,7 @@ pub struct Program {
     pub dir: Option<PathBuf>,
     pub icon: Option<PathBuf>,
     pub uninstall: String,
+    pub quiet: String,
 }
 
 pub fn programs() -> Vec<Program> {
@@ -131,10 +192,109 @@ pub fn programs() -> Vec<Program> {
                 dir: reg_str(&k, "InstallLocation").map(clean).filter(|p| p.exists()),
                 icon: icon.filter(|p| p.exists()),
                 uninstall: reg_str(&k, "UninstallString").unwrap_or_default(),
+                quiet: reg_str(&k, "QuietUninstallString").unwrap_or_default(),
             });
         }
     }
     out
+}
+
+/// A folder path for comparing: lower case, backslashes, no slash at the end.
+pub fn dir_key(p: &Path) -> String {
+    p.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase()
+}
+
+/// Whether `inner` is `outer` or inside it.
+pub fn within(inner: &Path, outer: &Path) -> bool {
+    let (i, o) = (dir_key(inner), dir_key(outer));
+    !o.is_empty() && (i == o || i.starts_with(&format!("{o}\\")))
+}
+
+/// Folders that hold many programs or a person's files, never one game's own folder: a drive, the user's folders,
+/// Program Files, AppData, a launcher's games folder, the user's own game folders.
+pub fn is_container(dir: &Path, roots: &[String]) -> bool {
+    let key = dir_key(dir);
+    if key.len() <= 3 || dir.parent().is_none() {
+        return true;
+    }
+    let shared = ["USERPROFILE", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData", "APPDATA", "LOCALAPPDATA", "PUBLIC", "SystemRoot", "TEMP"];
+    if shared.iter().filter_map(std::env::var_os).any(|v| dir_key(Path::new(&v)) == key) || roots.iter().any(|r| dir_key(Path::new(r)) == key) {
+        return true;
+    }
+    let name = dir.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    // C:\Users\<name>
+    if dir.parent().and_then(|p| p.file_name()).is_some_and(|n| n.eq_ignore_ascii_case("users")) {
+        return true;
+    }
+    [
+        "games", "common", "steamapps", "steamlibrary", "desktop", "downloads", "documents", "my games", "programs", "users", "versions", "appdata",
+        "local", "roaming", "locallow", "temp", "onedrive", "program files", "program files (x86)", "windows", "epic games", "riot games", "gog games",
+        "gog galaxy", "ubisoft game launcher", "xboxgames",
+    ]
+    .contains(&name.as_str())
+}
+
+/// Folders inside a game's own that hold its program: bin\x64, Binaries\Win64, _retail_, osu!'s current.
+const PROGRAM_SUBFOLDERS: &[&str] = &["bin", "bin64", "bin32", "binaries", "win64", "win32", "x64", "x86", "_retail_", "_classic_", "_classic_era_", "_ptr_", "current", "release", "shipping"];
+
+/// The folder a game lives in, from its program (or a file inside it) and the folder its shortcut starts in. Walks up
+/// past folders that only hold the program, and past an Unreal game's project folder to the one with Engine beside
+/// it. An uninstall entry's folder above the program wins when its name matches the game. None when the program sits
+/// right in a shared folder such as Downloads.
+pub fn game_root(target: &Path, start_in: Option<&Path>, name: &str, progs: &[Program], roots: &[String]) -> Option<PathBuf> {
+    let mut dir = if target.is_absolute() { target.parent()?.to_path_buf() } else { start_in?.to_path_buf() };
+    while dir.file_name().is_some_and(|n| PROGRAM_SUBFOLDERS.contains(&n.to_string_lossy().to_lowercase().as_str())) {
+        match dir.parent() {
+            Some(p) if !is_container(p, roots) => dir = p.to_path_buf(),
+            _ => break,
+        }
+    }
+    if let Some(p) = dir.parent().filter(|p| p.join("Engine").is_dir() && !is_container(p, roots)) {
+        if dir.join("Binaries").is_dir() || dir.join("Content").is_dir() {
+            dir = p.to_path_buf();
+        }
+    }
+    // a folder that holds nothing but the game's folder (an archive unpacked into a folder of its own) is the game's too
+    while let Some(p) = dir.parent().filter(|p| !is_container(p, roots) && std::fs::read_dir(p).is_ok_and(|rd| rd.count() == 1)) {
+        dir = p.to_path_buf();
+    }
+    let key = crate::library::name_key(name);
+    let named = |p: &Program| {
+        let k = crate::library::name_key(&p.name);
+        !k.is_empty() && !key.is_empty() && (k.contains(&key) || key.contains(&k))
+    };
+    // the folder an installer put it in, up to three levels above
+    let mut up = Some(dir.as_path());
+    for _ in 0..4 {
+        let Some(d) = up.filter(|d| !is_container(d, roots)) else { break };
+        let k = dir_key(d);
+        if progs.iter().any(|p| p.dir.as_ref().is_some_and(|pd| dir_key(pd) == k) && (d == dir || named(p))) {
+            return Some(d.to_path_buf());
+        }
+        up = d.parent();
+    }
+    (!is_container(&dir, roots)).then_some(dir)
+}
+
+/// The uninstall entry Windows keeps for a game in `dir` called `name`: one for that very folder, one for a folder
+/// above it with the game's name, or one with exactly the game's name and no folder of its own.
+pub fn uninstall_entry<'a>(dir: Option<&Path>, name: &str, progs: &'a [Program], roots: &[String]) -> Option<&'a Program> {
+    let key = crate::library::name_key(name);
+    let has_cmd = |p: &&Program| !p.uninstall.is_empty() || !p.quiet.is_empty();
+    if let Some(d) = dir {
+        let k = dir_key(d);
+        if let Some(p) = progs.iter().filter(has_cmd).find(|p| p.dir.as_ref().is_some_and(|pd| dir_key(pd) == k)) {
+            return Some(p);
+        }
+        let named = progs.iter().filter(has_cmd).find(|p| {
+            let pk = crate::library::name_key(&p.name);
+            !key.is_empty() && (pk.contains(&key) || key.contains(&pk)) && pk.len() >= 3 && p.dir.as_ref().is_some_and(|pd| !is_container(pd, roots) && within(d, pd))
+        });
+        if named.is_some() {
+            return named;
+        }
+    }
+    progs.iter().filter(has_cmd).find(|p| p.dir.is_none() && !key.is_empty() && crate::library::name_key(&p.name) == key)
 }
 
 // ── Epic Games ──
@@ -174,6 +334,8 @@ pub fn epic() -> Vec<Found> {
         }
         f.launch = Some(shell(&format!("com.epicgames.launcher://apps/{ns}%3A{item}%3A{app}?action=launch&silent=true")));
         f.open_in = Some(shell("com.epicgames.launcher://library"));
+        // the launcher installed it and keeps its own record of it, so the launcher removes it
+        f.uninstall = Some(Uninstall::Launcher);
         if j.get("bIsIncompleteInstall").and_then(|v| v.as_bool()) == Some(true) {
             f.status = Some(Status { state: "downloading".into(), note: Some("Installing in Epic Games".into()), ..Default::default() });
         }
@@ -235,35 +397,59 @@ const HOYO: &[(&str, &str, &str)] = &[
     ("hyg", "Petit Planet", "PetitPlanet.exe"),
 ];
 
-pub fn hoyoplay() -> Vec<Found> {
+pub fn hoyoplay(progs: &[Program]) -> Vec<Found> {
     let mut out = Vec::new();
-    for (root, launcher_name) in [(r"Software\Cognosphere\HYP\1_0", "HoYoPlay"), (r"Software\miHoYo\HYP\1_1", "HoYoPlay"), (r"Software\miHoYo\HYP\1_0", "HoYoPlay")] {
+    for (root, cn) in [(r"Software\Cognosphere\HYP\1_0", false), (r"Software\miHoYo\HYP\1_1", true), (r"Software\miHoYo\HYP\1_0", true)] {
         let Ok(k) = RegKey::predef(HKEY_CURRENT_USER).open_subkey(root) else { continue };
         let launcher = reg_str(&k, "InstallPath").map(|p| PathBuf::from(p).join("launcher.exe")).filter(|p| p.exists());
         for biz in k.enum_keys().flatten() {
             let Ok(g) = k.open_subkey(&biz) else { continue };
             let Some(dir) = reg_str(&g, "GameInstallPath").map(PathBuf::from).filter(|p| p.exists()) else { continue };
+            // a download HoYoPlay hasn't finished still has a folder, and an uninstall entry, but no program yet
+            if std::fs::read_dir(&dir).map_or(true, |mut d| d.next().is_none()) {
+                continue;
+            }
             let prefix = biz.split('_').next().unwrap_or(&biz);
             let known = HOYO.iter().find(|(p, _, _)| *p == prefix);
             let exe = known.and_then(|(_, _, e)| exists(&dir.join(e))).or_else(|| first_game_exe(&dir));
-            let Some(exe) = exe else { continue };
-            let name = known.map(|(_, n, _)| n.to_string()).unwrap_or_else(|| exe.file_stem().unwrap_or_default().to_string_lossy().into_owned());
+            let name = known
+                .map(|(_, n, _)| n.to_string())
+                .or_else(|| exe.as_ref().map(|e| e.file_stem().unwrap_or_default().to_string_lossy().into_owned()))
+                .unwrap_or_else(|| biz.clone());
             let mut f = Found::new(format!("hoyo:{biz}"), "hoyoplay", name);
-            f.launch = Some(Launch::Shell { target: exe.to_string_lossy().into(), args: String::new(), dir: Some(dir.clone()) });
+            f.installed = exe.is_some();
+            f.launch = exe.as_ref().map(|e| Launch::Shell { target: e.to_string_lossy().into(), args: String::new(), dir: Some(dir.clone()) });
             if let Some(l) = &launcher {
                 f.open_in = Some(Launch::Shell { target: l.to_string_lossy().into(), args: format!("--game={biz}"), dir: None });
             }
-            if let Some(icon) = reg_str(&g, "GameIconPath").map(PathBuf::from).filter(|p| p.exists()) {
+            let entry = progs.iter().find(|p| p.uninstall.contains(&format!("--uninstall_game={biz}")));
+            f.uninstall = entry.and_then(Uninstall::of).or_else(|| {
+                launcher.as_ref().map(|l| Uninstall::Run { target: l.to_string_lossy().into(), args: format!("--uninstall_game={biz}") })
+            });
+            let icon = reg_str(&g, "GameIconPath").map(PathBuf::from).filter(|p| p.exists()).or_else(|| entry.and_then(|p| p.icon.clone()));
+            if let Some(icon) = icon {
                 f.art.insert("icon".into(), icon);
             }
-            f.launcher = Some(launcher_name.into());
-            f.exe = Some(exe);
+            if let Some(have) = ini_value(&dir.join("config.ini"), "game_version") {
+                f.check = Some(crate::updates::Check::Hoyo { biz: biz.clone(), cn, have });
+            }
+            f.launcher = Some("HoYoPlay".into());
+            f.exe = exe;
             f.dir = Some(dir);
             f.detail = Some(biz.clone());
             out.push(f);
         }
     }
     out
+}
+
+/// A `key=value` line's value in an .ini file.
+fn ini_value(path: &Path, key: &str) -> Option<String> {
+    let text = std::fs::read_to_string(path).ok()?;
+    text.lines().find_map(|l| {
+        let (k, v) = l.split_once('=')?;
+        (k.trim().eq_ignore_ascii_case(key)).then(|| v.trim().to_string()).filter(|v| !v.is_empty())
+    })
 }
 
 /// The game's program in its folder: the largest exe that isn't a crash reporter or helper.
@@ -290,19 +476,29 @@ pub fn gryphlink(progs: &[Program]) -> Vec<Found> {
     let Ok(rd) = std::fs::read_dir(dir.join("games")) else { return out };
     for e in rd.flatten() {
         let gdir = e.path();
-        if !gdir.is_dir() {
+        if !gdir.is_dir() || std::fs::read_dir(&gdir).map_or(true, |mut d| d.next().is_none()) {
             continue;
         }
-        let Some(exe) = first_game_exe(&gdir) else { continue };
-        let stem = exe.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+        // a download the launcher hasn't finished has a folder named after the game but no program yet
+        let exe = first_game_exe(&gdir);
+        let folder = gdir.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let stem = exe.as_ref().map(|e| e.file_stem().unwrap_or_default().to_string_lossy().into_owned()).unwrap_or_else(|| folder.trim_end_matches(" Game").to_string());
         let (name, code) = match stem.to_lowercase().as_str() {
             "endfield" => ("Arknights: Endfield".to_string(), "EndField".to_string()),
             _ => (stem.clone(), stem.clone()),
         };
         let mut f = Found::new(format!("gryph:{code}"), "gryphline", name);
-        f.launch = Some(Launch::Shell { target: exe.to_string_lossy().into(), args: String::new(), dir: Some(gdir.clone()) });
+        f.installed = exe.is_some();
+        f.launch = exe.as_ref().map(|e| Launch::Shell { target: e.to_string_lossy().into(), args: String::new(), dir: Some(gdir.clone()) });
         if launcher.exists() {
             f.open_in = Some(Launch::Shell { target: launcher.to_string_lossy().into(), args: format!("--game={code}"), dir: None });
+            // the launcher has no uninstall command for a game, only a button on its page
+            f.uninstall = Some(Uninstall::Launcher);
+        }
+        if let Some((appcode, channel)) = GRYPH.iter().find(|(c, _, _)| c.eq_ignore_ascii_case(&code)).map(|(_, a, ch)| (*a, *ch)) {
+            if let Some(have) = std::fs::read(gdir.join("game_files")).ok().map(|b| crate::updates::md5_hex(&b)) {
+                f.check = Some(crate::updates::Check::Gryph { appcode: appcode.into(), channel, have });
+            }
         }
         // the launcher keeps the game's icon under %APPDATA%\Gryphline\<id>\icon\<game>.ico
         if let Ok(rd) = std::fs::read_dir(app_data().join("Gryphline")) {
@@ -315,16 +511,19 @@ pub fn gryphlink(progs: &[Program]) -> Vec<Found> {
             }
         }
         f.launcher = Some("GRYPHLINK".into());
-        f.exe = Some(exe);
+        f.exe = exe;
         f.dir = Some(gdir);
         out.push(f);
     }
     out
 }
 
+/// GRYPHLINK's games by the code its --game= takes, with the app code and channel its update service knows them by.
+const GRYPH: &[(&str, &str, u32)] = &[("EndField", "YDUTE5gscDZ229CW", 6)];
+
 // ── Riot ──
 
-pub fn riot() -> Vec<Found> {
+pub fn riot(progs: &[Program]) -> Vec<Found> {
     let mut out = Vec::new();
     let meta = program_data().join(r"Riot Games\Metadata");
     let client = std::fs::read_to_string(program_data().join(r"Riot Games\RiotClientInstalls.json"))
@@ -360,6 +559,23 @@ pub fn riot() -> Vec<Found> {
         f.open_in = Some(Launch::Shell { target: client.to_string_lossy().into(), args: String::new(), dir: None });
         if let Some(ico) = exists(&e.path().join(format!("{id}.ico"))) {
             f.art.insert("icon".into(), ico);
+        }
+        f.uninstall = progs.iter().find(|p| p.key.eq_ignore_ascii_case(&format!("Riot Game {id}"))).and_then(Uninstall::of).or_else(|| {
+            Some(Uninstall::Run { target: client.to_string_lossy().into(), args: format!("--uninstall-product={product} --uninstall-patchline={line}") })
+        });
+        // the client's own verdict, and the release it has, to compare with the newest one
+        let status = std::fs::read_to_string(e.path().join(format!("{id}.update-status.json"))).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok());
+        let flagged = status.as_ref().is_some_and(|j| ["updateAvailable", "updateRequired"].iter().any(|k| j.pointer(&format!("/status/{k}")).and_then(|v| v.as_bool()) == Some(true)));
+        let ok = std::fs::read_to_string(e.path().join(format!("{id}.ok"))).unwrap_or_default();
+        let lines: Vec<&str> = ok.lines().map(str::trim).collect();
+        if let Some(have) = lines.first().filter(|l| l.starts_with("http")) {
+            f.check = Some(crate::updates::Check::Riot {
+                product: product.into(),
+                line: line.into(),
+                shard: lines.get(3).copied().unwrap_or("").to_string(),
+                have: have.to_string(),
+                flagged,
+            });
         }
         f.launcher = Some("Riot Client".into());
         f.dir = Some(dir);
@@ -413,6 +629,22 @@ pub fn battlenet(progs: &[Program]) -> Vec<Found> {
         if let Some(b) = &bnet {
             f.open_in = Some(Launch::Shell { target: b.to_string_lossy().into(), args: String::new(), dir: None });
         }
+        f.uninstall = Uninstall::of(p);
+        // .build.info: a table split by |, whose header names each column (Version!STRING:0)
+        if let Some(text) = p.dir.as_ref().and_then(|d| std::fs::read_to_string(d.join(".build.info")).ok()) {
+            let mut rows = text.lines().filter(|l| !l.trim().is_empty()).map(|l| l.split('|').map(str::trim).collect::<Vec<_>>());
+            if let Some(head) = rows.next() {
+                let col = |name: &str| head.iter().position(|h| h.split('!').next().is_some_and(|n| n.eq_ignore_ascii_case(name)));
+                let (active, version, branch, product) = (col("Active"), col("Version"), col("Branch"), col("Product"));
+                let row = rows.find(|r| active.and_then(|i| r.get(i)).is_none_or(|a| *a == "1"));
+                let get = |r: &Vec<&str>, i: Option<usize>| i.and_then(|i| r.get(i)).map(|s| s.to_string()).filter(|s| !s.is_empty());
+                if let Some(r) = row {
+                    if let (Some(have), Some(region), Some(product)) = (get(&r, version), get(&r, branch), get(&r, product)) {
+                        f.check = Some(crate::updates::Check::Bnet { product, region, have });
+                    }
+                }
+            }
+        }
         f.exe = p.icon.clone();
         f.dir = p.dir.clone();
         f.launcher = Some("Battle.net".into());
@@ -429,14 +661,12 @@ pub fn ubisoft(progs: &[Program]) -> Vec<Found> {
     for id in k.enum_keys().flatten() {
         let Ok(g) = k.open_subkey(&id) else { continue };
         let Some(dir) = reg_str(&g, "InstallDir").map(|d| PathBuf::from(d.replace('/', "\\"))).filter(|p| p.exists()) else { continue };
-        let name = progs
-            .iter()
-            .find(|p| p.key.eq_ignore_ascii_case(&format!("Uplay Install {id}")))
-            .map(|p| p.name.clone())
-            .unwrap_or_else(|| dir.file_name().unwrap_or_default().to_string_lossy().into_owned());
+        let entry = progs.iter().find(|p| p.key.eq_ignore_ascii_case(&format!("Uplay Install {id}")));
+        let name = entry.map(|p| p.name.clone()).unwrap_or_else(|| dir.file_name().unwrap_or_default().to_string_lossy().into_owned());
         let mut f = Found::new(format!("ubi:{id}"), "ubisoft", name);
         f.launch = Some(shell(&format!("uplay://launch/{id}/0")));
         f.open_in = Some(shell("uplay://"));
+        f.uninstall = entry.and_then(Uninstall::of).or(Some(Uninstall::Launcher));
         f.exe = first_game_exe(&dir);
         f.dir = Some(dir);
         f.launcher = Some("Ubisoft Connect".into());
@@ -447,9 +677,10 @@ pub fn ubisoft(progs: &[Program]) -> Vec<Found> {
 
 // ── GOG ──
 
-pub fn gog() -> Vec<Found> {
+pub fn gog(progs: &[Program]) -> Vec<Found> {
     let mut out = Vec::new();
     let Ok(k) = RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(r"SOFTWARE\WOW6432Node\GOG.com\Games") else { return out };
+    let galaxy = progs.iter().any(|p| p.name.to_lowercase().starts_with("gog galaxy"));
     for id in k.enum_keys().flatten() {
         let Ok(g) = k.open_subkey(&id) else { continue };
         let (Some(name), Some(exe)) = (reg_str(&g, "gameName"), reg_str(&g, "exe").map(PathBuf::from).filter(|p| p.exists())) else { continue };
@@ -460,6 +691,20 @@ pub fn gog() -> Vec<Found> {
             args: reg_str(&g, "launchParam").unwrap_or_default(),
             dir: reg_str(&g, "workingDir").map(PathBuf::from).or(dir.clone()),
         });
+        if galaxy {
+            f.open_in = Some(shell(&format!("goggalaxy://openGameView/{id}")));
+        }
+        // GOG's installers are Inno Setup ones, listed as <id>_is1
+        f.uninstall = progs.iter().find(|p| p.key.eq_ignore_ascii_case(&format!("{id}_is1"))).and_then(Uninstall::of);
+        // the build Galaxy installed, in goggame-<id>.info
+        let build = dir
+            .as_ref()
+            .and_then(|d| std::fs::read_to_string(d.join(format!("goggame-{id}.info"))).ok())
+            .and_then(|t| serde_json::from_str::<serde_json::Value>(t.trim_start_matches('\u{feff}')).ok())
+            .and_then(|j| j.get("buildId").and_then(|b| b.as_str().map(str::to_string).or_else(|| b.as_u64().map(|n| n.to_string()))));
+        if let Some(have) = build {
+            f.check = Some(crate::updates::Check::Gog { product: id.clone(), have });
+        }
         f.exe = Some(exe);
         f.dir = dir;
         f.launcher = Some("GOG".into());
@@ -488,21 +733,20 @@ pub fn modrinth(progs: &[Program], tmp: &Path) -> Vec<Found> {
     }
     let _ = std::fs::copy(data.join("app.db-wal"), tmp.join("modrinth.db-wal"));
     let Ok(conn) = rusqlite::Connection::open(&db) else { return out };
-    let Ok(mut q) = conn.prepare("SELECT path, name, icon_path, game_version, mod_loader, last_played, recent_time_played, submitted_time_played, install_stage FROM profiles") else { return out };
+    let Ok(mut q) = conn.prepare(
+        "SELECT path, name, icon_path, game_version, mod_loader, last_played, recent_time_played, submitted_time_played, install_stage, linked_project_id, linked_version_id, preferred_update_channel FROM profiles",
+    ) else {
+        return out;
+    };
     let rows = q.query_map([], |r| {
         Ok((
-            r.get::<_, String>(0)?,
-            r.get::<_, String>(1)?,
-            r.get::<_, Option<String>>(2)?,
-            r.get::<_, String>(3)?,
-            r.get::<_, String>(4)?,
-            r.get::<_, Option<i64>>(5)?,
-            r.get::<_, Option<i64>>(6)?.unwrap_or(0) + r.get::<_, Option<i64>>(7)?.unwrap_or(0),
-            r.get::<_, Option<String>>(8)?.unwrap_or_default(),
+            (r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, String>(3)?, r.get::<_, String>(4)?),
+            (r.get::<_, Option<i64>>(5)?, r.get::<_, Option<i64>>(6)?.unwrap_or(0) + r.get::<_, Option<i64>>(7)?.unwrap_or(0), r.get::<_, Option<String>>(8)?.unwrap_or_default()),
+            (r.get::<_, Option<String>>(9)?, r.get::<_, Option<String>>(10)?, r.get::<_, Option<String>>(11)?),
         ))
     });
     let Ok(rows) = rows else { return out };
-    for (path, name, icon, version, loader, last, secs, stage) in rows.flatten() {
+    for ((path, name, icon, version, loader), (last, secs, stage), (project, linked, channel)) in rows.flatten() {
         if stage != "installed" {
             continue;
         }
@@ -528,6 +772,12 @@ pub fn modrinth(progs: &[Program], tmp: &Path) -> Vec<Found> {
         if let Some(a) = &app {
             f.launch = Some(Launch::Shell { target: a.to_string_lossy().into(), args: String::new(), dir: None });
             f.open_in = f.launch.clone();
+            // the app keeps its own list of instances, so deleting one happens there
+            f.uninstall = Some(Uninstall::Launcher);
+        }
+        // a modpack instance follows its pack's versions on Modrinth
+        if let (Some(project), Some(have)) = (project.filter(|p| !p.is_empty()), linked.filter(|v| !v.is_empty())) {
+            f.check = Some(crate::updates::Check::Modrinth { project, have, channel: channel.unwrap_or_else(|| "release".into()) });
         }
         f.store_url = Some(format!("https://modrinth.com/mods?g={version}"));
         out.push(f);
@@ -794,17 +1044,6 @@ pub fn hash(s: &str) -> u64 {
     h
 }
 
-/// Mod managers that start a game with its mods, by Steam app id: a way to play the game (it can be Play's default).
-/// Grimoire can't be told to start Deadlock, so this opens it on its Launch Modded button.
-pub const GAME_MOD_STARTERS: &[(u32, &str, &str, &str)] = &[(1422450, "grimoire.exe", "grimoire", "Play modded in Grimoire")];
-
-/// Mod managers and tools that belong to a game, by Steam app id: shown as "Open <tool>" on the game.
-pub const GAME_TOOLS: &[(u32, &str)] = &[
-    (1422450, "deadlock-mod-manager.exe"),
-    (620980, "bsmanager.exe"),
-    (244210, "content manager.exe"),
-    (1091500, "vortex.exe"),
-    (489830, "vortex.exe"),
-    (377160, "vortex.exe"),
-    (1086940, "vortex.exe"),
-];
+/// Tools that belong to a game, by Steam app id, when nothing in their settings says which game they're for: shown as
+/// "Open <tool>" on the game. Mod managers that keep a list of their games are in mods.rs.
+pub const GAME_TOOLS: &[(u32, &str)] = &[(620980, "bsmanager.exe"), (244210, "content manager.exe")];

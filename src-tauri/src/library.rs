@@ -5,7 +5,7 @@
 //! manifests and puts the list together again.
 
 use crate::model::{now, Added, Candidate, Extra, Game, Library, Running, SourceInfo, SteamAccount};
-use crate::sources::{self, Found, Launch, Program};
+use crate::sources::{self, Found, Launch, Program, Uninstall};
 use crate::steam::{self, AppInfo};
 use crate::store::Store;
 use std::collections::{HashMap, HashSet};
@@ -27,6 +27,8 @@ pub struct Scan {
     pub steam_shortcuts: Vec<Found>,
     pub candidates: Vec<Candidate>,
     pub gachamod: bool,
+    /// Mod managers and the games each one manages.
+    pub loaders: Vec<crate::mods::Loader>,
 }
 
 pub struct App {
@@ -42,6 +44,8 @@ pub struct App {
     pub scanning: Mutex<bool>,
     /// The Epic account legendary signed in to, its games, and their updates.
     pub epic: Mutex<crate::legendary::State>,
+    /// The newest versions other launchers' update services named (updates.rs).
+    pub latest: Mutex<HashMap<String, String>>,
 }
 
 impl App {
@@ -57,6 +61,7 @@ impl App {
             running: Mutex::new(HashMap::new()),
             scanning: Mutex::new(false),
             epic: Mutex::new(Default::default()),
+            latest: Mutex::new(HashMap::new()),
         }
     }
 
@@ -91,29 +96,10 @@ impl App {
             for a in &scan.accounts {
                 scan.played.insert(a.id64.clone(), steam::played(&root, a.id32));
                 for sc in steam::shortcuts(&root, a.id32) {
-                    let id = format!("steamsc:{}", sources::hash(&sc.exe.to_lowercase()) & 0xffff_ffff);
-                    if scan.steam_shortcuts.iter().any(|f| f.id == id) {
-                        continue;
+                    let f = steam_shortcut(&root, a.id32, &sc, &scan.programs, &settings.game_folders);
+                    if !scan.steam_shortcuts.iter().any(|s| s.id == f.id) {
+                        scan.steam_shortcuts.push(f);
                     }
-                    let mut f = Found::new(id, "steamshortcut", sc.name.clone());
-                    let exe = PathBuf::from(&sc.exe);
-                    f.exe = exe.exists().then(|| exe.clone());
-                    f.dir = Some(PathBuf::from(&sc.dir)).filter(|d| !d.as_os_str().is_empty());
-                    f.launch = Some(Launch::Shell { target: sc.exe.clone(), args: sc.args.clone(), dir: f.dir.clone() });
-                    f.last_played = sc.last_played;
-                    f.launcher = Some("Steam".into());
-                    for (kind, suffix) in [("cover", "p"), ("hero", "_hero"), ("logo", "_logo"), ("header", "")] {
-                        for ext in ["png", "jpg"] {
-                            let p = root.join("userdata").join(a.id32.to_string()).join("config").join("grid").join(format!("{}{suffix}.{ext}", sc.appid));
-                            if p.exists() {
-                                f.art.insert(kind.into(), p);
-                            }
-                        }
-                    }
-                    if !sc.icon.is_empty() && Path::new(&sc.icon).exists() {
-                        f.art.insert("icon".into(), PathBuf::from(&sc.icon));
-                    }
-                    scan.steam_shortcuts.push(f);
                 }
             }
             scan.appinfo = steam::appinfo(&root);
@@ -128,14 +114,15 @@ impl App {
         let progs = &scan.programs;
         let mut others = Vec::new();
         others.extend(sources::epic());
-        others.extend(sources::hoyoplay());
+        others.extend(sources::hoyoplay(progs));
         others.extend(sources::gryphlink(progs));
-        others.extend(sources::riot());
+        others.extend(sources::riot(progs));
         others.extend(sources::battlenet(progs));
         others.extend(sources::ubisoft(progs));
-        others.extend(sources::gog());
+        others.extend(sources::gog(progs));
         others.extend(sources::modrinth(progs, &tmp));
         scan.others = others;
+        scan.loaders = crate::mods::find(progs, &tmp);
 
         // shortcuts and programs not in a launcher: suggested games join the library by themselves once
         let mut known: Vec<String> = Vec::new();
@@ -171,6 +158,11 @@ impl App {
         crate::signin::capture(self);
         self.assemble();
         *self.scanning.lock().unwrap() = false;
+        // follow the version files of what was found, and ask about updates for games that are new to this run
+        if let Some(me) = tauri::Manager::try_state::<std::sync::Arc<App>>(&self.handle).map(|s| s.inner().clone()) {
+            crate::launch::watch_versions(&me);
+            crate::updates::ask_new(&me);
+        }
     }
 
     /// Re-reads Steam's manifests and puts the library together from what the last scan found.
@@ -193,6 +185,8 @@ impl App {
                 let name = info.map(|i| i.name.clone()).filter(|n| !n.is_empty()).unwrap_or(m.name.clone());
                 let mut f = steam_found(m.appid, name, kind, info);
                 f.installed = m.flags & 4 != 0 || m.size > 0;
+                // a manifest means Steam has files for it, even a paused first download: Steam removes those too
+                f.uninstall = Some(Uninstall::Steam(m.appid));
                 f.dir = Some(m.dir.clone());
                 f.size = (m.size > 0).then_some(m.size);
                 f.last_played = m.last_played;
@@ -256,7 +250,7 @@ impl App {
         all.extend(scan.steam_shortcuts.iter().cloned());
         all.extend(scan.others.iter().cloned());
         crate::legendary::overlay(self, &mut all);
-        let (added, users, sizes) = self.store.read(|d| (d.added.clone(), d.games.clone(), d.sizes.clone()));
+        let (added, users, sizes, roots) = self.store.read(|d| (d.added.clone(), d.games.clone(), d.sizes.clone(), d.settings.game_folders.clone()));
         // one card per program, and one per game: a second shortcut with the game's name (a mod's .bat beside its
         // exe) becomes another way to start it
         let mut other_ways: HashMap<String, Vec<Extra>> = HashMap::new();
@@ -277,13 +271,15 @@ impl App {
                 continue;
             }
             by_name.insert(name_key(&a.name), a.id.clone());
-            all.push(added_found(a));
+            all.push(added_found(a, &scan.programs, &roots));
         }
         // a game installed through another launcher hides the Steam copy that isn't installed (Overwatch on Battle.net)
         let elsewhere: HashSet<String> = all.iter().filter(|f| f.installed && f.source != "steam").map(|f| name_key(&f.name)).collect();
         all.retain(|f| f.source != "steam" || f.installed || !elsewhere.contains(&name_key(&f.name)));
 
-        // programs that belong to games: XXMI quick starts and mod managers found among the shortcuts and the library
+        fill_uninstall(&mut all, &scan.programs, &roots);
+
+        // programs that belong to games: tools found among the shortcuts and the library
         let mut tool_targets: HashMap<String, (String, String, String)> = HashMap::new();
         for c in &scan.candidates {
             tool_targets.entry(file_lower(&c.target)).or_insert((c.name.clone(), c.target.clone(), c.args.clone()));
@@ -291,29 +287,28 @@ impl App {
         for a in &added {
             tool_targets.entry(file_lower(&a.target)).or_insert((a.name.clone(), a.target.clone(), a.args.clone()));
         }
-        let xxmi: Vec<(String, String, String)> = scan
-            .candidates
-            .iter()
-            .map(|c| (&c.target, &c.args))
-            .chain(added.iter().map(|a| (&a.target, &a.args)))
-            .filter(|(_, args)| args.contains("--xxmi"))
-            .map(|(t, args)| (args.split("--xxmi").nth(1).unwrap_or("").split_whitespace().next().unwrap_or("").to_uppercase(), t.clone(), args.clone()))
-            .collect();
 
-        // a Steam app called "<game> Mod Loader" is another way to start that game
-        let loaders: HashMap<String, (u32, String)> = all
-            .iter()
-            .filter(|f| f.installed && f.source == "steam")
-            .filter_map(|f| {
-                let base = f.name.strip_suffix(" Mod Loader").or_else(|| f.name.strip_suffix(" Modloader"))?;
-                Some((name_key(base), (f.steam_app?, f.name.clone())))
-            })
-            .collect();
+        // a Steam app called "<game> Mod Loader" is another way to start that game, last used when it was last played
+        let mut loaders = scan.loaders.clone();
+        for f in all.iter().filter(|f| f.installed && f.source == "steam") {
+            let Some(base) = f.name.strip_suffix(" Mod Loader").or_else(|| f.name.strip_suffix(" Modloader")) else { continue };
+            let Some(app) = f.steam_app else { continue };
+            loaders.push(crate::mods::Loader {
+                id: format!("loader:{app}"),
+                label: format!("Play with {}", f.name),
+                target: format!("steam://rungameid/{app}"),
+                args: String::new(),
+                kind: "play",
+                games: vec![crate::mods::Match::Name(base.to_string())],
+                used: f.last_played.unwrap_or(0),
+            });
+        }
+        let latest = self.latest.lock().unwrap().clone();
 
         let mut games: Vec<Game> = Vec::with_capacity(all.len());
         let mut found_map = HashMap::new();
-        for f in all {
-            let user = users.get(&f.id).cloned().unwrap_or_default();
+        for mut f in all {
+            let mut user = users.get(&f.id).cloned().unwrap_or_default();
             let gachamod = if scan.gachamod && f.installed { sources::gachamod_id(f.exe.as_deref(), f.steam_app).or_else(|| hoyo_gachamod(&f.id)) } else { None };
             // Steam's launch choices first, then the other ways nogames found
             let mut extras: Vec<Extra> = f
@@ -327,62 +322,20 @@ impl App {
                 .steam_app
                 .and_then(|id| user.account.iter().chain(f.owners.iter()).filter_map(|a| scan.played.get(a).and_then(|m| m.get(&id))).map(|p| p.args.clone()).find(|a| !a.is_empty()))
                 .unwrap_or_default();
-            if let Some(g) = gachamod {
-                let importer = match g {
-                    "gi" => "GIMI",
-                    "hsr" => "SRMI",
-                    "zzz" => "ZZMI",
-                    "ww" => "WWMI",
-                    "hi3" => "HIMI",
-                    "ef" => "EFMI",
-                    _ => "",
-                };
-                if let Some((_, target, args)) = xxmi.iter().find(|(imp, _, _)| !importer.is_empty() && imp == importer) {
-                    extras.push(Extra { id: "xxmi".into(), label: "Play with XXMI".into(), target: target.clone(), args: args.clone(), kind: "play".into(), ..Default::default() });
-                }
-            }
+            loader_ways(&f, &loaders, gachamod, &mut extras, &mut user);
             if let Some(app) = f.steam_app {
                 for (_, exe) in sources::GAME_TOOLS.iter().filter(|(a, _)| *a == app) {
                     if let Some((name, target, args)) = tool_targets.get(*exe) {
                         extras.push(Extra { id: format!("tool:{exe}"), label: format!("Open {name}"), target: target.clone(), args: args.clone(), kind: "tool".into(), ..Default::default() });
                     }
                 }
-                for (_, exe, way, label) in sources::GAME_MOD_STARTERS.iter().filter(|(a, ..)| *a == app) {
-                    if let Some((_, target, args)) = tool_targets.get(*exe) {
-                        extras.push(Extra { id: (*way).into(), label: (*label).into(), target: target.clone(), args: args.clone(), kind: "play".into(), ..Default::default() });
-                    }
-                }
             }
-            if let Some((app, name)) = loaders.get(&name_key(&f.name)).filter(|_| f.installed) {
-                extras.push(Extra { id: format!("loader:{app}"), label: format!("Play with {name}"), target: format!("steam://rungameid/{app}"), args: String::new(), kind: "play".into(), ..Default::default() });
+            // an update another launcher's service told of, unless something else is going on with it
+            if f.status.is_none() && f.installed {
+                f.status = f.check.as_ref().and_then(|c| c.status(&latest));
             }
-            let mut actions: Vec<&str> = Vec::new();
-            if f.installed {
-                actions.push("play");
-            } else if f.source == "steam" || f.source == "epic" {
-                // an Epic game that isn't installed only shows while legendary is signed in, which installs it
-                actions.push("install");
-            }
-            if f.open_in.is_some() {
-                actions.push("launcher");
-            }
-            if f.dir.as_ref().is_some_and(|d| d.exists()) {
-                actions.push("folder");
-            }
-            if f.source == "steam" {
-                actions.extend(["store", "community"]);
-                if f.installed {
-                    actions.extend(["verify", "uninstall", "achievements"]);
-                }
-            } else if f.store_url.is_some() {
-                actions.push("store");
-            }
-            if f.installed && f.launch.is_some() {
-                actions.push("shortcut");
-            }
-            if f.id.starts_with("lnk:") || f.id.starts_with("manual:") {
-                actions.push("remove");
-            }
+            let can_play = f.launch.is_some() || gachamod.is_some() || extras.iter().any(|e| e.kind == "play");
+            let (actions, uninstall) = actions_of(&f, can_play);
             let size = f.size.or_else(|| f.dir.as_ref().and_then(|d| sizes.get(&d.to_string_lossy().to_lowercase()).map(|(b, _)| *b)));
             let kind = f.kind.clone();
             let last = f.last_played.max(user.tracked_last);
@@ -408,10 +361,11 @@ impl App {
                 store_url: f.store_url.clone(),
                 status: f.status.clone(),
                 actions: actions.into_iter().map(str::to_string).collect(),
+                uninstall: uninstall.map(str::to_string),
                 steam_app: f.steam_app,
                 extras,
                 steam_args,
-                art_rev: sources::hash(&format!("{:?}{}", user.art, user.art_reset)) as u32,
+                art_rev: sources::hash(&format!("{:?}{}{}", user.art, user.art_reset, crate::art::ICON_REV)) as u32,
                 user,
             };
             found_map.insert(f.id.clone(), f);
@@ -510,7 +464,36 @@ fn steam_found(appid: u32, name: String, kind: &str, info: Option<&AppInfo>) -> 
     f
 }
 
-fn added_found(a: &Added) -> Found {
+/// A game added to Steam as a non-Steam game, with its art from the account's grid folder.
+fn steam_shortcut(root: &Path, id32: u32, sc: &steam::Shortcut, progs: &[Program], roots: &[String]) -> Found {
+    let id = format!("steamsc:{}", sources::hash(&sc.exe.to_lowercase()) & 0xffff_ffff);
+    let mut f = Found::new(id, "steamshortcut", sc.name.clone());
+    let exe = PathBuf::from(&sc.exe);
+    let start_in = Some(PathBuf::from(&sc.dir)).filter(|d| !d.as_os_str().is_empty());
+    f.exe = (exe.is_file() && exe.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"))).then(|| exe.clone());
+    // a program that's gone (a game deleted by hand) isn't installed; a link or a command still runs
+    f.installed = !exe.is_absolute() || exe.exists();
+    let own = |d: &PathBuf| d.is_dir() && !sources::is_container(d, roots);
+    f.dir = if exe.is_absolute() && exe.exists() { sources::game_root(&exe, start_in.as_deref(), &sc.name, progs, roots) } else { None };
+    f.dir = f.dir.take().or_else(|| start_in.clone().filter(own));
+    f.launch = Some(Launch::Shell { target: sc.exe.clone(), args: sc.args.clone(), dir: start_in });
+    f.last_played = sc.last_played;
+    f.launcher = Some("Steam".into());
+    for (kind, suffix) in [("cover", "p"), ("hero", "_hero"), ("logo", "_logo"), ("header", "")] {
+        for ext in ["png", "jpg"] {
+            let p = root.join("userdata").join(id32.to_string()).join("config").join("grid").join(format!("{}{suffix}.{ext}", sc.appid));
+            if p.exists() {
+                f.art.insert(kind.into(), p);
+            }
+        }
+    }
+    if !sc.icon.is_empty() && Path::new(&sc.icon).exists() {
+        f.art.insert("icon".into(), PathBuf::from(&sc.icon));
+    }
+    f
+}
+
+fn added_found(a: &Added, progs: &[Program], roots: &[String]) -> Found {
     let mut f = Found::new(a.id.clone(), if a.id.starts_with("manual:") { "manual" } else { "shortcut" }, a.name.clone());
     f.kind = if a.kind.is_empty() { "game".into() } else { a.kind.clone() };
     let current = sources::current_target(&a.target);
@@ -520,9 +503,12 @@ fn added_found(a: &Added) -> Found {
     if target.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) && target.exists() {
         f.exe = Some(target.clone());
     }
-    let dir = if !a.dir.is_empty() { Some(PathBuf::from(&a.dir)) } else if is_file { target.parent().map(Path::to_path_buf) } else { None };
-    f.dir = dir.clone().filter(|d| d.exists());
-    f.launch = Some(Launch::Shell { target: current, args: a.args.clone(), dir });
+    // where it starts: the shortcut's folder, else the program's own (an update can replace the shortcut's folder)
+    let parent = is_file.then(|| target.parent().map(Path::to_path_buf)).flatten();
+    let start_in = Some(PathBuf::from(&a.dir)).filter(|d| !a.dir.is_empty() && d.is_dir()).or(parent).filter(|d| d.is_dir());
+    // the game's own folder, which can be above the program's (bin\x64) or the shortcut's
+    f.dir = if is_file && target.exists() { sources::game_root(&target, start_in.as_deref(), &a.name, progs, roots) } else { start_in.clone() };
+    f.launch = Some(Launch::Shell { target: current, args: a.args.clone(), dir: start_in });
     if !a.icon.is_empty() {
         let (path, _) = a.icon.rsplit_once(',').filter(|(_, n)| n.trim().parse::<i32>().is_ok()).unwrap_or((&a.icon, ""));
         let p = PathBuf::from(path);
@@ -531,6 +517,87 @@ fn added_found(a: &Added) -> Found {
         }
     }
     f
+}
+
+/// The mod managers that manage a game become ways to play it, or programs to open for it. Until the user picks how
+/// Play starts it, the one used last does.
+fn loader_ways(f: &Found, loaders: &[crate::mods::Loader], gachamod: Option<&str>, extras: &mut Vec<Extra>, user: &mut crate::model::GameUser) {
+    if !f.installed {
+        return;
+    }
+    let managing: Vec<&crate::mods::Loader> = loaders.iter().filter(|l| l.manages(f.dir.as_deref(), f.steam_app, &f.name, gachamod) && (l.id != "mods" || gachamod.is_some())).collect();
+    for l in managing.iter().filter(|l| l.id != "mods") {
+        if !extras.iter().any(|e| e.id == l.id) {
+            extras.push(Extra { id: l.id.clone(), label: l.label.clone(), target: l.target.clone(), args: l.args.clone(), kind: l.kind.into(), ..Default::default() });
+        }
+    }
+    if !user.play_picked && user.play_default.is_empty() {
+        if let Some(l) = crate::mods::default_way(managing.iter().copied()) {
+            user.play_default = l.id.clone();
+        }
+    }
+}
+
+/// What the window offers for a game, each only where it works, and what its uninstall does.
+fn actions_of(f: &Found, can_play: bool) -> (Vec<&'static str>, Option<&'static str>) {
+    let mut actions: Vec<&'static str> = Vec::new();
+    if f.installed && can_play {
+        actions.push("play");
+    } else if !f.installed && (f.source == "steam" || f.source == "epic") {
+        // an Epic game that isn't installed only shows while legendary is signed in, which installs it
+        actions.push("install");
+    }
+    if f.open_in.is_some() {
+        actions.push("launcher");
+    }
+    if f.dir.as_ref().is_some_and(|d| d.exists()) || f.exe.is_some() {
+        actions.push("folder");
+    }
+    if f.source == "steam" {
+        actions.extend(["store", "community"]);
+        if f.installed {
+            actions.extend(["verify", "achievements"]);
+        }
+    } else if f.store_url.is_some() {
+        actions.push("store");
+    }
+    let uninstall = match &f.uninstall {
+        // the launcher removes it, so there has to be one to open
+        Some(Uninstall::Launcher) if f.open_in.is_none() => None,
+        Some(u) => Some(u.kind()),
+        None => None,
+    };
+    if uninstall.is_some() {
+        actions.push("uninstall");
+    }
+    if f.installed && f.launch.is_some() {
+        actions.push("shortcut");
+    }
+    if f.id.starts_with("lnk:") || f.id.starts_with("manual:") {
+        actions.push("remove");
+    }
+    (actions, uninstall)
+}
+
+/// Games whose launcher has no uninstall get the uninstaller Windows lists for their folder, else their own folder.
+fn fill_uninstall(all: &mut [Found], progs: &[Program], roots: &[String]) {
+    let dirs: Vec<PathBuf> = all.iter().filter_map(|f| f.dir.clone()).collect();
+    for f in all.iter_mut().filter(|f| f.uninstall.is_none() && f.source != "steam" && f.source != "epic") {
+        let Some(dir) = f.dir.clone().filter(|d| d.is_dir()) else { continue };
+        f.uninstall = match sources::uninstall_entry(Some(&dir), &f.name, progs, roots) {
+            Some(p) => sources::split_command(if p.uninstall.is_empty() { &p.quiet } else { &p.uninstall }).map(|(target, args)| Uninstall::Run { target, args }),
+            // only a folder that is the game's alone goes to the Recycle Bin: not a shared one, not one with another
+            // game in it (a launcher's), and not one inside Windows
+            None if f.installed
+                && !sources::is_container(&dir, roots)
+                && !dirs.iter().any(|d| sources::within(d, &dir) && sources::dir_key(d) != sources::dir_key(&dir))
+                && !sources::dir_key(&dir).contains(r"\windows\") =>
+            {
+                Some(Uninstall::Recycle(dir))
+            }
+            None => Some(Uninstall::Folder(dir)),
+        };
+    }
 }
 
 fn hoyo_gachamod(id: &str) -> Option<&'static str> {
