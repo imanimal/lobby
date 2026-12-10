@@ -2,7 +2,7 @@
 // and the menus of the other things that show in more than one place (a group of versions, a Steam account, a page).
 import type { MenuEntry, MenuItem } from "../ui/ContextMenu";
 import { api, artUrl, displayName, errorText, LEGENDARY_URL, openUrl, type EpicAccount, type Game, type Link, type SteamAccount } from "../lib/api";
-import { act, go, library, play, rescan, setUser } from "../lib/store";
+import { act, go, install, library, play, rescan, setUser } from "../lib/store";
 import { defaultWay, playWays, type GameGroup } from "../lib/games";
 import { toast } from "../ui/toast";
 import { addGames, askRemove, editArt, editCollections, editLaunch } from "./dialogs";
@@ -44,7 +44,7 @@ export function playButtonMenu(g: Game): MenuEntry[] {
   const has = (a: string) => g.actions.includes(a);
   if (!g.installed) {
     return [
-      has("install") && { label: "Install", icon: "install", onClick: () => void act(g, "install") },
+      has("install") && { label: "Install", icon: "install", onClick: () => install(g) },
       !!g.launcher && has("launcher") && { label: `Open in ${g.launcher}`, icon: "external", onClick: () => void act(g, "launcher") },
       { label: "Open page", icon: "info", onClick: () => go({ view: "game", id: g.id }) },
       "-",
@@ -66,7 +66,7 @@ export function gameMenu(g: Game): MenuEntry[] {
   return [
     g.installed
       ? { label: "Play", icon: "play", keys: "Enter", onClick: () => void play(g) }
-      : has("install") && { label: "Install", icon: "install", onClick: () => void act(g, "install") },
+      : has("install") && { label: "Install", icon: "install", onClick: () => install(g) },
     ways.length > 0 && g.installed && { label: "Start options", icon: "sliders", items: ways },
     { label: "Open page", icon: "info", onClick: () => go({ view: "game", id: g.id }) },
     !!g.launcher && has("launcher") && { label: `Open in ${g.launcher}`, icon: "external", onClick: () => void act(g, "launcher") },

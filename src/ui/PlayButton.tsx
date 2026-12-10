@@ -3,7 +3,7 @@
 // says so; while nogames starts it, it says what it's doing.
 import { useRef } from "react";
 import { displayName, type Game } from "../lib/api";
-import { act, launching, play, useRunning } from "../lib/store";
+import { act, go, install, launching, play, useRunning } from "../lib/store";
 import { playButtonMenu, playMenu } from "../screens/menus";
 import { defaultWay } from "../lib/games";
 import { menuHandler, openMenu } from "./ContextMenu";
@@ -26,12 +26,14 @@ export function PlayButton({ g, big, label, autoFocus }: { g: Game; big?: boolea
   const status = g.status?.state;
   if (!g.installed) {
     const busy = status === "downloading" || status === "installing" || status === "queued";
+    const can = g.actions.includes("install");
+    const how = g.source === "epic" ? "Install through legendary, with no Epic launcher" : "Install through Steam (it signs in to an account that owns it first)";
     return (
       <div className={`play${big ? " play-big" : ""}`} onContextMenu={menuHandler(() => playButtonMenu(g))}>
-        <Button className="play-btn" variant={g.actions.includes("install") ? "primary" : "secondary"} size="lg" icon={busy ? "downloads" : "install"}
-          disabled={!g.actions.includes("install") && !g.launcher}
-          title={busy ? "Installing. Open the launcher to see it" : g.actions.includes("install") ? "Install through Steam (it signs in to an account that owns it first)" : `Install it in ${g.launcher ?? "its launcher"}`}
-          onClick={() => void act(g, g.actions.includes("install") ? "install" : "launcher")}>
+        <Button className="play-btn" variant={can ? "primary" : "secondary"} size="lg" icon={busy ? "downloads" : "install"}
+          disabled={!can && !g.launcher}
+          title={busy ? (g.source === "epic" ? "Installing. Downloads shows how far it is" : "Installing. Open the launcher to see it") : can ? how : `Install it in ${g.launcher ?? "its launcher"}`}
+          onClick={() => (busy && g.source === "epic" ? go({ view: "downloads" }) : can ? install(g) : void act(g, "launcher"))}>
           {busy ? "Installing" : "Install"}
         </Button>
       </div>

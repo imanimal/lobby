@@ -101,9 +101,18 @@ export const forward = () => hist.set((h) => (h.at < h.stack.length - 1 ? { ...h
 
 // ── actions everyone uses ──
 
+/** The Epic game whose Install dialog is open (it asks Epic for the size and lets you pick the folder). */
+export const installing = cell<string | null>(null);
+
+/** Install: Steam's own dialog for a Steam game, nogames' dialog for an Epic game legendary installs. */
+export function install(g: Game) {
+  if (g.source === "epic") installing.set(g.id);
+  else void act(g, "install");
+}
+
 export async function play(g: Game, how?: Parameters<typeof api.play>[1]) {
   if (!g.installed) {
-    if (g.actions.includes("install")) return act(g, "install");
+    if (g.actions.includes("install")) return install(g);
     toast(`${displayName(g)} isn't installed.`, true);
     return;
   }

@@ -357,7 +357,8 @@ impl App {
             let mut actions: Vec<&str> = Vec::new();
             if f.installed {
                 actions.push("play");
-            } else if f.source == "steam" {
+            } else if f.source == "steam" || f.source == "epic" {
+                // an Epic game that isn't installed only shows while legendary is signed in, which installs it
                 actions.push("install");
             }
             if f.open_in.is_some() {
@@ -548,7 +549,7 @@ pub fn tidy_name(n: &str) -> String {
 
 /// A name with only its letters and digits, in lower case: "Call of Duty: Modern Warfare 4" and
 /// "Call of Duty - Modern Warfare 4" give the same key.
-fn name_key(n: &str) -> String {
+pub fn name_key(n: &str) -> String {
     n.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
 }
 

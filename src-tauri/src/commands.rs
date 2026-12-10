@@ -120,6 +120,7 @@ fn action_now(app: &Arc<App>, id: &str, action: &str) -> Res<()> {
     let appid = game.steam_app.filter(|_| game.source == "steam");
     let open = |u: &str| win::shell_start(u, "", None).map(|_| ());
     match action {
+        "install" if game.source == "epic" => legendary::install(app, id, epic_base(app)).map(|_| ()),
         "install" => {
             let appid = appid.ok_or("Only Steam games install from here.")?;
             switch_for(app, &game.owners, game.user.account.as_deref())?;
@@ -250,6 +251,57 @@ pub async fn epic_check(app: St<'_>) -> Res<String> {
 #[tauri::command]
 pub fn epic_update(app: St, ids: Vec<String>) -> Res<String> {
     legendary::update(&app, &ids)
+}
+
+/// What installing an Epic game takes: the folder it goes in, and what Epic says it downloads and takes on disk.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct EpicInstallInfo {
+    dir: String,
+    download: Option<u64>,
+    disk: Option<u64>,
+}
+
+#[tauri::command]
+pub async fn epic_install_info(app: St<'_>, id: String) -> Res<EpicInstallInfo> {
+    let a = app.inner().clone();
+    blocking(move || {
+        let (download, disk) = legendary::sizes(&id)?;
+        Ok(EpicInstallInfo { dir: epic_base(&a).to_string_lossy().into_owned(), download, disk })
+    })
+    .await
+}
+
+/// The folder Epic installs go in: the one picked last time, or Epic Games on the drive with the most free space.
+fn epic_base(app: &App) -> PathBuf {
+    let d = app.store.settings().epic_dir;
+    if d.trim().is_empty() {
+        legendary::default_base()
+    } else {
+        PathBuf::from(d.trim())
+    }
+}
+
+/// Installs an Epic game through legendary into `dir`, and keeps `dir` for the next one. Says what it did.
+#[tauri::command]
+pub async fn epic_install(app: St<'_>, id: String, dir: String) -> Res<String> {
+    let a = app.inner().clone();
+    blocking(move || {
+        let dir = PathBuf::from(dir.trim());
+        if !dir.is_absolute() {
+            return Err("Pick a folder for it first.".into());
+        }
+        let said = legendary::install(&a, &id, dir.clone())?;
+        a.store.edit(|d| d.settings.epic_dir = dir.to_string_lossy().into_owned());
+        Ok(said)
+    })
+    .await
+}
+
+/// Free space on the drive a folder is on, even before the folder exists.
+#[tauri::command]
+pub fn disk_free(path: String) -> Res<u64> {
+    win::free_space(Path::new(&path)).ok_or_else(|| "Windows couldn't say how much space is free there.".into())
 }
 
 /// Signs Steam in to an account that owns the game, when the signed-in one doesn't.

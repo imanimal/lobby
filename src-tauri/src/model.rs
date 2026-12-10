@@ -172,6 +172,9 @@ pub struct Settings {
     pub first_run_done: bool,
     /// The Lobby theme's moving background (a WebGL canvas). Off, it shows the same colours standing still.
     pub moving_background: bool,
+    /// Where Epic games go when nogames installs them through legendary. Empty: a folder on the drive with the most
+    /// free space.
+    pub epic_dir: String,
     /// The layout these settings were saved under. Older ones move to Dot Matrix once.
     #[serde(default)]
     pub layout: u32,
@@ -201,6 +204,7 @@ impl Default for Settings {
             fetch_art: true,
             first_run_done: false,
             moving_background: true,
+            epic_dir: String::new(),
             layout: LAYOUT,
         }
     }

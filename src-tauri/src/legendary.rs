@@ -5,13 +5,19 @@
 //! its own (LEGENDARY_CONFIG_PATH), so a copy of legendary set up by hand stays as it was, and starts with no console
 //! window. Updates report their progress from legendary's log as it prints it.
 //!
-//! The Epic launcher's files stay as they are. Right after the first sign-in legendary takes in the games the launcher
-//! installed (`egl-sync --import-only --one-shot`). That command ends with a two-way sync, which only reads the
-//! launcher's files while legendary has no games of its own yet, so later installs come in one by one with `import`.
+//! The Epic launcher's files stay as they are. legendary reads and writes them under %ProgramData% (its uninstall
+//! deletes the launcher's record of a game it took in), so every run gets %ProgramData% pointed at a folder of
+//! nogames' own. To take in the games the launcher installed, that folder holds copies of the launcher's files for the
+//! games legendary doesn't have yet, with MainGameAppName filled in (`egl-sync` skips a game whose file leaves it
+//! blank, and Fortnite's does). A game egl-sync still leaves out comes in with `import`, which works without the
+//! launcher's file but makes legendary check every file before its first update.
+//!
+//! Every game the account owns shows in the library (`list --json`, kept in owned.json). One that isn't installed
+//! installs with `install`, in the same one-at-a-time queue as updates.
 
 use crate::library::App;
 use crate::model::Status;
-use crate::sources::{self, Found};
+use crate::sources::{self, Found, Launch};
 use crate::win;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -52,14 +58,36 @@ static REFRESHING: AtomicBool = AtomicBool::new(false);
 pub struct State {
     account: Option<String>,
     busy: Option<&'static str>,
-    /// legendary's installed games (no DLC), by app name, with the version it has.
-    installed: HashMap<String, String>,
+    /// legendary's installed games (no DLC), by app name.
+    installed: HashMap<String, Inst>,
+    /// Every game the account owns, from the last `list --json`.
+    owned: Vec<Owned>,
     /// Games with a newer version on Epic.
     updates: HashSet<String>,
     /// Updates waiting or running, with how far they are.
     jobs: HashMap<String, Status>,
+    /// Installs waiting in the queue, with the folder each goes in.
+    installs: HashMap<String, PathBuf>,
     queue: VecDeque<String>,
     working: bool,
+}
+
+/// A game in legendary's installed.json.
+#[derive(Clone, PartialEq)]
+struct Inst {
+    version: String,
+    title: String,
+    dir: PathBuf,
+    exe: String,
+    size: u64,
+}
+
+/// A game the Epic account owns, with its pictures by type.
+#[derive(Clone, Serialize, Deserialize)]
+struct Owned {
+    app: String,
+    title: String,
+    images: Vec<(String, String)>,
 }
 
 /// The Epic account as the Accounts page shows it.
@@ -73,6 +101,8 @@ pub struct Account {
     pub busy: Option<String>,
     /// Library ids of the Epic games legendary updates and starts.
     pub games: Vec<String>,
+    /// How many games the account owns.
+    pub owned: usize,
     pub version: String,
 }
 
@@ -86,6 +116,11 @@ fn exe_path() -> PathBuf {
 
 fn config_dir() -> PathBuf {
     home().join("config")
+}
+
+/// What legendary sees as %ProgramData%, so it never writes the Epic launcher's own files.
+fn egl_root() -> PathBuf {
+    home().join("egl")
 }
 
 // ── getting legendary ──
@@ -138,6 +173,7 @@ fn legendary<S: AsRef<OsStr>>(args: impl IntoIterator<Item = S>) -> Command {
     let mut c = Command::new(exe_path());
     c.args(args)
         .env("LEGENDARY_CONFIG_PATH", config_dir())
+        .env("ProgramData", egl_root())
         .current_dir(home())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -221,24 +257,56 @@ fn read_account() -> Option<String> {
     read_json("user.json")?.get("displayName")?.as_str().map(str::to_string)
 }
 
-fn read_installed() -> HashMap<String, String> {
+fn read_installed() -> HashMap<String, Inst> {
     let Some(serde_json::Value::Object(games)) = read_json("installed.json") else { return HashMap::new() };
     games
         .into_iter()
         .filter(|(_, g)| g.get("is_dlc").and_then(|d| d.as_bool()) != Some(true))
-        .map(|(name, g)| (name, g.get("version").and_then(|v| v.as_str()).unwrap_or_default().to_string()))
+        .map(|(name, g)| {
+            let s = |k: &str| g.get(k).and_then(|v| v.as_str()).unwrap_or_default().to_string();
+            let size = g.get("install_size").and_then(|v| v.as_u64()).unwrap_or(0);
+            (name, Inst { version: s("version"), title: s("title"), dir: PathBuf::from(s("install_path")), exe: s("executable"), size })
+        })
         .collect()
 }
 
-/// The account `status --json` names, unless it says no one is signed in.
-fn status_account(out: &str) -> Option<String> {
-    let line = out.lines().rev().find(|l| l.trim_start().starts_with('{'))?;
-    let j: serde_json::Value = serde_json::from_str(line).ok()?;
-    j.get("account")?.as_str().filter(|a| !a.starts_with('<')).map(str::to_string)
+fn version_of(installed: &HashMap<String, Inst>, name: &str) -> Option<String> {
+    installed.get(name).map(|i| i.version.clone())
+}
+
+fn owned_path() -> PathBuf {
+    home().join("owned.json")
+}
+
+fn read_owned() -> Vec<Owned> {
+    std::fs::read_to_string(owned_path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+/// Asks Epic for every game the account owns (`list --json` leaves out DLC, Unreal Engine, and games that activate in
+/// another store). It also brings legendary's own list of the account's games up to date, which egl-sync reads.
+fn fetch_owned(app: &App) {
+    let Ok(r) = run(["list", "--json"]) else { return };
+    let text = r.out.trim();
+    let Some(list) = text.find('[').and_then(|i| serde_json::from_str::<Vec<serde_json::Value>>(&text[i..]).ok()) else { return };
+    let owned: Vec<Owned> = list
+        .iter()
+        .filter_map(|g| {
+            let images = g
+                .pointer("/metadata/keyImages")
+                .and_then(|k| k.as_array())
+                .map(|a| a.iter().filter_map(|k| Some((k.get("type")?.as_str()?.to_string(), k.get("url")?.as_str()?.to_string()))).collect())
+                .unwrap_or_default();
+            Some(Owned { app: g.get("app_name")?.as_str()?.to_string(), title: g.get("app_title")?.as_str()?.to_string(), images })
+        })
+        .collect();
+    let _ = std::fs::write(owned_path(), serde_json::to_string(&owned).unwrap_or_default());
+    app.epic.lock().unwrap().owned = owned;
 }
 
 /// A game the Epic launcher installed, from its manifest.
 struct EglGame {
+    /// The launcher's .item file.
+    item: PathBuf,
     app: String,
     version: String,
     dir: PathBuf,
@@ -258,7 +326,7 @@ fn egl_games() -> Vec<EglGame> {
                 return None;
             }
             let incomplete = j.get("bIsIncompleteInstall").and_then(|v| v.as_bool()) == Some(true);
-            Some(EglGame { version: s("AppVersionString"), dir: PathBuf::from(s("InstallLocation")), incomplete, app })
+            Some(EglGame { item: e.path(), version: s("AppVersionString"), dir: PathBuf::from(s("InstallLocation")), incomplete, app })
         })
         .collect()
 }
@@ -279,7 +347,8 @@ pub fn account(app: &App) -> Account {
     let s = app.epic.lock().unwrap();
     let mut games: Vec<String> = if s.account.is_some() { s.installed.keys().map(|n| format!("epic:{n}")).collect() } else { Vec::new() };
     games.sort();
-    Account { signed_in: s.account.is_some(), name: s.account.clone(), busy: s.busy.map(str::to_string), games, version: VERSION.into() }
+    let owned = if s.account.is_some() { s.owned.len() } else { 0 };
+    Account { signed_in: s.account.is_some(), name: s.account.clone(), busy: s.busy.map(str::to_string), games, owned, version: VERSION.into() }
 }
 
 fn send(app: &App) {
@@ -299,6 +368,7 @@ pub fn load(app: &App) {
     let mut s = app.epic.lock().unwrap();
     s.account = read_account();
     s.installed = read_installed();
+    s.owned = read_owned();
 }
 
 /// Takes in new installs and looks for updates when nogames starts, then every six hours, since nothing tells nogames
@@ -321,9 +391,40 @@ pub fn manages(app: &App, id: &str) -> Option<String> {
     (s.account.is_some() && s.installed.contains_key(name)).then(|| name.to_string())
 }
 
-/// Puts legendary's view of each Epic game into the library: a running update, a waiting one, the version it has.
-pub fn overlay(app: &App, all: &mut [Found]) {
+/// Puts legendary's view of the Epic games into the library: the games it installed itself, the account's games that
+/// aren't installed, and each game's running update, waiting one, or the version it has.
+pub fn overlay(app: &App, all: &mut Vec<Found>) {
     let s = app.epic.lock().unwrap();
+    if s.account.is_some() {
+        let ids: HashSet<String> = all.iter().map(|f| f.id.clone()).collect();
+        // the same game installed through its own launcher (Star Rail through HoYoPlay) needs no second card
+        let names: HashSet<String> = all.iter().filter(|f| f.installed).map(|f| crate::library::name_key(&f.name)).collect();
+        let art = |name: &str| s.owned.iter().find(|o| o.app == name).map(|o| sources::epic_art(&o.images)).unwrap_or_default();
+        // installed through legendary, so the Epic launcher has no file for them
+        for (name, i) in s.installed.iter().filter(|(n, _)| !ids.contains(&format!("epic:{n}"))) {
+            let mut f = Found::new(format!("epic:{name}"), "epic", i.title.clone());
+            let exe = i.dir.join(i.exe.trim_start_matches('/').replace('/', "\\"));
+            f.exe = exe.exists().then(|| exe.clone());
+            f.launch = Some(Launch::Shell { target: exe.to_string_lossy().into_owned(), args: String::new(), dir: Some(i.dir.clone()) });
+            f.dir = Some(i.dir.clone());
+            f.size = Some(i.size).filter(|n| *n > 0);
+            f.launcher = Some("Epic Games".into());
+            f.detail = Some(format!("Version {}", i.version));
+            f.art_urls = art(name);
+            all.push(f);
+        }
+        for o in &s.owned {
+            let id = format!("epic:{}", o.app);
+            if ids.contains(&id) || s.installed.contains_key(&o.app) || names.contains(&crate::library::name_key(&o.title)) {
+                continue;
+            }
+            let mut f = Found::new(id, "epic", o.title.clone());
+            f.installed = false;
+            f.launcher = Some("Epic Games".into());
+            f.art_urls = sources::epic_art(&o.images);
+            all.push(f);
+        }
+    }
     for f in all.iter_mut().filter(|f| f.source == "epic") {
         let Some(name) = f.id.strip_prefix("epic:") else { continue };
         if let Some(job) = s.jobs.get(name) {
@@ -336,7 +437,7 @@ pub fn overlay(app: &App, all: &mut [Found]) {
         if f.status.is_none() && s.updates.contains(name) {
             f.status = Some(Status { state: "update".into(), ..Default::default() });
         }
-        if let Some(v) = s.installed.get(name).filter(|v| !v.is_empty()) {
+        if let Some(v) = s.installed.get(name).map(|i| &i.version).filter(|v| !v.is_empty()) {
             f.detail = Some(format!("Version {v}"));
         }
     }
@@ -458,10 +559,16 @@ pub fn sign_out(app: &Arc<App>) -> Result<Account, String> {
         run(["auth", "--delete"])?
     };
     let left = read_account();
+    if left.is_none() {
+        let _ = std::fs::remove_file(owned_path());
+    }
     {
         let mut s = app.epic.lock().unwrap();
         s.account = left.clone();
         s.updates.clear();
+        if left.is_none() {
+            s.owned.clear();
+        }
     }
     send(app);
     app.assemble();
@@ -473,20 +580,21 @@ pub fn sign_out(app: &Arc<App>) -> Result<Account, String> {
 
 // ── taking games in and looking for updates ──
 
-/// Takes in new installs, then looks for updates. Says how many games have one, or None when a look is already
-/// under way.
+/// Reads the account's games, takes in new installs, then looks for updates. Says how many games have one, or None
+/// when a look is already under way.
 pub fn refresh(app: &Arc<App>) -> Result<Option<usize>, String> {
     if REFRESHING.swap(true, Ordering::SeqCst) {
         return Ok(None);
     }
+    fetch_owned(app);
     adopt(app);
     let r = check(app);
     REFRESHING.store(false, Ordering::SeqCst);
     r.map(Some)
 }
 
-/// Takes in the games the Epic launcher installed that legendary doesn't have yet, from the manifests the launcher
-/// keeps in each game's folder. Nothing downloads or moves, and the launcher's own files aren't written.
+/// Takes in the games the Epic launcher installed that legendary doesn't have yet. Nothing downloads or moves, and the
+/// launcher's own files aren't written.
 fn adopt(app: &App) {
     let known = read_installed();
     let missing: Vec<EglGame> = egl_games().into_iter().filter(|g| !g.incomplete && !known.contains_key(&g.app) && g.dir.exists()).collect();
@@ -495,23 +603,19 @@ fn adopt(app: &App) {
     }
     let _w = WRITE.lock().unwrap();
     set_busy(app, Some("adopt"));
-    if known.is_empty() {
-        // egl-sync needs the account's list of games first
-        if let Ok(r) = run(["status", "--json"]) {
-            if let Some(n) = status_account(&r.out) {
-                app.epic.lock().unwrap().account = Some(n);
-            }
-        }
+    if copy_manifests(&egl_root(), &missing).is_ok() {
         let _ = run(["-y", "egl-sync", "--import-only", "--one-shot"]);
-    } else {
-        for g in &missing {
-            let _ = run([OsStr::new("-y"), OsStr::new("import"), OsStr::new(&g.app), g.dir.as_os_str(), OsStr::new("--skip-dlcs")]);
-        }
+    }
+    let _ = std::fs::remove_dir_all(egl_root());
+    // what egl-sync left out comes in from its own folder
+    let took = read_installed();
+    for g in missing.iter().filter(|g| !took.contains_key(&g.app)) {
+        let _ = run([OsStr::new("-y"), OsStr::new("import"), OsStr::new(&g.app), g.dir.as_os_str(), OsStr::new("--skip-dlcs")]);
     }
     let now = read_installed();
     let mut seen = read_seen();
     for g in &missing {
-        if now.get(&g.app) == Some(&g.version) {
+        if version_of(&now, &g.app).as_ref() == Some(&g.version) {
             seen.insert(g.app.clone(), g.version.clone());
         }
     }
@@ -522,6 +626,24 @@ fn adopt(app: &App) {
         s.busy = None;
     }
     send(app);
+}
+
+/// Copies of the Epic launcher's files for these games, laid out the way egl-sync looks for them under %ProgramData%,
+/// with MainGameAppName filled in where the launcher left it blank. Anything legendary left there before goes first.
+fn copy_manifests(root: &Path, games: &[EglGame]) -> std::io::Result<()> {
+    let _ = std::fs::remove_dir_all(root);
+    let dir = root.join(r"Epic\EpicGamesLauncher\Data\Manifests");
+    std::fs::create_dir_all(&dir)?;
+    for g in games {
+        let text = std::fs::read_to_string(&g.item)?;
+        let mut j: serde_json::Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).map_err(std::io::Error::other)?;
+        if j.get("MainGameAppName").and_then(|v| v.as_str()).unwrap_or_default().is_empty() {
+            j["MainGameAppName"] = serde_json::Value::String(g.app.clone());
+        }
+        let name = g.item.file_name().ok_or_else(|| std::io::Error::other("no file name"))?;
+        std::fs::write(dir.join(name), serde_json::to_vec_pretty(&j).map_err(std::io::Error::other)?)?;
+    }
+    Ok(())
 }
 
 /// Asks Epic for the latest version of every game legendary has (`list-installed --check-updates`; its CSV has an
@@ -542,7 +664,7 @@ fn check(app: &App) -> Result<usize, String> {
     let mut seen = read_seen();
     let mut changed = false;
     for g in egl_games() {
-        if installed.get(&g.app) == Some(&g.version) && seen.get(&g.app) != Some(&g.version) {
+        if version_of(&installed, &g.app).as_ref() == Some(&g.version) && seen.get(&g.app) != Some(&g.version) {
             seen.insert(g.app, g.version);
             changed = true;
         }
@@ -601,7 +723,7 @@ fn csv(text: &str) -> Vec<Vec<String>> {
     rows
 }
 
-// ── updates ──
+// ── updates and installs ──
 
 /// Updates the library's Epic games that legendary has, one after another. Says what it did.
 pub fn update(app: &Arc<App>, ids: &[String]) -> Result<String, String> {
@@ -614,6 +736,48 @@ pub fn update(app: &Arc<App>, ids: &[String]) -> Result<String, String> {
         1 => "Updating 1 Epic game through legendary.".into(),
         n => format!("Updating {n} Epic games through legendary, one at a time."),
     })
+}
+
+/// Installs a game the account owns into `base` (legendary makes the game's own folder inside it), in the same queue
+/// as updates. Says what it did.
+pub fn install(app: &Arc<App>, id: &str, base: PathBuf) -> Result<String, String> {
+    let name = id.strip_prefix("epic:").ok_or("Only Epic games install through legendary.")?.to_string();
+    let title = app.game(id).map(|g| g.name).unwrap_or_else(|| name.clone());
+    {
+        let s = app.epic.lock().unwrap();
+        if s.account.is_none() {
+            return Err("Sign in to Epic on the Accounts page first.".into());
+        }
+        if s.installed.contains_key(&name) {
+            return Err(format!("{title} is already installed."));
+        }
+        if s.jobs.contains_key(&name) {
+            return Err(format!("{title} is already installing."));
+        }
+    }
+    std::fs::create_dir_all(&base).map_err(|e| format!("Couldn't make the folder {}: {e}", base.display()))?;
+    app.epic.lock().unwrap().installs.insert(name.clone(), base.clone());
+    queue(app, vec![name]);
+    Ok(format!("Installing {title} in {}.", base.display()))
+}
+
+/// What Epic says a game downloads and takes on disk, from its newest manifest (`info --json`).
+pub fn sizes(id: &str) -> Result<(Option<u64>, Option<u64>), String> {
+    let name = id.strip_prefix("epic:").ok_or("Only Epic games install through legendary.")?;
+    let r = run(["info", name, "--json"])?;
+    let text = r.out.trim();
+    let j: serde_json::Value = text
+        .find('{')
+        .and_then(|i| serde_json::from_str(&text[i..]).ok())
+        .ok_or_else(|| complaint(&r.log).unwrap_or_else(|| "legendary couldn't say how big it is.".into()))?;
+    let n = |k: &str| j.get("manifest").and_then(|m| m.get(k)).and_then(|v| v.as_u64());
+    Ok((n("download_size"), n("disk_size")))
+}
+
+/// Where an install goes when no folder was picked: Epic Games on the drive with the most free space.
+pub fn default_base() -> PathBuf {
+    let best = win::drives().into_iter().filter(|d| !d.removable).max_by_key(|d| d.free);
+    PathBuf::from(best.map(|d| d.root).unwrap_or_else(|| r"C:\".into())).join("Epic Games")
 }
 
 fn queue(app: &Arc<App>, names: Vec<String>) -> usize {
@@ -643,9 +807,11 @@ fn queue(app: &Arc<App>, names: Vec<String>) -> usize {
                 s.working = next.is_some();
                 next
             };
-            match next {
-                Some(n) => update_one(&a, &n),
-                None => break,
+            let Some(n) = next else { break };
+            let base = a.epic.lock().unwrap().installs.remove(&n);
+            match base {
+                Some(b) => install_one(&a, &n, &b),
+                None => update_one(&a, &n),
             }
         });
     }
@@ -662,9 +828,53 @@ fn show(app: &App, name: &str, st: Status) {
     app.emit("status", serde_json::json!({ "id": id, "status": st }));
 }
 
+/// Runs a legendary download, showing how far it is on the game as legendary prints it. Says how legendary ended, and
+/// what it printed.
+fn follow_job(app: &App, name: &str, args: &[&str], state: &str) -> (Result<bool, String>, String) {
+    let mut st = Status { state: state.into(), ..Default::default() };
+    show(app, name, st.clone());
+    let mut total = None;
+    let mut log = String::new();
+    let ended = stream(args, |line| {
+        if read_progress(line, &mut st, &mut total) {
+            show(app, name, st.clone());
+        }
+        log.push_str(line);
+        log.push('\n');
+    });
+    (ended, log)
+}
+
+fn title_of(app: &App, name: &str) -> String {
+    app.game(&format!("epic:{name}")).map(|g| g.name).unwrap_or_else(|| name.to_string())
+}
+
+fn install_one(app: &Arc<App>, name: &str, base: &Path) {
+    let _w = WRITE.lock().unwrap();
+    let base = base.to_string_lossy().into_owned();
+    // --skip-sdl takes only what the game needs where it offers optional parts, which legendary would ask about
+    let (ended, log) = follow_job(app, name, &["install", name, "--base-path", &base, "--yes", "--skip-dlcs", "--skip-sdl"], "downloading");
+    let installed = read_installed();
+    let ok = matches!(ended, Ok(true)) && installed.contains_key(name);
+    {
+        let mut s = app.epic.lock().unwrap();
+        s.jobs.remove(name);
+        s.installed = installed;
+    }
+    if !ok {
+        let why = match ended {
+            Err(e) => e,
+            Ok(_) => complaint(&log).unwrap_or_else(|| "legendary stopped before it finished.".into()),
+        };
+        app.emit("notice", format!("{} didn't install: {why}", title_of(app, name)));
+    }
+    send(app);
+    app.assemble();
+}
+
 fn update_one(app: &Arc<App>, name: &str) {
     let _w = WRITE.lock().unwrap();
-    let before = read_installed().get(name).cloned();
+    let before = version_of(&read_installed(), name);
     let egl = egl_games().into_iter().find(|g| g.app == name).map(|g| g.version);
     let mut seen = read_seen();
     // the Epic launcher changed the files after legendary's record: check every file instead of patching blind
@@ -673,18 +883,8 @@ fn update_one(app: &Arc<App>, name: &str) {
     if stale {
         args.extend(["--repair", "--repair-and-update"]);
     }
-    let mut st = Status { state: if stale { "verifying" } else { "downloading" }.into(), ..Default::default() };
-    show(app, name, st.clone());
-    let mut total = None;
-    let mut log = String::new();
-    let ended = stream(&args, |line| {
-        if read_progress(line, &mut st, &mut total) {
-            show(app, name, st.clone());
-        }
-        log.push_str(line);
-        log.push('\n');
-    });
-    let after = read_installed().get(name).cloned();
+    let (ended, log) = follow_job(app, name, &args, if stale { "verifying" } else { "downloading" });
+    let after = version_of(&read_installed(), name);
     let ok = matches!(ended, Ok(true))
         && !log.contains("Installation failed")
         && (after != before || log.contains("Download size is 0") || log.contains("Finished installation process"));
@@ -702,13 +902,12 @@ fn update_one(app: &Arc<App>, name: &str) {
             write_seen(&seen);
         }
     } else {
-        let title = app.game(&format!("epic:{name}")).map(|g| g.name).unwrap_or_else(|| name.to_string());
         let why = match ended {
             Err(e) => e,
             Ok(_) if log.contains("EOFError") => "legendary wanted to ask which optional parts to download. Update it in the Epic launcher once.".into(),
             Ok(_) => complaint(&log).unwrap_or_else(|| "legendary stopped before it finished.".into()),
         };
-        app.emit("notice", format!("{title} didn't update: {why}"));
+        app.emit("notice", format!("{} didn't update: {why}", title_of(app, name)));
     }
     send(app);
     app.assemble();

@@ -82,6 +82,8 @@ export interface Settings {
   firstRunDone: boolean;
   /** The Lobby theme's moving background; off, the same colours stand still. */
   movingBackground: boolean;
+  /** Where Epic games install through legendary. Empty: a folder on the drive with the most free space. */
+  epicDir: string;
   layout: number;
 }
 export interface DriveUse { root: string; label: string; total: number; free: number; removable: boolean; games: number; gameIds: string[] }
@@ -96,7 +98,9 @@ export interface Launching { id: string; step: "start" | "switch" | "steam" | "e
 /** The Epic account legendary signed in to. `busy`: "download" (getting legendary), "web" (Epic's sign-in window is
  * open), "signin", "adopt" (taking in the Epic launcher's games), "check" (looking for updates). `games`: library ids
  * of the Epic games legendary updates and starts. */
-export interface EpicAccount { signedIn: boolean; name: string | null; busy: string | null; games: string[]; version: string }
+export interface EpicAccount { signedIn: boolean; name: string | null; busy: string | null; games: string[]; owned: number; version: string }
+/** What installing an Epic game takes: the folder it goes in, and its sizes from Epic. */
+export interface EpicInstallInfo { dir: string; download: number | null; disk: number | null }
 /** One game's new download or update state (the "status" event). */
 export interface StatusChange { id: string; status: Status | null }
 
@@ -136,6 +140,10 @@ export const api = {
   epicCheck: () => call<string>("epic_check"),
   /** Updates Epic games through legendary, one at a time. Says what it did. */
   epicUpdate: (ids: string[]) => call<string>("epic_update", { ids }),
+  /** Asks Epic how big the game is; takes a few seconds. */
+  epicInstallInfo: (id: string) => call<EpicInstallInfo>("epic_install_info", { id }),
+  epicInstall: (id: string, dir: string) => call<string>("epic_install", { id, dir }),
+  diskFree: (path: string) => call<number>("disk_free", { path }),
   openPath: (path: string) => call<void>("open_path", { path }),
   openProgram: (target: string) => call<void>("open_program", { target }),
   bookmarks: () => call<BookmarkFolder[]>("bookmarks_get"),

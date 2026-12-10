@@ -364,6 +364,18 @@ pub struct Drive {
     pub removable: bool,
 }
 
+/// Free space on the drive a path is on, read from the nearest folder that exists.
+pub fn free_space(p: &Path) -> Option<u64> {
+    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+    let mut dir = p;
+    while !dir.exists() {
+        dir = dir.parent()?;
+    }
+    let w = wide(dir);
+    let (mut avail, mut total, mut free) = (0u64, 0u64, 0u64);
+    (unsafe { GetDiskFreeSpaceExW(w.as_ptr(), &mut avail, &mut total, &mut free) } != 0).then_some(avail)
+}
+
 pub fn drives() -> Vec<Drive> {
     use windows_sys::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetLogicalDriveStringsW, GetVolumeInformationW};
     let mut out = Vec::new();

@@ -1,17 +1,20 @@
 // Dialogs opened from anywhere (a card's menu, the game page, the sidebar): one at a time, drawn by <DialogHost />.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { open as pickFile } from "@tauri-apps/plugin-dialog";
-import { api, artUrl, displayName, errorText, type Candidate, type Game } from "../lib/api";
-import { cell, library, play, setUser } from "../lib/store";
+import { api, artUrl, displayName, errorText, type Candidate, type EpicInstallInfo, type Game } from "../lib/api";
+import { cell, installing, library, play, setUser } from "../lib/store";
 import { defaultWay, playWays } from "../lib/games";
-import { Button, Checkbox, Confirm, Dialog, Empty, Row, Segmented, Select, Spinner, TextField, useBusy } from "../ui/kit";
+import { Button, Checkbox, Confirm, Dialog, Empty, Row, Segmented, Select, Spinner, TextField, formatBytes, useBusy } from "../ui/kit";
 import { Icon } from "../ui/Icon";
 import { LazyImg } from "../ui/LazyImg";
 import { toast } from "../ui/toast";
 
 const shown = cell<ReactNode>(null);
 export const closeDialog = () => shown.set(null);
-export function DialogHost() { return <>{shown.use()}</>; }
+export function DialogHost() {
+  const epic = installing.use();
+  return <>{shown.use()}{epic && <EpicInstallDialog key={epic} id={epic} />}</>;
+}
 
 export function askRemove(g: Game) {
   shown.set(
@@ -200,6 +203,56 @@ export function Welcome({ onDone }: { onDone: () => void }) {
           <p className="hint">nogames stays in the tray and starts with Windows. Press Ctrl+Alt+G anywhere to bring it up. All of that can change in Settings.</p>
         </div>
       )}
+    </Dialog>
+  );
+}
+
+/** Installing an Epic game through legendary: what it downloads and takes, and the folder it goes in. */
+function EpicInstallDialog({ id }: { id: string }) {
+  const lib = library.use();
+  const g = lib?.games.find((x) => x.id === id);
+  const [info, setInfo] = useState<EpicInstallInfo | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const [dir, setDir] = useState("");
+  const [free, setFree] = useState<number | null>(null);
+  const [busy, run] = useBusy();
+  const close = () => installing.set(null);
+  useEffect(() => {
+    void api.epicInstallInfo(id).then((i) => { setInfo(i); setDir((d) => d || i.dir); }).catch((e) => setFailed(errorText(e)));
+  }, [id]);
+  useEffect(() => {
+    if (!dir) return;
+    let live = true;
+    void api.diskFree(dir).then((n) => { if (live) setFree(n); }).catch(() => { if (live) setFree(null); });
+    return () => { live = false; };
+  }, [dir]);
+  if (!g) return null;
+  const pick = async () => {
+    const d = await pickFile({ directory: true, defaultPath: dir || undefined, title: "Where Epic games go" });
+    if (typeof d === "string") setDir(d);
+  };
+  const short = info?.disk != null && free != null && info.disk > free;
+  const start = () => run(async () => {
+    try { toast(await api.epicInstall(id, dir), "info"); close(); } catch (e) { toast(errorText(e), true); }
+  });
+  const size = failed ? `Epic didn't say how big it is: ${failed}`
+    : !info ? null
+    : info.download != null && info.disk != null ? `It downloads ${formatBytes(info.download)} and takes ${formatBytes(info.disk)} once installed.`
+    : "Epic didn't say how big it is.";
+  return (
+    <Dialog title={`Install ${displayName(g)}`} icon="install" onClose={close} size="sm" footer={<>
+      <Button variant="ghost" onClick={close}>Cancel</Button>
+      <Button variant="primary" icon="install" busy={busy} disabled={!dir || short} onClick={() => void start()} autoFocus>Install</Button>
+    </>}>
+      <div className="stack">
+        <p>{size ?? <><Spinner /> Asking Epic how big it is</>}</p>
+        <Row label="Folder" hint={free == null ? undefined : short ? `Only ${formatBytes(free)} free there. Pick another drive.` : `${formatBytes(free)} free there. The game gets a folder of its own inside.`}>
+          <span className="pick-dir">
+            <span className="mono" title={dir}>{dir || "Waiting for Epic"}</span>
+            <Button size="sm" icon="folder" onClick={() => void pick()}>Change</Button>
+          </span>
+        </Row>
+      </div>
     </Dialog>
   );
 }

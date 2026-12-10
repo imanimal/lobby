@@ -225,6 +225,8 @@ html.pad .tab:focus { outline-offset: -3px; box-shadow: none; }
 .kv-l { color: var(--text-3); font-size: .93em; }
 .kv-v { min-width: 0; overflow-wrap: anywhere; }
 .kv .hint { grid-column: 2; }
+.pick-dir { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.pick-dir .mono { flex: 1; min-width: 0; }
 
 /* ── status ── */
 /* --on-tone is the text on a solid --tone fill. Default, Clay and Solaris set --on-ok and the rest; other game

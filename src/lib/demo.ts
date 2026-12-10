@@ -35,7 +35,7 @@ const games: Game[] = [
   game("Wuthering Waves", "manual", { gachamod: "ww" }),
   game("Hades II", "steam", { installed: false, size: null, actions: ["install", "store"], lastPlayed: null }),
   game("Wallpaper Engine", "steam", { kind: "app" }),
-  game("Stardew Valley", "gog", { status: { state: "broken", done: null, total: null, note: "Files are missing or damaged. Verify the files to fix it." } }),
+  game("Stardew Valley", "gog", { status: { state: "broken", done: null, total: null, note: "Files are missing or damaged. Verify the files to fix it." } }),  game("Slime Rancher", "epic", { installed: false, size: null, actions: ["install"], lastPlayed: null }),
 ];
 
 const library: Library = {
@@ -55,10 +55,10 @@ const library: Library = {
 let settings: Settings = {
   theme: "dot", scheme: "dark", accent: "", startWithWindows: true, startHidden: true, closeToTray: true, onLaunch: "hide", summonKey: "Ctrl+Alt+G", steamApiKey: "",
   steamgriddbKey: "", autoUpdate: true, gameFolders: ["D:\\Games"], motion: "system", cardSize: "m", showApps: false, fetchArt: true, firstRunDone: true,
-  movingBackground: true, layout: 2,
+  movingBackground: true, epicDir: "", layout: 2,
 };
 
-let epicAccount: EpicAccount = { signedIn: true, name: "Player", busy: null, games: [games[6]!.id], version: "0.21.1" };
+let epicAccount: EpicAccount = { signedIn: true, name: "Player", busy: null, games: [games[6]!.id], owned: 12, version: "0.21.1" };
 
 const storage: Storage = {
   drives: [
@@ -93,6 +93,9 @@ export async function demoCall(cmd: string, args?: Record<string, unknown>): Pro
     case "epic_sign_out": epicAccount = { ...epicAccount, signedIn: false, name: null, games: [] }; return epicAccount;
     case "epic_check": return "Your Epic games are up to date.";
     case "epic_update": return "Updating 1 Epic game through legendary.";
+    case "epic_install_info": return { dir: "D:\\Epic Games", download: 2_400_000_000, disk: 5_100_000_000 };
+    case "epic_install": return "Installing it in D:\\Epic Games.";
+    case "disk_free": return 412_000_000_000;
     default: return null;
   }
 }

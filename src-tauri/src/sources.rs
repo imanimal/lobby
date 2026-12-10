@@ -169,19 +169,8 @@ pub fn epic() -> Vec<Found> {
         f.size = j.get("InstallSize").and_then(|v| v.as_u64());
         f.launcher = Some("Epic Games".into());
         let (ns, item) = (s("CatalogNamespace"), s("CatalogItemId"));
-        // the launcher's own pictures of it: tall box art, the wide key art, the logo
         if let Some(images) = catalog.get(&item) {
-            let pick = |types: &[&str]| types.iter().find_map(|t| images.iter().find(|(ty, _)| ty == t).map(|(_, u)| u.clone()));
-            for (kind, types) in [
-                ("cover", &["DieselGameBoxTall", "OfferImageTall", "Thumbnail"][..]),
-                ("hero", &["DieselGameBox", "OfferImageWide"][..]),
-                ("header", &["DieselGameBox", "OfferImageWide"][..]),
-                ("logo", &["DieselGameBoxLogo"][..]),
-            ] {
-                if let Some(u) = pick(types) {
-                    f.art_urls.insert(kind.into(), u);
-                }
-            }
+            f.art_urls = epic_art(images);
         }
         f.launch = Some(shell(&format!("com.epicgames.launcher://apps/{ns}%3A{item}%3A{app}?action=launch&silent=true")));
         f.open_in = Some(shell("com.epicgames.launcher://library"));
@@ -190,6 +179,23 @@ pub fn epic() -> Vec<Found> {
         }
         f.detail = Some(s("AppVersionString")).filter(|v| !v.is_empty()).map(|v| format!("Version {v}"));
         out.push(f);
+    }
+    out
+}
+
+/// An Epic game's pictures by kind, from its key images by type: tall box art, the wide key art, the logo.
+pub fn epic_art(images: &[(String, String)]) -> HashMap<String, String> {
+    let pick = |types: &[&str]| types.iter().find_map(|t| images.iter().find(|(ty, _)| ty == t).map(|(_, u)| u.clone()));
+    let mut out = HashMap::new();
+    for (kind, types) in [
+        ("cover", &["DieselGameBoxTall", "OfferImageTall", "Thumbnail"][..]),
+        ("hero", &["DieselGameBox", "OfferImageWide"][..]),
+        ("header", &["DieselGameBox", "OfferImageWide"][..]),
+        ("logo", &["DieselGameBoxLogo"][..]),
+    ] {
+        if let Some(u) = pick(types) {
+            out.insert(kind.to_string(), u);
+        }
     }
     out
 }

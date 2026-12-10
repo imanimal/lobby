@@ -102,12 +102,12 @@ function Epic() {
             <span className="acct-av"><Icon name="user" /></span>
             <span className="acct-text">
               <span className="acct-t">{e.name}</span>
-              <span className="acct-s">{busy ?? `${e.games.length} ${e.games.length === 1 ? "game" : "games"} · updated and started by legendary`}</span>
+              <span className="acct-s">{busy ?? `${e.games.length} of ${e.owned} ${e.owned === 1 ? "game" : "games"} installed`}</span>
             </span>
             <Button size="sm" busy={doing === "out"} disabled={waiting} onClick={signOut} title="legendary forgets the account. Your games stay installed">Sign out</Button>
           </div>
         </div>
-        <p className="hint">Updates and Play go through legendary, with no Epic launcher window. You still buy and install games in the Epic launcher.</p>
+        <p className="hint">Installs, updates, and Play go through legendary, with no Epic launcher window. You still buy games on Epic's site or in its launcher.</p>
       </Panel>
     );
   }
