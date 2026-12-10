@@ -94,6 +94,9 @@ async fn find(app: &Arc<App>, kind: &str, id: &str) -> Option<(Vec<u8>, &'static
         return icon_png(&p, &app.cache_dir.join("art").join(safe(id)).join("icon.png")).await;
     };
     let cache = app.cache_dir.join("art").join(safe(id));
+    // Modrinth instances are all Minecraft: past an instance's own icon they share Minecraft's art, looked up once
+    let mc = found.source == "modrinth";
+    let online = if mc { app.cache_dir.join("art").join("minecraft") } else { cache.clone() };
     // on disk
     let mut local: Option<PathBuf> = found.art.get(kind).cloned();
     let (root, ids32, info) = {
@@ -118,7 +121,7 @@ async fn find(app: &Arc<App>, kind: &str, id: &str) -> Option<(Vec<u8>, &'static
     }
     // cached from before
     for ext in ["jpg", "png", "webp"] {
-        let p = cache.join(format!("{kind}.{ext}"));
+        let p = online.join(format!("{kind}.{ext}"));
         if let Ok(b) = std::fs::read(&p) {
             return Some((b, mime(&p)));
         }
@@ -126,16 +129,16 @@ async fn find(app: &Arc<App>, kind: &str, id: &str) -> Option<(Vec<u8>, &'static
     // online: the stores' own pictures first (Steam, Epic, HoYoPlay), then SteamGridDB, which has art for nearly every
     // PC game. A miss is remembered for three days, so a game added later gets looked up again.
     let settings = app.store.settings();
-    let _ = std::fs::remove_file(cache.join(format!("{kind}.none")));
-    let miss = cache.join(format!("{kind}.miss"));
+    let _ = std::fs::remove_file(online.join(format!("{kind}.none")));
+    let miss = online.join(format!("{kind}.miss"));
     let recent_miss = std::fs::metadata(&miss).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|e| e < Duration::from_secs(3 * 86400));
     if settings.fetch_art && !recent_miss && kind != "icon" {
         let mut urls: Vec<String> = Vec::new();
         // the name the user gave it, when they renamed it, finds art the found name doesn't
-        let name = user.name.as_deref().filter(|n| !n.trim().is_empty()).unwrap_or(&found.name).to_string();
+        let name = if mc { "Minecraft".to_string() } else { user.name.as_deref().filter(|n| !n.trim().is_empty()).unwrap_or(&found.name).to_string() };
         let steam_app = match found.steam_app {
             Some(a) => Some(a),
-            None if found.source != "modrinth" => match_steam(&app.cache_dir, &name).await,
+            None if !mc => match_steam(&app.cache_dir, &name).await,
             None => None,
         };
         if let Some(a) = steam_app {
@@ -148,10 +151,8 @@ async fn find(app: &Arc<App>, kind: &str, id: &str) -> Option<(Vec<u8>, &'static
         if let Some(u) = found.art_urls.get(kind) {
             urls.push(u.clone());
         }
-        if found.source != "modrinth" {
-            let grid = if settings.steamgriddb_key.is_empty() { griddb_public(&name, kind).await } else { griddb(&settings.steamgriddb_key, &name, steam_app, kind).await };
-            urls.extend(grid);
-        }
+        let grid = if settings.steamgriddb_key.is_empty() { griddb_public(&name, kind).await } else { griddb(&settings.steamgriddb_key, &name, steam_app, kind).await };
+        urls.extend(grid);
         let mut seen = std::collections::HashSet::new();
         for u in urls.iter().filter(|u| seen.insert(u.as_str())) {
             if let Some(b) = get(u).await {
@@ -161,12 +162,12 @@ async fn find(app: &Arc<App>, kind: &str, id: &str) -> Option<(Vec<u8>, &'static
                     "image/webp" => "webp",
                     _ => "jpg",
                 };
-                let _ = std::fs::create_dir_all(&cache);
-                let _ = std::fs::write(cache.join(format!("{kind}.{ext}")), &b);
+                let _ = std::fs::create_dir_all(&online);
+                let _ = std::fs::write(online.join(format!("{kind}.{ext}")), &b);
                 return Some((b, ty));
             }
         }
-        let _ = std::fs::create_dir_all(&cache);
+        let _ = std::fs::create_dir_all(&online);
         let _ = std::fs::write(&miss, b"");
     }
     // the program's own icon

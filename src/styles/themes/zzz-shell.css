@@ -4,7 +4,7 @@
 
 [data-theme="zzz"] {
   .app { background: var(--stage); }
-  .titlebar, .side { position: relative; z-index: 1; }
+  .titlebar { position: relative; z-index: 1; }
 
   /* ── the wall behind everything: tilted rows of huge words and textured blocks, drifting ── */
   .backdrop { display: block; position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; contain: strict; }
@@ -51,9 +51,9 @@
   .gbadge { border-radius: 11px; box-shadow: 0 0 0 2.5px var(--ink), 0 0 0 4px var(--rim); font-style: italic; font-weight: 900; background: var(--dots-ink), var(--g-accent); }
 
   /* ── sidebar: one grey framed object holding black wells ── */
-  .side { margin: 8px 2px 8px 8px; padding: 6px; gap: 6px; border: 3px solid var(--ink); border-radius: 20px; scrollbar-width: none;
+  /* inset from the window's edge but no wider than its column, so the page and a drawer's scrim start where it ends */
+  .side { width: calc(var(--side-now) - 10px); margin: 8px 0 8px 8px; padding: 6px; gap: 6px; border: 3px solid var(--ink); border-radius: 20px; scrollbar-width: none;
     background: var(--noise), linear-gradient(180deg, var(--frame-hi), var(--frame) 5rem, var(--frame-lo)); box-shadow: inset 0 1.5px 0 rgb(255 255 255 / .12), 0 4px 0 #000, 0 14px 30px rgb(0 0 0 / .5); }
-  &[data-sidebar="right"] .side { margin: 8px 8px 8px 2px; }
   .side-h { color: var(--text-3); font-style: italic; letter-spacing: .1em; }
   .player-card { border-radius: 13px; border: 0; background: var(--dots), var(--well); box-shadow: inset 0 0 0 2px var(--ink), inset 0 4px 10px rgb(0 0 0 / .4); overflow: hidden; }
   .player-card:hover { background: var(--dots), var(--well-hi); }
@@ -74,7 +74,6 @@
   .side-game-cur { padding: 7px .55rem 7px 7px; gap: .6rem; border-radius: 19px; background: var(--dots), var(--well); color: var(--well-text); box-shadow: inset 0 0 0 2px var(--ink); }
   .side-game-cur:hover { background: var(--dots), var(--well-hi); }
   .side-game-cur .gbadge { border-radius: 12px; box-shadow: 0 0 0 2px var(--rim); }
-  .side:not([data-collapsed]) .side-game-cur .gbadge { --gb-size: 3rem; width: 3rem !important; height: 3rem !important; }
   .side-game-t { font-weight: 800; font-style: italic; font-size: .95rem; line-height: 1.08; }
   .side-game-dd { color: var(--text-3); }
   .side-game-s { color: var(--yellow-ink); font-weight: 700; }
@@ -128,12 +127,7 @@
   .side-p .pthumb-mini { border-radius: 50%; }
   .side-p-add .side-p-plus { border-radius: 50%; box-shadow: inset 0 0 0 2px var(--line-2); }
   .side-p-add:hover .side-p-plus { box-shadow: inset 0 0 0 2px var(--acc); color: var(--acc-ink); }
-  .side[data-collapsed] .side-p.on { background: transparent; box-shadow: none; }
-  .side[data-collapsed] { margin-left: 5px; padding: 4px; }
-  .side[data-collapsed] :is(.side-nav, .side-prof-list) { padding: 3px; }
-  .side[data-collapsed] .play { padding: 3px; border-radius: 16px; }
-  .side[data-collapsed] .play-btn.btn { border-radius: 13px; padding: 0; justify-content: center; }
-  .side[data-collapsed] .play-btn.btn-primary::after { display: none; }
+  .side[data-folded] { width: calc(var(--side-now) - 7px); margin-left: 5px; padding: 4px; }
 
   /* the footer detail above Play: a glyph strip and a pressed-type label, one line each */
   .side-deco { display: flex; flex-direction: column; gap: .3rem; padding: .15rem .55rem; color: var(--deco); }

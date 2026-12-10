@@ -24,7 +24,7 @@ export function GroupPage({ id }: { id: string }) {
   return (
     <div className="page gp gp-group">
       <header className="gp-hero" onContextMenu={menuHandler(() => groupMenu(grp, true))}>
-        <div className="gp-hero-art" aria-hidden="true"><span className="art-stand art-stand-hero" /></div>
+        <div className="gp-hero-art" aria-hidden="true"><GroupArt grp={grp} kind="hero" /></div>
       </header>
       <div className="gp-head">
         <div className="gp-cover" onContextMenu={menuHandler(() => groupMenu(grp, true))}><span className="gp-cover-art"><GroupArt grp={grp} /></span></div>

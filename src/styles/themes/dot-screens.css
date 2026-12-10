@@ -17,7 +17,7 @@
   /* the fine dot screen stand-ins are drawn on */
   --dsc-fine: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--w0) 11%, transparent) .75px, transparent 1.1px) 0 0 / 4px 4px;
   /* a vertical dotted rule: `background: var(--dsc-vrule)` on a 2px wide box */
-  --dsc-vrule: radial-gradient(circle, var(--line-3) .75px, transparent 1.1px) 50% 0 / 2px 5px repeat-y;
+  --dsc-vrule: linear-gradient(var(--line-2) 0 0) 50% 0 / 1px 100% no-repeat;
   /* a game card's parts: the inset, the gap under the cover, the slab's bottom edge and the name's two lines */
   --gc-in: 6px; --gc-gap: .5rem; --gc-pb: .7rem; --gc-name: 2.2rem;
 }
@@ -33,7 +33,7 @@
   /* an icon: mono initials on a raised key, the colour dot smaller */
   .art-stand-icon { padding: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--line-2);
     background: radial-gradient(circle at calc(100% - 4.5px) 4.5px, hsl(var(--hue) 75% 58%) 0 2px, transparent 2.5px), var(--k3); }
-  .art-stand-i { font-family: var(--f-label); font-size: .62rem; font-weight: 700; letter-spacing: .04em; color: var(--text); }
+  .art-stand-i { font-family: var(--f-label); font-size: .76rem; font-weight: 700; letter-spacing: .04em; color: var(--text); }
   /* a logo that hasn't loaded is the name in dot matrix */
   .art-logo-t { font-family: var(--f-dot); font-variation-settings: var(--dot-var); font-weight: 800; font-size: clamp(2rem, 3.6vw, 3rem); line-height: 1.05;
     letter-spacing: .01em; color: var(--text); text-shadow: none; }
@@ -52,7 +52,7 @@
   .card-name { gap: .2rem; padding: 0 .4rem; }
   .card-t { font-size: .9rem; font-weight: 600; line-height: 1.2rem; }
   /* the line under the name is a mono caps readout; a state gets a status light before it */
-  .card-s { --dsc-led: transparent; display: flex; align-items: center; gap: .45em; font-family: var(--f-label); font-size: .6rem; line-height: 1rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+  .card-s { --dsc-led: transparent; display: flex; align-items: center; gap: .45em; font-size: .86rem; line-height: 1rem; font-variant-numeric: tabular-nums; color: var(--text-3); }
   .card-s[class*="st-"], .gcard.running .card-s { color: var(--text-2); }
   .card-s[class*="st-"]::before, .gcard.running .card-s::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--dsc-led); }
   .card-s.st-update { --dsc-led: var(--info); }
@@ -64,12 +64,11 @@
   /* tags over the cover sit on black plates */
   .card-tags { top: .45rem; left: .45rem; right: .45rem; }
   .card-live, .card-fav { height: 1.4rem; padding: 0 .5rem; gap: .4rem; color: #fff; background: var(--dsc-plate); box-shadow: inset 0 0 0 1px var(--dsc-plate-edge);
-    -webkit-backdrop-filter: none; backdrop-filter: none; font-family: var(--f-label); font-size: .56rem; letter-spacing: .08em; text-transform: uppercase; }
+    -webkit-backdrop-filter: none; backdrop-filter: none; font-family: var(--f-label); font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; }
   .card-fav { width: 1.4rem; padding: 0; color: #fff; }
   .card-fav .i { width: .72rem; height: .72rem; }
-  /* a download along the cover's foot is a light strip */
-  .card-prog { left: .5rem; right: .5rem; bottom: .5rem; height: 4px; border-radius: 0; background: rgb(255 255 255 / .28);
-    -webkit-mask: var(--ds-seg) 0 0 / 6px 100% repeat-x; mask: var(--ds-seg) 0 0 / 6px 100% repeat-x; }
+  /* a download along the cover's foot: a thin bar */
+  .card-prog { left: .5rem; right: .5rem; bottom: .5rem; height: 4px; border-radius: 99px; background: rgb(255 255 255 / .28); }
   .card-prog span { background: #fff; transition: transform .6s steps(12, jump-end); }
   /* Play over the cover: a white pill near its foot, the word in dot matrix after the dotted triangle. It blinks on */
   .card-play { height: 2.3rem; padding: 0 1rem 0 .85rem; gap: .5rem; top: calc(150cqi - 2 * var(--gc-in) - 2.95rem); color: var(--inv-ink); background: var(--inv);
@@ -78,7 +77,7 @@
   .card-play:active { background: var(--inv-press); scale: 1 !important; }
   .card-play .i { width: .95rem; height: .95rem; margin: 0; background: currentColor; -webkit-mask: var(--ds-tri) center / contain no-repeat; mask: var(--ds-tri) center / contain no-repeat; }
   .card-play .i > * { display: none; }
-  .card-play-t { font-family: var(--f-dot); font-variation-settings: var(--dot-var); font-size: 1.15rem; font-weight: 800; line-height: 1; letter-spacing: .06em; text-transform: uppercase; }
+  .card-play-t { font-size: 1rem; font-weight: 700; line-height: 1; }
   .ltile .card-play, .ltile:hover .card-play, .ltile:focus-within .card-play { top: .7rem; right: .7rem; translate: 0 0; }
   /* a group: the cards inside as two dimmer slabs peeking over the top; its cover is the name in dot matrix over a
      big dot-matrix count */
@@ -86,7 +85,7 @@
   .gcard.group::after { top: -13px; background: var(--k2); opacity: .4; }
   .art-stand-group { padding: 13% 12%; }
   .art-stand-group .art-stand-t { font-size: clamp(1.1rem, 14cqi, 2.2rem); text-transform: uppercase; }
-  .group-n { font-family: var(--f-label); font-size: .58rem; font-weight: 700; letter-spacing: .1em; color: var(--text-2); opacity: 1; }
+  .group-n { font-family: var(--f-label); font-size: .75rem; font-weight: 700; letter-spacing: .1em; color: var(--text-2); opacity: 1; }
   .group-n b { font-family: var(--f-dot); font-variation-settings: var(--dot-var); font-size: clamp(2.4rem, 40cqi, 4.6rem); color: var(--text); }
   .gcard.running .card-b, .gcard.running:hover .card-b { box-shadow: inset 0 0 0 1.5px var(--text); }
   .gcard.off .card-b { background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); }
@@ -97,7 +96,7 @@
   .card-wait { border-radius: var(--radius); }
   /* a picture held over the window: the places that take one get a dotted edge, the one under it inverts */
   &[data-dragging] :is(.card-cover, .tile-b, .spot-cover, .gp-cover, .gp-hero, .gp-logo) { outline: 2px dotted var(--line-3); }
-  .drop-note { background: rgb(0 0 0 / .78); box-shadow: inset 0 0 0 1.5px #fff; font-family: var(--f-label); font-size: .64rem; letter-spacing: .08em; text-transform: uppercase; }
+  .drop-note { background: rgb(0 0 0 / .78); box-shadow: inset 0 0 0 1.5px #fff; font-family: var(--f-label); font-size: .77rem; letter-spacing: .08em; text-transform: uppercase; }
 
   /* ── a game's page: the banner fading into the grid; the name in dot matrix; the cover in a slab like the cards ── */
   .gp-hero::after { background: linear-gradient(180deg, rgb(0 0 0 / .5), transparent 30%); }
@@ -113,8 +112,8 @@
   .gp-facts div { gap: .3rem; padding: 0 1.1rem; }
   .gp-facts div:first-child { padding-left: 0; }
   .gp-facts div + div { background: var(--dsc-vrule); background-position: 0 50%; background-size: 2px 5px; }
-  .gp-facts dt { display: flex; align-items: center; gap: .4rem; font-family: var(--f-label); font-size: .6rem; font-weight: 700; letter-spacing: .08em; color: var(--text-3); }
-  .gp-facts dd { font-family: var(--f-dot); font-variation-settings: var(--dot-var); font-size: 1.3rem; font-weight: 800; line-height: 1.1; letter-spacing: .02em; color: var(--text); }
+  .gp-facts dt { display: flex; align-items: center; gap: .4rem; font-family: var(--f-label); font-size: .75rem; font-weight: 700; letter-spacing: .08em; color: var(--text-3); }
+  .gp-facts dd { font-size: 1.2rem; font-weight: 650; line-height: 1.2; font-variant-numeric: tabular-nums; color: var(--text); }
   /* while it runs, "Playing" gets the red signal */
   .gp-id:has(.play.running) .gp-facts > div:first-child dt::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--sig);
     animation: dsBlink 1.2s step-end infinite; }
@@ -123,7 +122,7 @@
   .gp-status { --dsc-led: var(--text-3); gap: var(--s-3); padding: .75rem .8rem .75rem 1.1rem; border-radius: var(--radius); background: var(--k2); box-shadow: none; }
   .gp-status > .i { color: var(--text-2); }
   .gp-status.st-broken > .i { color: var(--bad); }
-  .gp-status-t { font-family: var(--f-label); font-size: .74rem; letter-spacing: .02em; font-variant-numeric: tabular-nums; color: var(--text); }
+  .gp-status-t { font-family: var(--f-label); font-size: .82rem; letter-spacing: .02em; font-variant-numeric: tabular-nums; color: var(--text); }
   .gp-status-t::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: .6em; border-radius: 50%; vertical-align: .08em; background: var(--dsc-led); }
   .gp-status.st-downloading { --dsc-led: var(--sig); }
   .gp-status:is(.st-installing, .st-verifying, .st-uninstalling) { --dsc-led: var(--text); }
@@ -132,14 +131,14 @@
   .gp-status:is(.st-queued, .st-paused) .gp-status-t::before { background: none; box-shadow: inset 0 0 0 1.5px var(--line-3); }
   .gp-status:is(.st-downloading, .st-installing, .st-verifying, .st-uninstalling) .gp-status-t::before { animation: dsBlink 1.2s step-end infinite; }
   /* the About, Pages and Options panels */
-  dl.kv dt { font-family: var(--f-label); font-size: .64rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+  dl.kv dt { font-family: var(--f-label); font-size: .77rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
   .linkish { color: var(--text); }
   .linkish:hover { text-decoration: underline dotted var(--text-3); text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
   .owner img, .owner > .i { box-shadow: 0 0 0 1px var(--line-2); }
   .owner > .i { box-sizing: border-box; padding: .4rem; color: var(--text-3); background: var(--k3); }
   .extra-list li > .i, .link-row > .i, .bm-row > .i { color: var(--text-3); }
-  .extra-list li + li, .link-row + .link-row, .bm-row + .bm-row, .xd-row + .xd-row, .src + .src, .size-row + .size-row, .dl-row + .dl-row { border-top-color: var(--line); }
-  .link-u, .bm-s { font-family: var(--f-label); font-size: .66rem; letter-spacing: .02em; }
+  .extra-list li + li, .link-row + .link-row, .bm-row + .bm-row, .src + .src, .dl-row + .dl-row { border-top-color: var(--line); }
+  .link-u, .bm-s { font-family: var(--f-label); font-size: .78rem; letter-spacing: .02em; }
 
   /* ── downloads: rows with a status light before the state, a framed picture and a light strip ── */
   .dl-row { --dsc-led: var(--text-3); }
@@ -148,7 +147,7 @@
     transition: box-shadow var(--dur-fast) var(--ease); }
   .dl-art:hover::after { box-shadow: inset 0 0 0 1px var(--ds-hair); }
   .dl-t { font-weight: 600; }
-  .dl-s { font-family: var(--f-label); font-size: .62rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); }
+  .dl-s { font-size: .86rem; font-variant-numeric: tabular-nums; color: var(--text-2); }
   .dl-s::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: .55em; border-radius: 50%; vertical-align: .05em; background: var(--dsc-led); }
   .dl-row.st-downloading { --dsc-led: var(--sig); }
   .dl-row:is(.st-installing, .st-verifying, .st-uninstalling) { --dsc-led: var(--text); }
@@ -156,36 +155,24 @@
   .dl-row.st-broken { --dsc-led: var(--bad); }
   .dl-row:is(.st-queued, .st-paused) .dl-s::before { background: none; box-shadow: inset 0 0 0 1.5px var(--line-3); }
   .dl-row:is(.st-downloading, .st-installing, .st-verifying, .st-uninstalling) .dl-s::before { animation: dsBlink 1.2s step-end infinite; }
-  .dl-n { font-family: var(--f-label); font-size: .72rem; letter-spacing: .02em; color: var(--text); }
+  .dl-n { font-family: var(--f-label); font-size: .82rem; letter-spacing: .02em; color: var(--text); }
   .dl-main .progress { margin-top: .1rem; }
 
-  /* ── storage: each drive a slab with its letter in dot matrix and its space as a light strip ── */
-  .drive { gap: .6rem; border-radius: var(--radius); background: var(--k2); box-shadow: none; transition: box-shadow var(--dur-fast) var(--ease); }
+  /* ── storage: slabs. Games are lit in the signal colour, everything else grey, free space dark ── */
+  .drive { border-radius: var(--radius); background: var(--k2); box-shadow: none; transition: box-shadow var(--dur-fast) var(--ease); }
   .drive:hover { box-shadow: inset 0 0 0 1px var(--ds-hair); }
   .drive.on, .drive.on:hover { box-shadow: inset 0 0 0 2px var(--text); }
-  .drive-h { align-items: center; gap: .6rem; }
-  .drive-t { font-family: var(--f-dot); font-variation-settings: var(--dot-var); font-size: 2rem; font-weight: 700; line-height: 1; letter-spacing: .02em; }
-  .drive-l { font-family: var(--f-label); font-size: .62rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text-2); }
-  .drive-free { display: inline-flex; align-items: center; gap: .45rem; font-family: var(--f-label); font-size: .7rem; letter-spacing: .02em; color: var(--text-2); }
   /* nearly full: the words stay white, a warning dot marks them */
   .drive.low .drive-free { color: var(--text); font-weight: 700; }
-  .drive.low .drive-free::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); }
-  /* games lit white, everything else lit grey, free space unlit */
-  .drive-bar { height: 8px; border-radius: 0; background: var(--seg-off);
-    -webkit-mask: var(--segs) 0 0 / 9px 100% round; mask: var(--segs) 0 0 / 9px 100% round; }
-  .drive-g { background: var(--seg-on); }
-  .drive-o { background: var(--text-3); }
-  .drive-k { gap: .45rem; font-family: var(--f-label); font-size: .62rem; letter-spacing: .06em; text-transform: uppercase; font-variant-numeric: tabular-nums; color: var(--text-3); }
-  .drive-k i { width: 6px; height: 6px; border-radius: 50%; }
-  .drive-k .k-g { background: var(--seg-on); }
-  .drive-k .k-o { margin-left: .6rem; background: var(--text-3); }
+  .drive.low .drive-free::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: .45rem; border-radius: 50%; background: var(--warn); vertical-align: .08em; }
+  .drive-bar { background: var(--k4); }
+  .drive-g, .drive-k .k-g { background: var(--sig); }
+  .drive-o, .drive-k .k-o { background: var(--line-3); }
   .size-ico { border-radius: 9px; background: var(--k3); }
-  .size-t { font-weight: 600; }
-  .size-s { font-family: var(--f-label); font-size: .6rem; letter-spacing: .08em; text-transform: uppercase; }
-  .size-n, .xd-n { font-family: var(--f-label); font-size: .76rem; font-weight: 700; letter-spacing: .02em; color: var(--text); }
-  .size-bar { height: 3px; border-radius: 0; background: linear-gradient(90deg, var(--seg-on) var(--w), var(--seg-off) var(--w));
-    -webkit-mask: var(--ds-seg) 0 0 / 6px 100% repeat-x; mask: var(--ds-seg) 0 0 / 6px 100% repeat-x; }
-  .xd-n { color: var(--text-2); }
+  .size-row:hover, .size-row:focus-within { background: var(--ds-row); }
+  .size-bar { background: linear-gradient(90deg, var(--text-2) var(--w), var(--k4) var(--w)); }
+  .st-h h3, .st-count { font-family: var(--f-label); font-size: .8rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .st-count { color: var(--text-3); }
 
   /* ── accounts: raised slabs; the one Steam is signed in to is ringed and carries the signal dot ── */
   .acct { position: relative; border-radius: 16px; background: var(--k3); box-shadow: none; }
@@ -194,13 +181,13 @@
     background: var(--sig); box-shadow: 0 0 0 2px var(--k3); animation: dsOn .28s step-end; pointer-events: none; }
   .acct-av { background: var(--k4); color: var(--text-3); box-shadow: 0 0 0 1px var(--line-2); }
   .acct-t { font-weight: 600; }
-  .acct-s { font-family: var(--f-label); font-size: .66rem; letter-spacing: .02em; }
+  .acct-s { font-family: var(--f-label); font-size: .78rem; letter-spacing: .02em; }
   /* launchers: a green dot when found, a hollow ring when not */
   .src-dot { width: 6px; height: 6px; background: none; box-shadow: inset 0 0 0 1.5px var(--line-3); }
   .src-dot.on { background: var(--ok); box-shadow: none; }
   .src-t { font-weight: 500; }
   .src.off .src-t { color: var(--text-3); }
-  .src-s { font-family: var(--f-label); font-size: .64rem; letter-spacing: .06em; text-transform: uppercase; font-variant-numeric: tabular-nums; }
+  .src-s { font-size: .86rem; font-variant-numeric: tabular-nums; font-variant-numeric: tabular-nums; }
 
   /* ── settings: theme cards with the swatches inset like a picture; the picked one is ringed with the signal dot ── */
   .theme-pick { gap: .3rem; padding: var(--gc-in) var(--gc-in) .8rem; border-radius: var(--radius); background: var(--k3); box-shadow: none;
@@ -227,14 +214,14 @@
   /* ── dialogs: the art picker's well, the shortcuts list ── */
   .art-edit-pic { border-radius: var(--radius); background: var(--grid), var(--k1); box-shadow: inset 0 0 0 1px var(--line); }
   .art-edit-pic img { border-radius: 12px; }
-  .art-edit-none { font-family: var(--f-label); font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
-  .cand-h { display: flex; align-items: center; gap: .6rem; padding: .4rem .4rem .3rem; font-family: var(--f-label); font-size: .66rem; font-weight: 700; letter-spacing: .08em; color: var(--text-3); }
+  .art-edit-none { font-family: var(--f-label); font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+  .cand-h { display: flex; align-items: center; gap: .6rem; padding: .4rem .4rem .3rem; font-family: var(--f-label); font-size: .78rem; font-weight: 700; letter-spacing: .08em; color: var(--text-3); }
   .cand-h::after { content: ""; flex: 1; height: 2px; background: var(--rule); color: var(--line-2); }
   .cand { border-radius: 12px; }
   .cand:hover { background: var(--ds-row); }
   .cand-ico { color: var(--text-3); }
   .cand-t { font-weight: 500; }
-  .cand-s { font-family: var(--f-label); font-size: .66rem; }
+  .cand-s { font-family: var(--f-label); font-size: .78rem; }
 
   /* ── starting a game: the banner on black, the name in dot matrix, what's happening in mono caps over a light strip
      that one lit run travels along ── */
@@ -242,10 +229,9 @@
     animation: dscOn 240ms steps(3, jump-start) both; }
   .launch::after { background: radial-gradient(70% 60% at 50% 60%, rgb(0 0 0 / .35), rgb(0 0 0 / .88)); }
   .launch .art-logo-t { font-size: clamp(2.4rem, 6vw, 4.4rem); color: #f2f2f2; }
-  .launch-step { gap: .65rem; color: #f2f2f2; text-shadow: none; font-family: var(--f-label); font-size: .74rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+  .launch-step { gap: .65rem; color: #f2f2f2; text-shadow: none; font-family: var(--f-label); font-size: .82rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
   .launch-step .spin { width: .9rem; height: .9rem; }
-  .launch-bar { width: min(18rem, 60vw); height: 4px; border-radius: 0; background: rgb(255 255 255 / .18);
-    -webkit-mask: var(--ds-seg) 0 0 / 6px 100% repeat-x; mask: var(--ds-seg) 0 0 / 6px 100% repeat-x; }
+  .launch-bar { width: min(18rem, 60vw); height: 4px; border-radius: 99px; background: rgb(255 255 255 / .18); }
   .launch-bar span { width: 12%; background: #fff; animation: dscRun 1.5s steps(24) infinite; }
 
   /* ── the companion browser's bar: tab pills; the open one inverts ── */
@@ -260,7 +246,7 @@
   .btab-x:hover { background: color-mix(in srgb, currentColor 14%, transparent); }
   .bbar-add input { height: 1.9rem; padding: 0 .85rem; border: 0; border-radius: 999px; color: var(--text); background: var(--k0); box-shadow: inset 0 0 0 1px var(--line-3); outline: 0; }
   .bbar-add input:focus { box-shadow: inset 0 0 0 1.5px var(--text); }
-  .bbar-game { font-family: var(--f-label); font-size: .6rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .bbar-game { font-size: .86rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 }
 
 /* interface animations off: the launch screen's strip is a loading indicator, so it keeps running like the kit's spinners */
@@ -286,8 +272,8 @@ html[data-theme="dot"]:is([data-motion="reduced"], [data-motion="0"]) .launch-ba
     --dsc-fine: radial-gradient(circle at 1px 1px, rgb(255 255 255 / .11) .75px, transparent 1.1px) 0 0 / 4px 4px;
     --dsc-edge: rgb(255 255 255 / .1);
     --bg: #000; --bg-2: #070707; --surface: #111; --surface-2: #1a1a1a; --surface-3: #242424; --raised: #2e2e2e;
-    --line: #1f1f1f; --line-2: #333; --line-3: #6b6b6b;
-    --text: #f2f2f2; --text-2: #a8a8a8; --text-3: #949494;
+    --line: #262626; --line-2: #3d3d3d; --line-3: #6b6b6b;
+    --text: #f2f2f2; --text-2: #cfcfcf; --text-3: #a6a6a6;
     --accent: #fff; --on-accent: #000; --accent-soft: rgb(255 255 255 / .1); --accent-ink: #fff;
     --ok: #5bd68a; --warn: #f5c04a; --bad: #ff5a4f; --info: #6cb6ff;
     --ring: #fff; --hover: rgb(255 255 255 / .08); --ds-row: #161616; --ds-hair: rgb(255 255 255 / .55);

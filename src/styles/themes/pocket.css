@@ -282,8 +282,7 @@
   .drive.low .drive-free { --pk-d: var(--pk-disp-hot); --pk-df: #2a1a00; color: var(--pk-df); font-weight: 700; }
 
   /* ── sidebar: a module whose top is the graphite band with the account on it ── */
-  .side { margin: 0 0 .75rem .75rem; border-radius: var(--radius); background: var(--surface); box-shadow: var(--pk-card); }
-  &[data-sidebar="right"] .side { margin: 0 .75rem .75rem 0; }
+  .side { width: calc(var(--side-now) - .75rem); margin: 0 0 .75rem .75rem; border-radius: var(--radius); background: var(--surface); box-shadow: var(--pk-card); }
   .side-top { --ring: var(--pk-band-i); margin: calc(-1 * var(--sd)) calc(-1 * (var(--sd) + .05rem)) 0; padding: .4rem .45rem .4rem .55rem;
     background: var(--pk-chrome); color: var(--pk-chrome-fg); box-shadow: inset 0 -1px 0 rgb(0 0 0 / .25); }
   .side[data-collapsed] .side-top { margin-inline: -.45rem; padding: .45rem .3rem; }

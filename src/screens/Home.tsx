@@ -3,7 +3,8 @@
 // search box or anywhere) narrows the cards as you go and Enter plays the first. A card opens its game on a click,
 // plays on a double-click or Enter, and takes a dropped or pasted picture as its cover.
 import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
-import { displayName, sourceName, type Game, type Settings } from "../lib/api";
+import { artUrl, displayName, sourceName, type Game, type Settings } from "../lib/api";
+import { LazyImg } from "../ui/LazyImg";
 import { cell, launching, library, play, pref, saveSettings, settings, useLibrary, useRunning, useSettings } from "../lib/store";
 import { folded, hours, isGroup, recentGames, STATE_TEXT, type GameGroup } from "../lib/games";
 import { score } from "../lib/search";
@@ -285,14 +286,18 @@ function CardPlay({ g, label = "Play" }: { g: Game; label?: string }) {
   );
 }
 
-/** A group's cover: its name, and how many it holds as a big number. */
-export function GroupArt({ grp }: { grp: GameGroup }) {
-  return (
+/** A group's cover: the art its versions share (Minecraft's, for Modrinth instances), or its name and how many it
+ * holds as a big number when there's none. `kind` "hero" is the banner on its page. */
+export function GroupArt({ grp, kind = "cover" }: { grp: GameGroup; kind?: "cover" | "hero" }) {
+  const first = grp.games[0]!;
+  const n = grp.games.length;
+  const stand = kind === "hero" ? <span className="art-stand art-stand-hero" aria-hidden="true" /> : (
     <span className="art-stand art-stand-cover art-stand-group" style={{ "--hue": nameHue(grp.name) } as CSSProperties} aria-hidden="true">
       <span className="art-stand-t">{grp.name}</span>
-      <span className="group-n"><b>{grp.games.length}</b>{grp.games.length === 1 ? "instance" : "instances"}</span>
+      <span className="group-n"><b>{n}</b>{n === 1 ? "instance" : "instances"}</span>
     </span>
   );
+  return <LazyImg key={`${first.id}-${kind}-${first.artRev}`} src={artUrl(kind, first.id, first.artRev)} alt="" fallback={stand} />;
 }
 
 /** Versions of one game as one card. A click opens the page with each of them; Play starts the one played last. */

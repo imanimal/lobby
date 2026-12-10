@@ -275,6 +275,21 @@ pub fn known_folder(which: &str) -> Option<PathBuf> {
 
 // ── icons ──
 
+/// Gives a window the exe's own icon as its large icon. Tauri only sets the small one, and without a large one the
+/// taskbar shows whatever icon Windows cached for this exe's path, which can be an older version's.
+pub fn set_big_icon(hwnd: *mut c_void) {
+    use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, LoadImageW, SendMessageW, ICON_BIG, IMAGE_ICON, LR_DEFAULTCOLOR, SM_CXICON, SM_CYICON, WM_SETICON};
+    // the icon tauri-build puts in the exe (tauri_utils::platform::WINDOWS_APP_ICON_RESOURCE_ID)
+    const APP_ICON: usize = 32512;
+    unsafe {
+        let icon = LoadImageW(GetModuleHandleW(null()), APP_ICON as *const u16, IMAGE_ICON, GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_DEFAULTCOLOR);
+        if !icon.is_null() {
+            SendMessageW(hwnd, WM_SETICON, ICON_BIG as usize, icon as isize);
+        }
+    }
+}
+
 /// The icon Explorer shows for a file (an exe's own icon, an .ico, a shortcut's icon) as a PNG, up to `size` px.
 pub fn file_icon_png(path: &Path, size: i32) -> Option<Vec<u8>> {
     use windows::core::PCWSTR;

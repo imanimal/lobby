@@ -2,7 +2,7 @@
 
 use crate::launch::PlayHow;
 use crate::library::App;
-use crate::model::{Added, BookmarkFolder, Candidate, Library, Settings};
+use crate::model::{Added, BookmarkFolder, Candidate, Game, Library, Settings};
 use crate::sources::Launch;
 use crate::{art, browser, launch, steam, storage, win};
 use std::path::{Path, PathBuf};
@@ -158,6 +158,53 @@ fn action_now(app: &Arc<App>, id: &str, action: &str) -> Res<()> {
         }
         _ => Err(format!("Unknown action {action}.")),
     }
+}
+
+/// Updates Steam games without a Steam window: closes Steam, sets the games to update as soon as it starts, and starts
+/// it again in the tray. It signs in to the account that owns most of them, out of the signed-in one and those with a
+/// saved sign-in, so Steam doesn't ask for a password. Says what it did, and what it left for other accounts.
+#[tauri::command]
+pub async fn steam_update(app: St<'_>, ids: Vec<String>) -> Res<String> {
+    let a = app.inner().clone();
+    blocking(move || steam_update_now(&a, &ids)).await
+}
+
+fn steam_update_now(app: &App, ids: &[String]) -> Res<String> {
+    let (root, accounts) = {
+        let s = app.scan.read().unwrap();
+        (s.steam_root.clone(), s.accounts.clone())
+    };
+    let root = root.ok_or("Steam isn't installed.")?;
+    let games: Vec<Game> = ids.iter().filter_map(|id| app.game(id)).filter(|g| g.source == "steam" && g.steam_app.is_some()).collect();
+    if games.is_empty() {
+        return Ok("Nothing from Steam to update.".into());
+    }
+    if steam::running_app() != 0 {
+        return Err("A Steam game is running. Updating restarts Steam, so close the game first.".into());
+    }
+    let auto = steam::auto_login_user();
+    let current = steam::signed_in_as().or_else(|| accounts.iter().find(|a| a.account_name.eq_ignore_ascii_case(&auto)).map(|a| a.id32));
+    let owns = |a: &steam::Account, g: &Game| g.owners.is_empty() || g.owners.contains(&a.id64);
+    let pick = accounts
+        .iter()
+        .filter(|a| a.remembered || Some(a.id32) == current)
+        .max_by_key(|a| (games.iter().filter(|g| owns(a, g)).count(), Some(a.id32) == current))
+        .filter(|a| games.iter().any(|g| owns(a, g)))
+        .ok_or("None of these games belong to a Steam account with a saved sign-in. Sign in to that account in Steam once, with Remember me ticked.")?;
+    let mine: Vec<u32> = games.iter().filter(|g| owns(pick, g)).filter_map(|g| g.steam_app).collect();
+    steam::close(&root);
+    steam::update_first(&root, &mine);
+    if Some(pick.id32) != current {
+        steam::sign_in_next(&root, pick)?;
+    }
+    steam::start_hidden(&root)?;
+    let count = |n: usize| if n == 1 { "1 game".to_string() } else { format!("{n} games") };
+    let left = games.len() - mine.len();
+    let mut say = format!("Steam is updating {} in the background.", count(mine.len()));
+    if left > 0 {
+        say.push_str(&format!(" {} more belong to other Steam accounts and update while one of those is signed in.", count(left)));
+    }
+    Ok(say)
 }
 
 /// Signs Steam in to an account that owns the game, when the signed-in one doesn't.

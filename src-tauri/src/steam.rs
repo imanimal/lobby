@@ -608,7 +608,7 @@ pub fn launch(root: &Path, appid: u32, args: &str) -> Result<(), String> {
         return open_url(&format!("steam://rungameid/{appid}"));
     }
     // a Steam that is still signing in drops -applaunch, so start it and wait for the sign-in first
-    Command::new(exe(root)).spawn().map_err(|e| e.to_string())?;
+    start_hidden(root)?;
     wait_signed_in(None, Duration::from_secs(120))?;
     std::thread::sleep(Duration::from_secs(3));
     Command::new(exe(root)).arg("-applaunch").arg(appid.to_string()).args(&args).spawn().map(|_| ()).map_err(|e| e.to_string())
@@ -632,7 +632,7 @@ pub fn launch_choice(root: &Path, appid: u32, c: &LaunchCfg, install: &Path, arg
     }
     // the game asks Steam who's signed in, so Steam has to be up first
     if signed_in_as().is_none() {
-        Command::new(exe(root)).spawn().map_err(|e| e.to_string())?;
+        start_hidden(root)?;
         wait_signed_in(None, Duration::from_secs(120))?;
     }
     let program = install.join(c.exe.replace('/', "\\"));
@@ -694,10 +694,44 @@ pub fn switch_to(root: &Path, acct: &Account) -> Result<(), String> {
     if signed_in_as() == Some(acct.id32) {
         return Ok(());
     }
+    sign_in_next(root, acct)?;
+    close(root);
+    start_hidden(root)?;
+    wait_signed_in(Some(acct.id32), Duration::from_secs(150))
+}
+
+/// Starts Steam in the tray with no window. A sign-in that has run out still shows Steam's sign-in box.
+pub fn start_hidden(root: &Path) -> Result<(), String> {
+    Command::new(exe(root)).arg("-silent").spawn().map(|_| ()).map_err(|e| format!("Couldn't start Steam: {e}"))
+}
+
+/// Sets games to update as soon as Steam starts (Steam's "High priority" update setting), so their updates skip
+/// Steam's schedule for games not played lately. Steam rewrites these files while it runs, so Steam has to be closed.
+/// Returns how many games are set.
+pub fn update_first(root: &Path, appids: &[u32]) -> usize {
+    let mut n = 0;
+    for lib in libraries(root) {
+        for a in appids {
+            let path = lib.join("steamapps").join(format!("appmanifest_{a}.acf"));
+            let Some(mut v) = std::fs::read_to_string(&path).ok().and_then(|t| vdf::parse(&t)) else { continue };
+            let Some(state) = v.get_mut("AppState") else { continue };
+            if state.str("AutoUpdateBehavior") != Some("2") {
+                state.set("AutoUpdateBehavior", "2");
+                if std::fs::write(&path, vdf::write(&v)).is_err() {
+                    continue;
+                }
+            }
+            n += 1;
+        }
+    }
+    n
+}
+
+/// Tells Steam which saved account to sign in with when it next starts.
+pub fn sign_in_next(root: &Path, acct: &Account) -> Result<(), String> {
     if acct.account_name.is_empty() {
         return Err("Steam has no saved sign-in for that account.".into());
     }
-    // the account to sign in with next
     let path = root.join("config").join("loginusers.vdf");
     if let Some(mut v) = std::fs::read_to_string(&path).ok().and_then(|t| vdf::parse(&t)) {
         if let Some(users) = v.get_mut("users") {
@@ -722,11 +756,7 @@ pub fn switch_to(root: &Path, acct: &Account) -> Result<(), String> {
     let hk = RegKey::predef(HKEY_CURRENT_USER);
     let (k, _) = hk.create_subkey(STEAM_KEY).map_err(|e| e.to_string())?;
     k.set_value("AutoLoginUser", &acct.account_name).map_err(|e| e.to_string())?;
-    k.set_value("RememberPassword", &1u32).map_err(|e| e.to_string())?;
-
-    close(root);
-    Command::new(exe(root)).spawn().map_err(|e| format!("Couldn't start Steam: {e}"))?;
-    wait_signed_in(Some(acct.id32), Duration::from_secs(150))
+    k.set_value("RememberPassword", &1u32).map_err(|e| e.to_string())
 }
 
 /// Closes Steam and waits for it to go (killing it after 30 seconds).

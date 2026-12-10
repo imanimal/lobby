@@ -153,6 +153,10 @@ pub fn run() {
             let hidden = args.iter().any(|a| a == "--hidden") && settings.start_hidden;
             let conf = tauri_app.config().app.windows.iter().find(|w| w.label == "main").cloned().ok_or("no main window in tauri.conf.json")?;
             let main = WebviewWindowBuilder::from_config(&handle, &conf)?.visible(!hidden).build()?;
+            #[cfg(windows)]
+            if let Ok(hwnd) = main.hwnd() {
+                win::set_big_icon(hwnd.0 as _);
+            }
             let h = handle.clone();
             main.on_window_event(move |e| {
                 if let WindowEvent::CloseRequested { api, .. } = e {
@@ -245,6 +249,7 @@ pub fn run() {
             commands::game_remove,
             commands::game_play,
             commands::game_action,
+            commands::steam_update,
             commands::game_set,
             commands::collections_set,
             commands::game_art_set,

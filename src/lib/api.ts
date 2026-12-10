@@ -116,6 +116,8 @@ export const api = {
   setSettings: (patch: Partial<Settings>) => call<Settings>("settings_set", { patch }),
   storage: () => call<Storage>("storage_get"),
   clearStorage: (path: string) => call<number>("storage_clear", { path }),
+  /** Restarts Steam in the tray with these games set to update right away. Says what it did. */
+  steamUpdate: (ids: string[]) => call<string>("steam_update", { ids }),
   openPath: (path: string) => call<void>("open_path", { path }),
   openProgram: (target: string) => call<void>("open_program", { target }),
   bookmarks: () => call<BookmarkFolder[]>("bookmarks_get"),

@@ -33,6 +33,8 @@
 .top { position: absolute; inset: 0 0 auto; z-index: 6; height: var(--top-h); display: flex; align-items: center; gap: var(--s-2); padding-left: var(--s-4); }
 .top::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--top-glass, var(--surface)); border-bottom: 1px solid var(--line);
   -webkit-backdrop-filter: var(--blur, none); backdrop-filter: var(--blur, none); opacity: 0; transition: opacity var(--dur-slow) var(--ease); }
+/* a side drawer's scrim runs under the bar, so the bar drops its own backing while one is open */
+:root .app:has(> .overlay-side:not(.gone)) .top::before { opacity: 0; }
 :root[data-scrolled] .top::before { opacity: 1; }
 .top-mark { width: 1.45rem; height: 1.45rem; flex: none; margin-right: var(--s-2); background: center / contain no-repeat
   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256'%3E%3Crect x='10' y='10' width='236' height='236' rx='55' fill='%230d0d0d'/%3E%3Cg fill='%23f5f5f5'%3E%3Ccircle cx='77.1' cy='54.5' r='18'/%3E%3Ccircle cx='77.1' cy='103.5' r='18'/%3E%3Ccircle cx='77.1' cy='152.5' r='18'/%3E%3Ccircle cx='77.1' cy='201.5' r='18'/%3E%3Ccircle cx='119.5' cy='79' r='18'/%3E%3Ccircle cx='119.5' cy='128' r='18'/%3E%3Ccircle cx='119.5' cy='177' r='18'/%3E%3Ccircle cx='161.9' cy='103.5' r='18'/%3E%3Ccircle cx='161.9' cy='152.5' r='18'/%3E%3Ccircle cx='204.4' cy='128' r='18'/%3E%3C/g%3E%3Ccircle cx='198.5' cy='57.5' r='11' fill='%23ff3d33'/%3E%3C/svg%3E"); }
@@ -314,7 +316,7 @@
 /* ── the sidebar (shell/Sidebar.tsx): the pages, then quick launch. Folded it's a column of icons. Its width lives on
    the root (data-side), because the page drawers draw outside the app and open beside it. ── */
 
-:root { --side-now: 14.5rem; }
+:root { --side-now: 15.5rem; }
 :root[data-side="folded"] { --side-now: 4.75rem; }
 /* folding snaps: easing the width would lay out every card on the page each frame */
 .view { left: var(--side-now); }
@@ -325,17 +327,17 @@
 /* big buttons with room between them, like Epic's */
 .side-nav { display: flex; flex-direction: column; gap: var(--s-2); flex: none; }
 .side-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-.nv, .side-fold { position: relative; display: flex; align-items: center; gap: .95rem; width: 100%; height: 3.25rem; padding: 0 1.1rem; flex: none;
-  border-radius: var(--radius); color: var(--text-2); font-size: .98rem; font-weight: 600;
+.nv, .side-fold { position: relative; display: flex; align-items: center; gap: 1.05rem; width: 100%; height: 3.85rem; padding: 0 1.2rem; flex: none;
+  border-radius: var(--radius); color: var(--text-2); font-size: 1.06rem; font-weight: 600;
   transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
-.nv .i, .side-fold .i { width: 1.3rem; height: 1.3rem; flex: none; }
+.nv .i, .side-fold .i { width: 1.45rem; height: 1.45rem; flex: none; }
 .nv:hover, .side-fold:hover { background: var(--hover); color: var(--text); }
 .nv.on { background: var(--surface-3); color: var(--text); }
-.nv-b { min-width: 1.3rem; height: 1.3rem; padding: 0 .35rem; display: grid; place-items: center; border-radius: var(--radius-pill);
-  font-size: .7rem; font-weight: 750; font-variant-numeric: tabular-nums; color: var(--on-accent, #fff); background: var(--accent); }
+.nv-b { min-width: 1.5rem; height: 1.5rem; padding: 0 .4rem; display: grid; place-items: center; border-radius: var(--radius-pill);
+  font-size: .78rem; font-weight: 750; font-variant-numeric: tabular-nums; color: var(--on-accent, #fff); background: var(--accent); }
 .nv-b.t-warn { color: var(--on-warn, #000); background: var(--warn); }
 .side-h { display: flex; align-items: center; gap: .5rem; margin: var(--s-4) 0 var(--s-2); padding: 0 .6rem; height: 1rem;
-  font-size: .68rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+  font-size: .75rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
 .side-h::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .side-ql > .side-h:first-child { margin-top: 0; }
 /* quick launch scrolls when it's long. The padding is room for a row's hover fill and focus ring, which the scroller
@@ -344,21 +346,21 @@
 .side-ql { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; scrollbar-width: thin; padding: 6px;
   margin: auto -6px; }
 .ql { position: relative; flex: none; }
-.ql-b { display: flex; align-items: center; gap: .9rem; width: 100%; min-height: 3.6rem; padding: .35rem .75rem .35rem .45rem; border-radius: var(--radius);
-  color: var(--text-2); font-size: .98rem; font-weight: 600; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.ql-b { display: flex; align-items: center; gap: 1rem; width: 100%; min-height: 4.2rem; padding: .4rem .75rem .4rem .45rem; border-radius: var(--radius);
+  color: var(--text-2); font-size: 1.03rem; font-weight: 600; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
 .ql-b:hover, .ql:focus-within .ql-b { background: var(--hover); color: var(--text); }
 .ql.on .ql-b { background: var(--surface-3); color: var(--text); }
 /* the name makes room for Play only while Play shows */
-.ql:is(:hover, :focus-within):not(.running) .ql-b { padding-right: 2.6rem; }
-.ql-art { position: relative; width: 2.85rem; height: 2.85rem; flex: none; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-2);
+.ql:is(:hover, :focus-within):not(.running) .ql-b { padding-right: 3rem; }
+.ql-art { position: relative; width: 3.3rem; height: 3.3rem; flex: none; border-radius: var(--radius-sm); overflow: hidden; background: var(--surface-2);
   box-shadow: inset 0 0 0 1px var(--line); }
 .ql-art img, .ql-art .art-stand { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; padding: 0; }
-.ql-play { position: absolute; top: 50%; right: .45rem; width: 1.9rem; height: 1.9rem; display: grid; place-items: center; border-radius: 50%;
+.ql-play { position: absolute; top: 50%; right: .5rem; width: 2.2rem; height: 2.2rem; display: grid; place-items: center; border-radius: 50%;
   translate: 0 -50%; color: var(--on-accent, #fff); background: var(--accent); opacity: 0; scale: .85;
   transition: opacity var(--dur-fast) var(--ease), scale var(--dur-fast) var(--ease); }
-.ql-play .i { width: .85rem; height: .85rem; }
+.ql-play .i { width: 1rem; height: 1rem; }
 .ql:hover .ql-play, .ql:focus-within .ql-play { opacity: 1; scale: 1; }
-.side-fold { color: var(--text-3); font-size: .85rem; }
+.side-fold { height: 3.2rem; color: var(--text-3); font-size: .92rem; }
 
 /* folded: icons and covers only, names in their tooltips */
 .side[data-folded] { padding-inline: var(--s-2); }

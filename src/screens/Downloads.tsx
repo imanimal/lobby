@@ -1,10 +1,12 @@
 // Downloads: what every launcher is downloading, updating or checking, live from their own files. Each launcher
 // downloads on its own, so games from different launchers download at the same time.
-import { displayName, sourceName, type Game } from "../lib/api";
+import { useState } from "react";
+import { api, displayName, errorText, sourceName, type Game } from "../lib/api";
 import { act, go, useLibrary } from "../lib/store";
 import { Button, Empty, Panel, Progress, formatBytes } from "../ui/kit";
 import { GameArt } from "../ui/GameArt";
 import { openMenu } from "../ui/ContextMenu";
+import { toast } from "../ui/toast";
 import { gameMenu } from "./menus";
 
 const ACTIVE = ["downloading", "installing", "verifying", "uninstalling"];
@@ -23,15 +25,18 @@ export function Downloads() {
   const waiting = games.filter((g) => g.status && WAITING.includes(g.status.state));
   const updates = games.filter((g) => g.status?.state === "update");
   const broken = games.filter((g) => g.status?.state === "broken");
-  // one launcher opens once, however many of its games wait
-  const updateAll = () => {
+  const [busy, setBusy] = useState(false);
+  // Steam's games update in the background with no Steam window; every other launcher opens once, however many of its
+  // games wait
+  const updateAll = async () => {
     const seen = new Set<string>();
     for (const g of updates) {
-      const key = g.source === "steam" ? "steam" : g.launcher ?? g.id;
-      if (seen.has(key)) continue;
+      const key = g.launcher ?? g.id;
+      if (g.source === "steam" || seen.has(key)) continue;
       seen.add(key);
       void act(g, "update");
     }
+    await steamUpdate(updates.filter((g) => g.source === "steam"), setBusy);
   };
   const nothing = !active.length && !waiting.length && !updates.length && !broken.length;
   return (
@@ -41,9 +46,10 @@ export function Downloads() {
       {active.length > 0 && <Panel title="Now" icon="downloads" count={active.length}><List games={active} /></Panel>}
       {updates.length > 0 && (
         <Panel title="Updates ready" icon="update" count={updates.length}
-          actions={<Button variant="primary" size="sm" icon="update" onClick={updateAll} title="Opens each launcher that has updates waiting">Update all</Button>}>
+          actions={<Button variant="primary" size="sm" icon="update" busy={busy} onClick={() => void updateAll()}
+            title="Steam restarts in the tray and updates its games with no window. Other launchers open to update theirs.">Update all</Button>}>
           <List games={updates} />
-          <p className="hint">Steam updates a game by itself when it's next played, or straight away from its Downloads page.</p>
+          <p className="hint">Updating restarts Steam in the tray, with no window, and sets these games to update as soon as it starts.</p>
         </Panel>
       )}
       {waiting.length > 0 && <Panel title="Waiting" icon="clock" count={waiting.length}><List games={waiting} /></Panel>}
@@ -52,7 +58,15 @@ export function Downloads() {
   );
 }
 
+async function steamUpdate(games: Game[], setBusy: (b: boolean) => void) {
+  if (!games.length) return;
+  setBusy(true);
+  try { toast(await api.steamUpdate(games.map((g) => g.id)), "info"); } catch (e) { toast(errorText(e), true); }
+  setBusy(false);
+}
+
 function List({ games }: { games: Game[] }) {
+  const [busy, setBusy] = useState("");
   return (
     <ul className="dl-list">
       {games.map((g) => {
@@ -72,9 +86,11 @@ function List({ games }: { games: Game[] }) {
                 : ACTIVE.includes(st.state) ? <Progress value={null} /> : null}
               {st.note && <span className="hint">{st.note}</span>}
             </div>
-            <Button size="sm" icon={fix ? "check" : "external"} onClick={() => void act(g, fix ? "verify" : "update")}>
-              {fix ? "Verify files" : `Open in ${g.launcher ?? "launcher"}`}
-            </Button>
+            {st.state === "update" && g.source === "steam"
+              ? <Button size="sm" icon="update" busy={busy === g.id} onClick={() => void steamUpdate([g], (b) => setBusy(b ? g.id : ""))}>Update now</Button>
+              : <Button size="sm" icon={fix ? "check" : "external"} onClick={() => void act(g, fix ? "verify" : "update")}>
+                {fix ? "Verify files" : `Open in ${g.launcher ?? "launcher"}`}
+              </Button>}
           </li>
         );
       })}
