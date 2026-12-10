@@ -194,15 +194,26 @@ fn uninstall(app: &Arc<App>, game: &Game, found: &crate::sources::Found) -> Res<
 }
 
 /// Updates Steam games without a Steam window: closes Steam, sets the games to update as soon as it starts, and starts
-/// it again in the tray. It signs in to the account that owns most of them, out of the signed-in one and those with a
-/// saved sign-in, so Steam doesn't ask for a password. Says what it did, and what it left for other accounts.
+/// it again in the tray. Each game needs an account that owns it, so it goes account by account: first the one that
+/// owns most of them (out of the signed-in one and those with a saved sign-in, so Steam doesn't ask for a password),
+/// then the others in the background, then back to the account it started on. Says what Steam did, and what it left.
 #[tauri::command]
 pub async fn steam_update(app: St<'_>, ids: Vec<String>) -> Res<String> {
     let a = app.inner().clone();
     blocking(move || steam_update_now(&a, &ids)).await
 }
 
-fn steam_update_now(app: &App, ids: &[String]) -> Res<String> {
+/// One sign-in's worth of Steam updates.
+struct Round {
+    acct: steam::Account,
+    apps: Vec<u32>,
+}
+
+/// Goes up with each Update click, so the rounds an older click left waiting stop.
+static STEAM_ROUNDS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn steam_update_now(app: &Arc<App>, ids: &[String]) -> Res<String> {
+    use std::sync::atomic::Ordering;
     let (root, accounts) = {
         let s = app.scan.read().unwrap();
         (s.steam_root.clone(), s.accounts.clone())
@@ -218,26 +229,93 @@ fn steam_update_now(app: &App, ids: &[String]) -> Res<String> {
     let auto = steam::auto_login_user();
     let current = steam::signed_in_as().or_else(|| accounts.iter().find(|a| a.account_name.eq_ignore_ascii_case(&auto)).map(|a| a.id32));
     let owns = |a: &steam::Account, g: &Game| g.owners.is_empty() || g.owners.contains(&a.id64);
-    let pick = accounts
-        .iter()
-        .filter(|a| signin::ready(a) || Some(a.id32) == current)
-        .max_by_key(|a| (games.iter().filter(|g| owns(a, g)).count(), Some(a.id32) == current))
-        .filter(|a| games.iter().any(|g| owns(a, g)))
-        .ok_or("None of these games belong to a Steam account nogames can sign in to. Save its password on the Accounts page, or sign in to it in Steam once with Remember me ticked.")?;
-    let mine: Vec<u32> = games.iter().filter(|g| owns(pick, g)).filter_map(|g| g.steam_app).collect();
+    // the account that owns most of what's left goes next, the signed-in one first on a tie
+    let mut left: Vec<&Game> = games.iter().collect();
+    let mut rounds: Vec<Round> = Vec::new();
+    loop {
+        let pick = accounts
+            .iter()
+            .filter(|a| (signin::ready(a) || Some(a.id32) == current) && !rounds.iter().any(|r| r.acct.id32 == a.id32))
+            .max_by_key(|a| (left.iter().filter(|g| owns(a, g)).count(), Some(a.id32) == current))
+            .filter(|a| left.iter().any(|g| owns(a, g)));
+        let Some(a) = pick else { break };
+        let apps = left.iter().filter(|g| owns(a, g)).filter_map(|g| g.steam_app).collect();
+        left.retain(|g| !owns(a, g));
+        rounds.push(Round { acct: a.clone(), apps });
+    }
+    if rounds.is_empty() {
+        return Err("None of these games belong to a Steam account nogames can sign in to. Save its password on the Accounts page, or sign in to it in Steam once with Remember me ticked.".into());
+    }
+    let turn = STEAM_ROUNDS.fetch_add(1, Ordering::SeqCst) + 1;
+    let first = rounds.remove(0);
     steam::close(&root);
-    steam::update_first(&root, &mine);
-    if Some(pick.id32) != current {
-        signin::prepare(app, &root, pick)?;
+    steam::update_first(&root, &first.apps);
+    if Some(first.acct.id32) != current {
+        signin::prepare(app, &root, &first.acct)?;
     }
     steam::start_hidden(&root)?;
     let count = |n: usize| if n == 1 { "1 game".to_string() } else { format!("{n} games") };
-    let left = games.len() - mine.len();
-    let mut say = format!("Steam is updating {} in the background.", count(mine.len()));
-    if left > 0 {
-        say.push_str(&format!(" {} more belong to other Steam accounts and update while one of those is signed in.", count(left)));
+    let name = |a: &steam::Account| if a.persona.is_empty() { a.account_name.clone() } else { a.persona.clone() };
+    // say what Steam did, not what it was asked to do
+    let mut say = if steam::update_started(&root, &first.apps, std::time::Duration::from_secs(60)) {
+        format!("Steam is updating {} in the background.", count(first.apps.len()))
+    } else {
+        format!("Steam is back in the tray but hasn't started updating {} yet. It starts once Steam has signed in.", count(first.apps.len()))
+    };
+    let home = accounts.iter().find(|a| Some(a.id32) == current).cloned();
+    if !rounds.is_empty() {
+        let more: usize = rounds.iter().map(|r| r.apps.len()).sum();
+        let who: Vec<String> = rounds.iter().map(|r| name(&r.acct)).collect();
+        say.push_str(&format!(" After that it signs in to {} for {} more", who.join(", then "), count(more)));
+        say.push_str(&home.as_ref().map(|h| format!(", and back to {} at the end.", name(h))).unwrap_or_else(|| ".".into()));
+    }
+    if !left.is_empty() {
+        say.push_str(&format!(" {} more need a Steam account nogames can't sign in to. Save its password on the Accounts page.", count(left.len())));
+    }
+    if !rounds.is_empty() || home.as_ref().is_some_and(|h| h.id32 != first.acct.id32) {
+        let app = app.clone();
+        std::thread::spawn(move || steam_update_rest(&app, &root, turn, first, rounds, home));
     }
     Ok(say)
+}
+
+/// The rounds after the first: as each account's games finish, Steam restarts in the tray on the next account, and at
+/// the end on the one it started with. It stops when the user clicks Update again, or is using Steam (a game is
+/// running, or Steam is on an account this didn't put it on).
+fn steam_update_rest(app: &Arc<App>, root: &Path, turn: u64, first: Round, rest: Vec<Round>, home: Option<steam::Account>) {
+    use std::sync::atomic::Ordering;
+    let mut on = first;
+    let mut rest = rest.into_iter();
+    loop {
+        let done = steam::updates_done(root, &on.apps, std::time::Duration::from_secs(12 * 3600));
+        if !done || STEAM_ROUNDS.load(Ordering::SeqCst) != turn {
+            return;
+        }
+        let next = rest.next();
+        let to = match (&next, &home) {
+            (Some(r), _) => r.acct.clone(),
+            (None, Some(h)) if h.id32 != on.acct.id32 => h.clone(),
+            _ => return,
+        };
+        if steam::running_app() != 0 || steam::signed_in_as().is_some_and(|u| u != on.acct.id32) {
+            if next.is_some() {
+                app.emit("notice", "The rest of the Steam updates are waiting, since Steam is in use. Click Update all again when you're done.");
+            }
+            return;
+        }
+        steam::close(root);
+        if let Some(r) = &next {
+            steam::update_first(root, &r.apps);
+        }
+        if let Err(e) = signin::prepare(app, root, &to).and_then(|_| steam::start_hidden(root)) {
+            app.emit("notice", e);
+            return;
+        }
+        match next {
+            Some(r) => on = r,
+            None => return,
+        }
+    }
 }
 
 #[tauri::command]

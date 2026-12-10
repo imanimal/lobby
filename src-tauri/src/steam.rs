@@ -807,26 +807,78 @@ fn skip_chooser(root: &Path) {
     }
 }
 
-/// Sets games to update as soon as Steam starts (Steam's "High priority" update setting), so their updates skip
-/// Steam's schedule for games not played lately. Steam rewrites these files while it runs, so Steam has to be closed.
-/// Returns how many games are set.
+/// Sets games to update as soon as Steam starts. Steam puts off the update of a game not played lately, by hours or
+/// days: the manifest's `ScheduledAutoUpdate` is the time it will start, and Steam starts it the moment that time has
+/// passed. So this moves the time into the past. It also sets Steam's "High priority" (`AutoUpdateBehavior` 2), which
+/// by itself only puts the game ahead of other downloads. Steam rewrites these files while it runs, so Steam has to
+/// be closed. Returns how many games are set.
 pub fn update_first(root: &Path, appids: &[u32]) -> usize {
+    let due = (crate::model::now() - 600).to_string();
     let mut n = 0;
     for lib in libraries(root) {
         for a in appids {
             let path = lib.join("steamapps").join(format!("appmanifest_{a}.acf"));
             let Some(mut v) = std::fs::read_to_string(&path).ok().and_then(|t| vdf::parse(&t)) else { continue };
             let Some(state) = v.get_mut("AppState") else { continue };
-            if state.str("AutoUpdateBehavior") != Some("2") {
-                state.set("AutoUpdateBehavior", "2");
-                if std::fs::write(&path, vdf::write(&v)).is_err() {
-                    continue;
-                }
+            state.set("AutoUpdateBehavior", "2");
+            state.set("ScheduledAutoUpdate", &due);
+            if std::fs::write(&path, vdf::write(&v)).is_ok() {
+                n += 1;
             }
-            n += 1;
         }
     }
     n
+}
+
+/// Waits until Steam has started updating one of these games, or has already finished one. False when `limit` passes
+/// first.
+pub fn update_started(root: &Path, appids: &[u32], limit: Duration) -> bool {
+    // update running or started, or no update needed any more
+    wait_flags(root, appids, limit, |flags| flags.iter().any(|f| f.is_some_and(|f| f & (256 | 1024) != 0 || f & 2 == 0)))
+}
+
+/// Waits until none of these games has an update waiting or running (a game that's gone counts as done). False when
+/// `limit` passes first.
+pub fn updates_done(root: &Path, appids: &[u32], limit: Duration) -> bool {
+    wait_flags(root, appids, limit, |flags| flags.iter().all(|f| f.map_or(true, |f| f & (2 | 256 | 1024) == 0)))
+}
+
+/// Waits until `ok` holds for these games' state flags (None: no manifest). Steam writes a game's manifest as its
+/// update starts and as it ends, so this follows the library folders instead of asking on a timer.
+fn wait_flags(root: &Path, appids: &[u32], limit: Duration, ok: impl Fn(&[Option<u32>]) -> bool) -> bool {
+    use notify::{RecursiveMode, Watcher};
+    let dirs: Vec<PathBuf> = libraries(root).into_iter().map(|l| l.join("steamapps")).collect();
+    let now = || {
+        let flags: Vec<Option<u32>> = appids
+            .iter()
+            .map(|a| {
+                dirs.iter().find_map(|d| {
+                    let text = std::fs::read_to_string(d.join(format!("appmanifest_{a}.acf"))).ok()?;
+                    vdf::parse(&text)?.get("AppState")?.num("StateFlags")
+                })
+            })
+            .collect();
+        ok(&flags)
+    };
+    let (tx, rx) = std::sync::mpsc::channel::<()>();
+    let Ok(mut watcher) = notify::recommended_watcher(move |_| {
+        let _ = tx.send(());
+    }) else {
+        return now();
+    };
+    for d in &dirs {
+        let _ = watcher.watch(d, RecursiveMode::NonRecursive);
+    }
+    let end = Instant::now() + limit;
+    loop {
+        if now() {
+            return true;
+        }
+        let left = end.saturating_duration_since(Instant::now());
+        if left.is_zero() || rx.recv_timeout(left).is_err() {
+            return now();
+        }
+    }
 }
 
 /// Tells Steam which saved account to sign in with when it next starts.
