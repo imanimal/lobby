@@ -1,8 +1,8 @@
 // Dialogs opened from anywhere (a card's menu, the game page, the sidebar): one at a time, drawn by <DialogHost />.
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { open as pickFile } from "@tauri-apps/plugin-dialog";
-import { api, artUrl, displayName, errorText, type Candidate, type EpicInstallInfo, type Game } from "../lib/api";
-import { cell, installing, library, play, setUser } from "../lib/store";
+import { api, artUrl, displayName, errorText, type Candidate, type EpicInstallInfo, type Game, type SteamAccount, type SteamGuard } from "../lib/api";
+import { cell, installing, library, play, setUser, steamGuard } from "../lib/store";
 import { defaultWay, playWays } from "../lib/games";
 import { Button, Checkbox, Confirm, Dialog, Empty, Row, Segmented, Select, Spinner, TextField, formatBytes, useBusy } from "../ui/kit";
 import { Icon } from "../ui/Icon";
@@ -13,7 +13,7 @@ const shown = cell<ReactNode>(null);
 export const closeDialog = () => shown.set(null);
 export function DialogHost() {
   const epic = installing.use();
-  return <>{shown.use()}{epic && <EpicInstallDialog key={epic} id={epic} />}</>;
+  return <>{shown.use()}{epic && <EpicInstallDialog key={epic} id={epic} />}<SteamGuardDialog /></>;
 }
 
 export function askRemove(g: Game) {
@@ -25,10 +25,85 @@ export function askRemove(g: Game) {
   );
 }
 
+export const askSteamPassword = (a: SteamAccount) => shown.set(<PasswordDialog a={a} />);
 export const editArt = (g: Game) => shown.set(<ArtDialog id={g.id} />);
 export const editCollections = (g: Game) => shown.set(<CollectionsDialog id={g.id} />);
 export const editLaunch = (g: Game) => shown.set(<LaunchDialog id={g.id} />);
 export const addGames = () => shown.set(<AddGamesDialog />);
+
+/** A Steam account's password, checked with Steam and kept in Windows Credential Manager. Cancel stops the check. */
+function PasswordDialog({ a }: { a: SteamAccount }) {
+  const [pw, setPw] = useState("");
+  const [busy, run] = useBusy();
+  const gone = useRef(false);
+  const cancel = () => {
+    gone.current = true;
+    if (busy) void api.steamSwitchStop().catch(() => {});
+    closeDialog();
+  };
+  const save = () => run(async () => {
+    try {
+      const said = await api.steamPasswordSave(a.id64, pw);
+      toast(said, "info");
+      if (!gone.current) closeDialog();
+    } catch (e) { toast(errorText(e), true); }
+  });
+  return (
+    <Dialog title={`Password for ${a.persona}`} icon="key" onClose={cancel} size="sm" footer={<>
+      <Button variant="ghost" onClick={cancel}>Cancel</Button>
+      <Button variant="primary" busy={busy} disabled={!pw} onClick={() => void save()}>Save</Button>
+    </>}>
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); if (pw && !busy) void save(); }}>
+        <p>nogames checks it with Steam and keeps it in Windows Credential Manager. After Steam signs {a.accountName} out, nogames signs it back in with this, and you don't type anything.</p>
+        <TextField type="password" value={pw} onChange={setPw} placeholder={`Steam password for ${a.accountName}`} autoFocus disabled={busy} />
+      </form>
+    </Dialog>
+  );
+}
+
+function guardText(g: SteamGuard) {
+  const has = (k: string) => g.kinds.includes(k);
+  if (has("approve")) return has("code") ? "Approve the sign-in in the Steam app on your phone, or type the code it shows." : "Approve the sign-in in the Steam app on your phone.";
+  if (has("code")) return "Type the code from the Steam app on your phone.";
+  if (has("email")) return "Type the code Steam just emailed you.";
+  if (has("email-link")) return "Open the link in the email Steam just sent you.";
+  return "Steam wants you to confirm this sign-in.";
+}
+
+/** Steam Guard's step of a sign-in nogames makes with a saved password. It goes once Steam takes the sign-in; Cancel
+ * drops the sign-in at once. */
+function SteamGuardDialog() {
+  const g = steamGuard.use();
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState(false);
+  useEffect(() => {
+    setSent(false);
+    if (!g || g.wrong) setCode("");
+  }, [g]);
+  if (!g) return null;
+  const typed = g.kinds.includes("email") || g.kinds.includes("code");
+  const cancel = () => {
+    steamGuard.set(null);
+    void api.steamSwitchStop().catch(() => {});
+  };
+  const send = () => {
+    if (!code.trim() || sent) return;
+    setSent(true);
+    void api.steamGuardCode(code.trim()).catch((e) => { setSent(false); toast(errorText(e), true); });
+  };
+  return (
+    <Dialog title={`Steam Guard for ${g.persona}`} icon="shield" onClose={cancel} size="sm" footer={<>
+      <Button variant="ghost" onClick={cancel}>Cancel</Button>
+      {typed && <Button variant="primary" busy={sent} disabled={!code.trim()} onClick={send}>Sign in</Button>}
+    </>}>
+      <form className="stack" onSubmit={(e) => { e.preventDefault(); send(); }}>
+        <p>{guardText(g)}</p>
+        {g.wrong && <p className="hint">That code didn't work. Check it and try again.</p>}
+        {typed && <TextField value={code} onChange={setCode} placeholder="Code" mono autoFocus />}
+      </form>
+    </Dialog>
+  );
+}
 
 const KINDS = [
   { value: "cover", label: "Cover", hint: "The tall picture on the card (600 by 900 works best)" },

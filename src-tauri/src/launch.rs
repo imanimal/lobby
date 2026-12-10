@@ -79,32 +79,38 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
             Launch::Steam(appid) => {
                 let root = app.scan.read().unwrap().steam_root.clone().ok_or("Steam isn't installed.")?;
                 let account = pick_account(app, &game.owners, how.account.as_deref().or(user.account.as_deref()));
-                if let Some(acct) = account {
-                    let want = acct.id32;
-                    let current = steam::signed_in_as();
-                    let needs = match current {
-                        Some(cur) => cur != want,
-                        None => !steam::auto_login_user().eq_ignore_ascii_case(&acct.account_name),
+                let mut started = false;
+                if let Some(acct) = account.filter(|a| steam::signed_in_as() != Some(a.id32)) {
+                    app.emit("launching", serde_json::json!({ "id": id, "step": "switch", "account": acct.persona }));
+                    // Steam starts the game itself as soon as it has signed in
+                    let then = match &choice {
+                        None => steam::applaunch(*appid, &user.args),
+                        Some(c) if c.is_vr() => vec!["--".to_string(), format!("steam://launch/{appid}/{}", c.kind)],
+                        Some(_) => Vec::new(),
                     };
-                    if needs {
-                        app.emit("launching", serde_json::json!({ "id": id, "step": "switch", "account": acct.persona }));
-                        steam::switch_to(&root, &acct)?;
-                        // a Steam that just signed in loads for a moment before it takes a launch
-                        std::thread::sleep(Duration::from_secs(4));
+                    let signed = crate::signin::switch(app, &root, &acct, &then);
+                    app.assemble();
+                    if !signed? {
+                        // stopped, or Steam was closed: nothing starts
+                        app.emit("launching", serde_json::json!({ "id": id, "step": "done" }));
+                        return Ok(());
                     }
+                    started = !then.is_empty();
                 }
                 app.emit("launching", serde_json::json!({ "id": id, "step": "steam" }));
-                if let Some(c) = &choice {
-                    // started straight from its folder, Steam's own launch options don't come along: add them here
-                    let dir = found.dir.clone().ok_or("nogames doesn't know where it's installed.")?;
-                    let args = [steam::own_args(&game.steam_args), user.args.clone()].into_iter().filter(|a| !a.trim().is_empty()).collect::<Vec<_>>().join(" ");
-                    if let Some(proc) = steam::launch_choice(&root, *appid, c, &dir, &args)? {
-                        let app2 = app.clone();
-                        let id2 = id.to_string();
-                        std::thread::spawn(move || follow(&app2, &id2, Some(&dir), Some(proc)));
+                if !started {
+                    if let Some(c) = &choice {
+                        // started straight from its folder, Steam's own launch options don't come along: add them here
+                        let dir = found.dir.clone().ok_or("nogames doesn't know where it's installed.")?;
+                        let args = [steam::own_args(&game.steam_args), user.args.clone()].into_iter().filter(|a| !a.trim().is_empty()).collect::<Vec<_>>().join(" ");
+                        if let Some(proc) = steam::launch_choice(&root, *appid, c, &dir, &args)? {
+                            let app2 = app.clone();
+                            let id2 = id.to_string();
+                            std::thread::spawn(move || follow(&app2, &id2, Some(&dir), Some(proc)));
+                        }
+                    } else {
+                        steam::launch(&root, *appid, &user.args)?;
                     }
-                } else {
-                    steam::launch(&root, *appid, &user.args)?;
                 }
                 tracked_dir = None; // Steam says when its games run
             }
@@ -150,7 +156,7 @@ fn pick_account(app: &App, owners: &[String], want: Option<&str>) -> Option<stea
         }
     }
     let mut owning: Vec<&steam::Account> = accounts.iter().filter(|a| owners.contains(&a.id64)).collect();
-    owning.sort_by_key(|a| (std::cmp::Reverse(a.remembered), std::cmp::Reverse(a.timestamp.unwrap_or(0))));
+    owning.sort_by_key(|a| (std::cmp::Reverse(crate::signin::ready(a)), std::cmp::Reverse(a.timestamp.unwrap_or(0))));
     owning.first().map(|a| (*a).clone())
 }
 
@@ -285,7 +291,7 @@ pub fn watch_steam(app: Arc<App>) {
 }
 
 /// Watches Steam's library folders and Epic's manifests, so installs, updates and download progress show as they
-/// happen. Changes come in bursts; one re-read follows each burst.
+/// happen, and Steam's local.vdf, where it saves sign-ins. Changes come in bursts; one re-read follows each burst.
 pub fn watch_files(app: Arc<App>) {
     use notify::{RecursiveMode, Watcher};
     let (tx, rx) = std::sync::mpsc::channel::<PathBuf>();
@@ -304,24 +310,35 @@ pub fn watch_files(app: Arc<App>) {
         let _ = watcher.watch(&l.join("steamapps"), RecursiveMode::NonRecursive);
     }
     let _ = watcher.watch(&crate::sources::epic_manifests(), RecursiveMode::NonRecursive);
+    if let Some(dir) = crate::signin::local_vdf().and_then(|p| p.parent().map(Path::to_path_buf)) {
+        let _ = watcher.watch(&dir, RecursiveMode::NonRecursive);
+    }
     std::thread::spawn(move || {
         let _keep = watcher;
         while let Ok(p) = rx.recv() {
-            if !is_epic(&p) && !is_acf(&p) {
+            if !is_epic(&p) && !is_acf(&p) && !is_local_vdf(&p) {
                 continue;
             }
             let mut full = is_epic(&p);
+            let mut signins = is_local_vdf(&p);
             // let the burst finish
             while let Ok(p) = rx.recv_timeout(Duration::from_millis(400)) {
                 full |= is_epic(&p);
+                signins |= is_local_vdf(&p);
             }
             if full {
                 app.full_scan();
+            } else if signins {
+                crate::signin::steam_wrote(&app);
             } else {
                 app.assemble();
             }
         }
     });
+}
+
+fn is_local_vdf(p: &Path) -> bool {
+    p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("local.vdf"))
 }
 
 fn is_acf(p: &Path) -> bool {

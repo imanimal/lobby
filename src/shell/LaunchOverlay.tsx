@@ -2,13 +2,15 @@
 // (signing Steam in to another account takes a few seconds). It goes once the launcher has the game.
 import { useEffect, useState } from "react";
 import { displayName } from "../lib/api";
-import { gameById, go, launching } from "../lib/store";
+import { gameById, go, launching, steamGuard, stopSwitch } from "../lib/store";
 import { GameArt } from "../ui/GameArt";
 import { stepText } from "../ui/PlayButton";
 import { menuHandler } from "../ui/ContextMenu";
 
 export function LaunchOverlay() {
   const l = launching.use();
+  // Steam Guard's box sits under this, so this steps aside while it asks
+  const guard = steamGuard.use();
   const [shown, setShown] = useState(l);
   const [leaving, setLeaving] = useState(false);
   useEffect(() => {
@@ -25,10 +27,11 @@ export function LaunchOverlay() {
     return () => window.clearTimeout(t);
   }, [l]);
   const g = shown ? gameById(shown.id) : null;
-  if (!shown || !g) return null;
+  if (!shown || !g || guard) return null;
   return (
     <div className={`launch${leaving ? " out" : ""}`} role="status" aria-live="polite" onClick={() => launching.set(null)}
       onContextMenu={menuHandler(() => [
+        shown.step === "switch" && { label: "Stop signing in", icon: "x", onClick: () => { stopSwitch(); launching.set(null); } },
         { label: "Hide this", icon: "hide", onClick: () => launching.set(null) },
         { label: "Open its page", icon: "info", onClick: () => { launching.set(null); go({ view: "game", id: g.id }); } },
       ])}>

@@ -20,12 +20,13 @@ nogames puts every game on this PC in one window, whichever launcher or Steam ac
 - The Storage page shows each drive's space, every game by size or by when you last played it, and the caches you can clear in one go.
 - It sits in the tray, starts with Windows, and Ctrl+Alt+G brings it up over a game.
 - Right-click Play to pick how a game starts: Steam's own choices like VR or desktop mode, with or without mods, or as another Steam account. Launch options are set there too, and the ones you set in Steam still apply.
+- nogames keeps a copy of each Steam account's sign-in, and you can save an account's password on the Accounts page, so switching works even after Steam signs an account out. Both stay in Windows Credential Manager on this PC, and right-clicking the account takes them out.
 - Four looks: Dot Matrix (the default), Gradient (a slow moving background in the colours of the game you point at), New Eridu, and Pocket.
 - Drop a picture on a game (a file, or one dragged out of a web page) to make it the cover or banner. Ctrl+V does the same with a copied one.
 
 ## Limits
 
-- Steam games only run while Steam is signed in, so nogames keeps Steam in the tray. Update all restarts it there with no window and the waiting games set to update right away (Steam's high priority setting). An account whose saved sign-in has run out still has to sign in to Steam once.
+- Steam games only run while Steam is signed in, so nogames keeps Steam in the tray. Update all restarts it there with no window and the waiting games set to update right away (Steam's high priority setting). An account whose sign-in has run out needs its password, saved in nogames or typed into Steam, and Steam Guard may ask for a code the first time nogames uses a saved password.
 - Signed in to Epic, nogames installs, updates, and starts Epic games without the Epic launcher, but you still buy them on Epic's site or in its launcher. Signed out, the Epic launcher opens as before. The other launchers still open to update their own games.
 - After nogames updates an Epic game, the Epic launcher still lists the old version, so if you open it, it may update that game again. Games nogames installs don't show in the Epic launcher at all.
 - Saves that the Epic launcher syncs to Epic's cloud aren't synced when nogames starts the game. Saves a game syncs by itself are fine.

@@ -3,7 +3,7 @@
 //!
 //! Switching works like signing in by hand with "Remember me" ticked: Steam is told which saved account to sign in
 //! with next (AutoLoginUser in the registry, the account marked most recent in loginusers.vdf), then restarted.
-//! An account whose password Steam doesn't remember gets Steam's own sign-in box.
+//! signin.rs gets the account's sign-in ready first, and an account with none gets Steam's own sign-in box.
 
 use crate::model::Status;
 use crate::vdf::{self, Bin, Vdf};
@@ -172,6 +172,7 @@ pub struct Account {
     pub id32: u32,
     pub account_name: String,
     pub persona: String,
+    /// Steam can sign in to it without asking for the password: it's remembered and Steam still has its sign-in.
     pub remembered: bool,
     pub timestamp: Option<i64>,
 }
@@ -180,14 +181,17 @@ pub fn accounts(root: &Path) -> Vec<Account> {
     let mut out = Vec::new();
     let Some(v) = std::fs::read_to_string(root.join("config").join("loginusers.vdf")).ok().and_then(|t| vdf::parse(&t)) else { return out };
     let Some(users) = v.get("users") else { return out };
+    let names: Vec<&str> = users.entries().iter().filter_map(|(_, u)| u.str("AccountName")).collect();
+    let live = crate::signin::steam_keeps(&names);
     for (id64, u) in users.entries() {
         let Some(id32) = id32_of(id64) else { continue };
+        let account_name = u.str("AccountName").unwrap_or_default().to_string();
         out.push(Account {
             id64: id64.clone(),
             id32,
-            account_name: u.str("AccountName").unwrap_or_default().to_string(),
+            remembered: u.str("RememberPassword") == Some("1") && live.contains(&account_name.to_lowercase()),
+            account_name,
             persona: u.str("PersonaName").unwrap_or_default().to_string(),
-            remembered: u.str("RememberPassword") == Some("1"),
             timestamp: u.num("Timestamp").or_else(|| u.num("timestamp")),
         });
     }
@@ -598,20 +602,40 @@ pub fn open_url(url: &str) -> Result<(), String> {
     crate::win::shell_start(url, "", None).map(|_| ())
 }
 
+/// What goes on Steam's command line to start an app, with `args` for the game.
+pub fn applaunch(appid: u32, args: &str) -> Vec<String> {
+    let mut out = vec!["-applaunch".to_string(), appid.to_string()];
+    out.extend(split_args(args));
+    out
+}
+
 /// Starts an app. Steam starts first when it isn't running; `args` go to the game.
 pub fn launch(root: &Path, appid: u32, args: &str) -> Result<(), String> {
-    let args = split_args(args);
+    let cmd = applaunch(appid, args);
     if signed_in_as().is_some() {
-        return Command::new(exe(root)).arg("-applaunch").arg(appid.to_string()).args(&args).spawn().map(|_| ()).map_err(|e| e.to_string());
+        return Command::new(exe(root)).args(&cmd).spawn().map(|_| ()).map_err(|e| e.to_string());
     }
-    if args.is_empty() {
+    if !steam_running() {
+        // a Steam that starts with the game on its command line starts it as soon as it has signed in
+        return start(root, &cmd).map(|_| ());
+    }
+    if args.trim().is_empty() {
         return open_url(&format!("steam://rungameid/{appid}"));
     }
-    // a Steam that is still signing in drops -applaunch, so start it and wait for the sign-in first
-    start_hidden(root)?;
-    wait_signed_in(None, Duration::from_secs(120))?;
+    // a Steam that is still signing in drops -applaunch, so wait for the sign-in first
+    signed_in(root)?;
     std::thread::sleep(Duration::from_secs(3));
-    Command::new(exe(root)).arg("-applaunch").arg(appid.to_string()).args(&args).spawn().map(|_| ()).map_err(|e| e.to_string())
+    Command::new(exe(root)).args(&cmd).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Starts Steam when it isn't running, and waits until it has signed in to any account.
+fn signed_in(root: &Path) -> Result<(), String> {
+    let proc = if steam_running() { None } else { start(root, &[])? };
+    match wait_sign_in(root, None, proc, None, false, Duration::from_secs(300)) {
+        Wait::Signed => Ok(()),
+        Wait::Closed => Err("Steam closed before it signed in.".into()),
+        _ => Err("Steam didn't finish signing in.".into()),
+    }
 }
 
 /// The part of Steam's own launch options that is arguments for the game: what follows %command%, or all of it.
@@ -632,8 +656,7 @@ pub fn launch_choice(root: &Path, appid: u32, c: &LaunchCfg, install: &Path, arg
     }
     // the game asks Steam who's signed in, so Steam has to be up first
     if signed_in_as().is_none() {
-        start_hidden(root)?;
-        wait_signed_in(None, Duration::from_secs(120))?;
+        signed_in(root)?;
     }
     let program = install.join(c.exe.replace('/', "\\"));
     if !program.exists() {
@@ -649,63 +672,125 @@ pub fn launch_choice(root: &Path, appid: u32, c: &LaunchCfg, install: &Path, arg
     }
 }
 
-/// Waits until Steam has an account signed in (`want`: that account).
-pub fn wait_signed_in(want: Option<u32>, limit: Duration) -> Result<(), String> {
-    let start = Instant::now();
+/// How a wait for Steam's sign-in ended.
+pub enum Wait {
+    Signed,
+    /// Steam closed. Closing Steam's sign-in box closes Steam too.
+    Closed,
+    Stopped,
+    /// Steam opened its sign-in box: it had no sign-in for the account, or turned down the one it had. Steam's reason.
+    Password(String),
+    TimedOut,
+}
+
+fn is_steam(pid: u32) -> bool {
+    pid != 0 && crate::win::process_path(pid).is_some_and(|p| p.file_name().is_some_and(|n| n.eq_ignore_ascii_case("steam.exe")))
+}
+
+fn steam_process() -> Option<crate::win::ProcWait> {
+    let (_, pid) = active();
+    if is_steam(pid) {
+        if let Some(w) = crate::win::ProcWait::open(pid) {
+            return Some(w);
+        }
+    }
+    crate::win::running("steam.exe").and_then(crate::win::ProcWait::open)
+}
+
+/// Waits for Steam to sign in (`want`: to that account), woken only by events: Steam's registry key (who's signed
+/// in), Steam's process ending, `stop`, and with `watch_box` its log folder, where steamui_login.txt says when Steam
+/// opens its sign-in box. `proc`: the Steam that nogames just started, else the one running.
+pub fn wait_sign_in(root: &Path, want: Option<u32>, proc: Option<crate::win::ProcWait>, stop: Option<&crate::win::Event>, watch_box: bool, limit: Duration) -> Wait {
+    use crate::win::{wait_any, DirWatch, KeyWatch};
+    let until = Instant::now() + limit;
+    let reg = KeyWatch::open(STEAM_KEY);
+    let logs = if watch_box { DirWatch::open(&root.join("logs")) } else { None };
+    let log = root.join("logs").join("steamui_login.txt");
+    let mut read = std::fs::metadata(&log).map(|m| m.len()).unwrap_or(0);
+    let mut proc = proc.or_else(steam_process);
     loop {
-        if let Some(u) = signed_in_as() {
-            if want.is_none_or(|w| w == u) {
-                return Ok(());
-            }
+        let (user, _) = active();
+        if user != 0 && want.is_none_or(|w| w == user) && steam_running() {
+            return Wait::Signed;
         }
-        let left = limit.saturating_sub(start.elapsed());
+        let Some(p) = proc.as_ref() else { return Wait::Closed };
+        if stop.is_some_and(|s| s.is_set()) {
+            return Wait::Stopped;
+        }
+        let left = until.saturating_duration_since(Instant::now());
         if left.is_zero() {
-            return Err(match want {
-                Some(_) => "Steam didn't sign in to that account. If Steam asks for the password, sign in there once with \"Remember me\" ticked.".into(),
-                None => "Steam didn't finish signing in.".into(),
-            });
+            return Wait::TimedOut;
         }
-        wait_key_change(&format!(r"{STEAM_KEY}\ActiveProcess"), left.min(Duration::from_secs(2)));
+        let mut handles = vec![p.handle()];
+        let mut slot = |h: Option<windows_sys::Win32::Foundation::HANDLE>| h.map(|h| {
+            handles.push(h);
+            handles.len() - 1
+        });
+        let at_stop = slot(stop.map(|s| s.handle()));
+        let at_reg = slot(reg.as_ref().map(|r| r.handle()));
+        let at_logs = slot(logs.as_ref().map(|l| l.handle()));
+        // without the registry watch nothing says when Steam signs in, so it looks again each second
+        let cap = if reg.is_some() { left } else { left.min(Duration::from_secs(1)) };
+        match wait_any(&handles, Some(cap)) {
+            // Steam ended. One that restarts itself to update comes back as a new process.
+            Some(0) => proc = steam_process(),
+            i if i.is_some() && i == at_stop => return Wait::Stopped,
+            i if i.is_some() && i == at_reg => {
+                if let Some(r) = &reg {
+                    r.arm();
+                }
+            }
+            i if i.is_some() && i == at_logs => {
+                if let Some(l) = &logs {
+                    l.arm();
+                }
+                if let Some(why) = login_box(&log, &mut read) {
+                    return Wait::Password(why);
+                }
+            }
+            _ => {}
+        }
     }
 }
 
-/// Blocks until something under the HKCU key changes, or `limit` passes.
-fn wait_key_change(key: &str, limit: Duration) {
-    use windows_sys::Win32::System::Registry::*;
-    use windows_sys::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
-    unsafe {
-        let mut h: HKEY = std::ptr::null_mut();
-        let k = crate::win::wide(key);
-        if RegOpenKeyExW(HKEY_CURRENT_USER, k.as_ptr(), 0, KEY_NOTIFY, &mut h) != 0 {
-            std::thread::sleep(limit.min(Duration::from_millis(500)));
-            return;
-        }
-        let ev = CreateEventW(std::ptr::null(), 0, 0, std::ptr::null());
-        if RegNotifyChangeKeyValue(h, 1, REG_NOTIFY_CHANGE_LAST_SET | REG_NOTIFY_CHANGE_NAME, ev, 1) == 0 {
-            WaitForSingleObject(ev, limit.as_millis() as u32);
-        }
-        windows_sys::Win32::Foundation::CloseHandle(ev);
-        RegCloseKey(h);
+/// Reads what Steam added to steamui_login.txt since `read`. When the newest sign-in state is WaitingForCredentials
+/// (its sign-in box is up), returns Steam's reason for it.
+fn login_box(log: &Path, read: &mut u64) -> Option<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(log).ok()?;
+    let len = f.metadata().ok()?.len();
+    if len < *read {
+        // Steam started a new log
+        *read = 0;
     }
+    f.seek(SeekFrom::Start(*read)).ok()?;
+    let mut buf = Vec::new();
+    f.read_to_end(&mut buf).ok()?;
+    // only whole lines: the rest is read once Steam finishes writing it
+    let end = buf.iter().rposition(|&b| b == b'\n')? + 1;
+    *read += end as u64;
+    let text = String::from_utf8_lossy(&buf[..end]);
+    let state = text.lines().filter_map(|l| l.split_once("SetLoginState: ").map(|(_, s)| s.trim().to_string())).last()?;
+    let (name, why) = state.split_once(" - ").unwrap_or((state.as_str(), ""));
+    (name == "WaitingForCredentials").then(|| why.to_string())
 }
 
-/// Signs Steam in to a saved account: tells Steam which account to use, restarts it and waits for the sign-in.
-pub fn switch_to(root: &Path, acct: &Account) -> Result<(), String> {
-    if signed_in_as() == Some(acct.id32) {
-        return Ok(());
-    }
-    sign_in_next(root, acct)?;
-    close(root);
-    start_hidden(root)?;
-    wait_signed_in(Some(acct.id32), Duration::from_secs(150))
-}
-
-/// Starts Steam in the tray with no window. A sign-in that has run out still shows Steam's sign-in box.
-pub fn start_hidden(root: &Path) -> Result<(), String> {
+/// Starts Steam in the tray with no window, with `extra` on its command line (a game to start once it has signed
+/// in). Returns Steam's process. A sign-in that stopped working shows Steam's sign-in box.
+pub fn start(root: &Path, extra: &[String]) -> Result<Option<crate::win::ProcWait>, String> {
     if !steam_running() {
         skip_chooser(root);
+        // left over when Steam was killed: it would read as signed in before Steam is
+        if let Ok(k) = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(format!(r"{STEAM_KEY}\ActiveProcess"), winreg::enums::KEY_SET_VALUE) {
+            let _ = k.set_value("ActiveUser", &0u32);
+        }
     }
-    Command::new(exe(root)).arg("-silent").spawn().map(|_| ()).map_err(|e| format!("Couldn't start Steam: {e}"))
+    let child = Command::new(exe(root)).arg("-silent").args(extra).spawn().map_err(|e| format!("Couldn't start Steam: {e}"))?;
+    Ok(crate::win::ProcWait::open(child.id()))
+}
+
+pub fn start_hidden(root: &Path) -> Result<(), String> {
+    start(root, &[]).map(|_| ())
 }
 
 /// Turns off Steam's "Ask which account to use each time Steam starts". With it on, every start shows an account
@@ -776,22 +861,22 @@ pub fn sign_in_next(root: &Path, acct: &Account) -> Result<(), String> {
     k.set_value("RememberPassword", &1u32).map_err(|e| e.to_string())
 }
 
-/// Closes Steam and waits for it to go (killing it after 30 seconds).
+/// Closes Steam the way its own Exit does, so it saves its files and finishes a cloud sync first, and waits on the
+/// process handles of Steam and its web helpers until they end. Kills Steam if it hasn't gone after 30 seconds.
 pub fn close(root: &Path) {
     let (_, pid) = active();
-    let pid = if pid != 0 && crate::win::process_path(pid).is_some() { Some(pid) } else { crate::win::running("steam.exe") };
+    let pid = if is_steam(pid) { Some(pid) } else { crate::win::running("steam.exe") };
     let Some(pid) = pid else { return };
-    let wait = crate::win::ProcWait::open(pid);
+    let Some(wait) = crate::win::ProcWait::open(pid) else { return };
+    let helpers: Vec<_> = crate::win::processes().into_iter().filter(|p| p.name.eq_ignore_ascii_case("steamwebhelper.exe")).filter_map(|p| crate::win::ProcWait::open(p.pid)).collect();
     let _ = Command::new(exe(root)).arg("-shutdown").spawn();
-    let gone = wait.as_ref().is_some_and(|w| w.wait(Some(Duration::from_secs(30))));
-    if !gone {
+    if !wait.wait(Some(Duration::from_secs(30))) {
         crate::win::kill(pid);
-        if let Some(w) = wait {
-            w.wait(Some(Duration::from_secs(5)));
-        }
+        wait.wait(Some(Duration::from_secs(5)));
     }
-    // Steam's helper processes linger a moment after the main one
-    std::thread::sleep(Duration::from_millis(800));
+    // the helpers end a moment after Steam
+    let handles: Vec<_> = helpers.iter().map(|h| h.handle()).collect();
+    crate::win::wait_all(&handles, Duration::from_secs(3));
 }
 
 #[cfg(test)]

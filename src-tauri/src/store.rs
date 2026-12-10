@@ -20,6 +20,8 @@ pub struct Saved {
     /// Measured folder sizes: install folder to (bytes, when measured).
     pub sizes: BTreeMap<String, (u64, i64)>,
     pub next_id: u64,
+    /// Steam accounts (lowercased names) whose sign-in the user took out of nogames, so it isn't copied again.
+    pub steam_not_kept: Vec<String>,
 }
 
 pub struct Store {

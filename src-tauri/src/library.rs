@@ -167,6 +167,8 @@ impl App {
             scan.candidates.retain(|c| !ids.contains(&c.id));
         }
         *self.scan.write().unwrap() = scan;
+        // keep the sign-ins Steam saved since the last look
+        crate::signin::capture(self);
         self.assemble();
         *self.scanning.lock().unwrap() = false;
     }
@@ -430,6 +432,7 @@ impl App {
         let scan = self.scan.read().unwrap();
         let games = self.games.read().unwrap().clone();
         let signed = steam::signed_in_as();
+        let not_kept = self.store.read(|d| d.steam_not_kept.clone());
         let accounts = scan
             .accounts
             .iter()
@@ -438,6 +441,11 @@ impl App {
                 account_name: a.account_name.clone(),
                 persona: if a.persona.is_empty() { a.account_name.clone() } else { a.persona.clone() },
                 remembered: a.remembered,
+                saved: match crate::signin::saved(&a.account_name) {
+                    "" if not_kept.iter().any(|n| n.eq_ignore_ascii_case(&a.account_name)) => "off",
+                    s => s,
+                }
+                .into(),
                 signed_in: signed == Some(a.id32),
                 last_login: a.timestamp,
                 has_avatar: scan.steam_root.as_ref().and_then(|r| steam::avatar(r, &a.id64)).is_some(),

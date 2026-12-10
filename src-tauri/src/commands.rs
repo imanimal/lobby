@@ -4,7 +4,7 @@ use crate::launch::PlayHow;
 use crate::library::App;
 use crate::model::{Added, BookmarkFolder, Candidate, Game, Library, Settings};
 use crate::sources::Launch;
-use crate::{art, browser, launch, legendary, steam, storage, win};
+use crate::{art, browser, launch, legendary, signin, steam, steam_auth, storage, win};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri::{AppHandle, Manager, State};
@@ -123,8 +123,12 @@ fn action_now(app: &Arc<App>, id: &str, action: &str) -> Res<()> {
         "install" if game.source == "epic" => legendary::install(app, id, epic_base(app)).map(|_| ()),
         "install" => {
             let appid = appid.ok_or("Only Steam games install from here.")?;
-            switch_for(app, &game.owners, game.user.account.as_deref())?;
-            steam::open_url(&format!("steam://install/{appid}"))
+            let url = format!("steam://install/{appid}");
+            // a Steam that has to sign in first opens the install once it has
+            match switch_for(app, &game.owners, game.user.account.as_deref(), &["--".into(), url.clone()])? {
+                Switched::No => steam::open_url(&url),
+                Switched::Yes | Switched::Stopped => Ok(()),
+            }
         }
         "uninstall" => steam::open_url(&format!("steam://uninstall/{}", appid.ok_or("Uninstall it in its own launcher.")?)),
         "verify" => steam::open_url(&format!("steam://validate/{}", appid.ok_or("Only Steam games verify from here.")?)),
@@ -189,15 +193,15 @@ fn steam_update_now(app: &App, ids: &[String]) -> Res<String> {
     let owns = |a: &steam::Account, g: &Game| g.owners.is_empty() || g.owners.contains(&a.id64);
     let pick = accounts
         .iter()
-        .filter(|a| a.remembered || Some(a.id32) == current)
+        .filter(|a| signin::ready(a) || Some(a.id32) == current)
         .max_by_key(|a| (games.iter().filter(|g| owns(a, g)).count(), Some(a.id32) == current))
         .filter(|a| games.iter().any(|g| owns(a, g)))
-        .ok_or("None of these games belong to a Steam account with a saved sign-in. Sign in to that account in Steam once, with Remember me ticked.")?;
+        .ok_or("None of these games belong to a Steam account nogames can sign in to. Save its password on the Accounts page, or sign in to it in Steam once with Remember me ticked.")?;
     let mine: Vec<u32> = games.iter().filter(|g| owns(pick, g)).filter_map(|g| g.steam_app).collect();
     steam::close(&root);
     steam::update_first(&root, &mine);
     if Some(pick.id32) != current {
-        steam::sign_in_next(&root, pick)?;
+        signin::prepare(app, &root, pick)?;
     }
     steam::start_hidden(&root)?;
     let count = |n: usize| if n == 1 { "1 game".to_string() } else { format!("{n} games") };
@@ -304,24 +308,38 @@ pub fn disk_free(path: String) -> Res<u64> {
     win::free_space(Path::new(&path)).ok_or_else(|| "Windows couldn't say how much space is free there.".into())
 }
 
-/// Signs Steam in to an account that owns the game, when the signed-in one doesn't.
-fn switch_for(app: &App, owners: &[String], want: Option<&str>) -> Res<()> {
+enum Switched {
+    /// Steam was signed in to the right account already.
+    No,
+    /// Steam signed in to another account and took `then` along.
+    Yes,
+    /// The user stopped it, or closed Steam first.
+    Stopped,
+}
+
+/// Signs Steam in to an account that owns the game, when the signed-in one doesn't. `then` goes on Steam's command
+/// line when it switches.
+fn switch_for(app: &App, owners: &[String], want: Option<&str>, then: &[String]) -> Res<Switched> {
     let (root, accounts) = {
         let s = app.scan.read().unwrap();
         (s.steam_root.clone(), s.accounts.clone())
     };
     let Some(root) = root else { return Err("Steam isn't installed.".into()) };
     let current = steam::signed_in_as();
-    if let Some(w) = want.and_then(|w| accounts.iter().find(|a| a.id64 == w)) {
-        return if current == Some(w.id32) { Ok(()) } else { steam::switch_to(&root, w) };
+    let pick = match want.and_then(|w| accounts.iter().find(|a| a.id64 == w)) {
+        Some(w) => w,
+        None if owners.is_empty() || accounts.iter().any(|a| Some(a.id32) == current && owners.contains(&a.id64)) => return Ok(Switched::No),
+        None => match accounts.iter().filter(|a| owners.contains(&a.id64)).max_by_key(|a| (signin::ready(a), a.timestamp.unwrap_or(0))) {
+            Some(a) => a,
+            None => return Ok(Switched::No),
+        },
+    };
+    if current == Some(pick.id32) {
+        return Ok(Switched::No);
     }
-    if owners.is_empty() || accounts.iter().any(|a| Some(a.id32) == current && owners.contains(&a.id64)) {
-        return Ok(());
-    }
-    if let Some(a) = accounts.iter().filter(|a| owners.contains(&a.id64)).max_by_key(|a| (a.remembered, a.timestamp.unwrap_or(0))) {
-        steam::switch_to(&root, a)?;
-    }
-    Ok(())
+    let signed = signin::switch(app, &root, pick, then);
+    app.assemble();
+    Ok(if signed? { Switched::Yes } else { Switched::Stopped })
 }
 
 /// A desktop shortcut that starts the game through Lobby (so the right Steam account signs in first).
@@ -412,17 +430,71 @@ pub fn game_art_reset(app: St, id: String, kind: Option<String>) {
     app.assemble();
 }
 
+fn steam_account(app: &App, id64: &str) -> Res<(PathBuf, steam::Account)> {
+    let s = app.scan.read().unwrap();
+    let root = s.steam_root.clone().ok_or("Steam isn't installed.")?;
+    let acct = s.accounts.iter().find(|x| x.id64 == id64).cloned().ok_or("Steam doesn't have that account saved.")?;
+    Ok((root, acct))
+}
+
+/// Signs Steam in to an account. False when the user stopped it or closed Steam first.
 #[tauri::command]
-pub async fn steam_switch(app: St<'_>, id64: String) -> Res<()> {
+pub async fn steam_switch(app: St<'_>, id64: String) -> Res<bool> {
     let a = app.inner().clone();
     blocking(move || {
-        let (root, acct) = {
-            let s = a.scan.read().unwrap();
-            (s.steam_root.clone(), s.accounts.iter().find(|x| x.id64 == id64).cloned())
-        };
-        let root = root.ok_or("Steam isn't installed.")?;
-        let acct = acct.ok_or("Steam doesn't have that account saved.")?;
-        steam::switch_to(&root, &acct)?;
+        let (root, acct) = steam_account(&a, &id64)?;
+        let signed = signin::switch(&a, &root, &acct, &[]);
+        a.assemble();
+        signed
+    })
+    .await
+}
+
+/// Stops the account switch or sign-in that's running. Its waits end at once.
+#[tauri::command]
+pub fn steam_switch_stop() {
+    signin::stop();
+}
+
+/// The Steam Guard code the user typed for the sign-in that's waiting for one.
+#[tauri::command]
+pub fn steam_guard_code(code: String) {
+    steam_auth::submit_code(&code);
+}
+
+/// Checks a Steam password with Steam and keeps it in Windows Credential Manager. Says what it did.
+#[tauri::command]
+pub async fn steam_password_save(app: St<'_>, id64: String, password: String) -> Res<String> {
+    let a = app.inner().clone();
+    blocking(move || {
+        let (_, acct) = steam_account(&a, &id64)?;
+        let said = signin::save_password(&a, &acct, &password);
+        a.assemble();
+        said
+    })
+    .await
+}
+
+/// Takes an account's saved password and sign-in out of nogames.
+#[tauri::command]
+pub async fn steam_sign_in_forget(app: St<'_>, id64: String) -> Res<()> {
+    let a = app.inner().clone();
+    blocking(move || {
+        let (_, acct) = steam_account(&a, &id64)?;
+        signin::forget(&a, &acct);
+        a.assemble();
+        Ok(())
+    })
+    .await
+}
+
+/// Lets nogames keep Steam's sign-in for an account again.
+#[tauri::command]
+pub async fn steam_sign_in_keep(app: St<'_>, id64: String) -> Res<()> {
+    let a = app.inner().clone();
+    blocking(move || {
+        let (_, acct) = steam_account(&a, &id64)?;
+        signin::keep(&a, &acct);
         a.assemble();
         Ok(())
     })

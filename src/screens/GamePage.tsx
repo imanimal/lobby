@@ -146,7 +146,7 @@ function About({ g }: { g: Game }) {
                 g.installed && { label: `Play as ${a.persona}`, icon: "play", onClick: () => void play(g, { account: a.id64 }) },
                 { label: "Play signs in to this one", checked: g.user.account === a.id64, onClick: () => void setUser(g, { account: g.user.account === a.id64 ? null : a.id64 }) },
                 "-",
-                ...accountMenu(a, (x) => void api.steamSwitch(x.id64).catch((e) => toast(errorText(e), true))),
+                ...accountMenu(a),
               ])}>
                 {a.hasAvatar ? <img src={artUrl("avatar", a.id64)} alt="" /> : <Icon name="user" />}
                 <span className="owner-n">{a.persona}</span>

@@ -7,8 +7,10 @@ mod launch;
 mod legendary;
 mod library;
 mod model;
+mod signin;
 mod sources;
 mod steam;
+mod steam_auth;
 mod storage;
 mod store;
 mod vdf;
@@ -267,6 +269,11 @@ pub fn run() {
             commands::game_art_set,
             commands::game_art_reset,
             commands::steam_switch,
+            commands::steam_switch_stop,
+            commands::steam_guard_code,
+            commands::steam_password_save,
+            commands::steam_sign_in_forget,
+            commands::steam_sign_in_keep,
             commands::steam_owned_fetch,
             commands::settings_get,
             commands::settings_set,

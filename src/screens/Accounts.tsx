@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { api, artUrl, errorText, openUrl, type SourceInfo } from "../lib/api";
 import { menuHandler } from "../ui/ContextMenu";
-import { accountMenu, copyItem, epicMenu, epicSignInMenu } from "./menus";
-import { epic, rescan, saveSettings, useEpic, useLibrary, useSettings } from "../lib/store";
+import { accountMenu, copyItem, epicMenu, epicSignInMenu, signInState, signsInAlone } from "./menus";
+import { epic, rescan, saveSettings, stopSwitch, switchSteam, switching, useEpic, useLibrary, useSettings } from "../lib/store";
 import { Badge, Button, Empty, Panel, TextField, timeAgo } from "../ui/kit";
 import { Icon } from "../ui/Icon";
 import { toast } from "../ui/toast";
@@ -12,15 +12,10 @@ import { toast } from "../ui/toast";
 export function Accounts() {
   const lib = useLibrary();
   const s = useSettings();
-  const [busy, setBusy] = useState<string | null>(null);
+  const busy = switching.use();
   const [key, setKey] = useState(s?.steamApiKey ?? "");
   const [fetching, setFetching] = useState(false);
   const accounts = lib?.accounts ?? [];
-  const switchTo = async (id64: string) => {
-    setBusy(id64);
-    try { await api.steamSwitch(id64); } catch (e) { toast(errorText(e), true); }
-    setBusy(null);
-  };
   const fetchOwned = async () => {
     setFetching(true);
     try {
@@ -37,20 +32,21 @@ export function Accounts() {
         {accounts.length === 0 ? <Empty icon="user" title="No Steam accounts">Sign in to Steam once and tick Remember me. nogames reads the accounts Steam saved.</Empty> : (
           <div className="acct-grid">
             {accounts.map((a) => (
-              <div key={a.id64} className={`acct${a.signedIn ? " on" : ""}`} onContextMenu={menuHandler(() => accountMenu(a, (x) => void switchTo(x.id64)))}>
+              <div key={a.id64} className={`acct${a.signedIn ? " on" : ""}`} onContextMenu={menuHandler(() => accountMenu(a))}>
                 <span className="acct-av">{a.hasAvatar ? <img src={artUrl("avatar", a.id64)} alt="" /> : <Icon name="user" />}</span>
                 <span className="acct-text">
                   <span className="acct-t">{a.persona}</span>
-                  <span className="acct-s">{a.accountName} · {a.games} games{a.lastLogin ? ` · signed in ${timeAgo(a.lastLogin)}` : ""}</span>
+                  <span className="acct-s">{busy === a.id64 ? "Signing Steam in…" : `${a.accountName} · ${a.games} games · ${signInState(a)}${a.lastLogin ? ` · signed in ${timeAgo(a.lastLogin)}` : ""}`}</span>
                 </span>
                 {a.signedIn ? <Badge tone="ok">Signed in</Badge>
-                  : <Button size="sm" busy={busy === a.id64} disabled={!!busy} onClick={() => void switchTo(a.id64)}
-                    title={a.remembered ? `Restart Steam signed in as ${a.persona}` : "Steam doesn't remember this one's password. Steam will ask for it once"}>Switch</Button>}
+                  : busy === a.id64 ? <Button size="sm" icon="x" onClick={stopSwitch} title="Stops waiting for Steam to sign in">Stop</Button>
+                  : <Button size="sm" disabled={!!busy} onClick={() => void switchSteam(a)}
+                    title={signsInAlone(a) ? `Restart Steam signed in as ${a.persona}` : "Steam asks for this one's password. Right-click to save it in nogames and skip that"}>Switch</Button>}
               </div>
             ))}
           </div>
         )}
-        <p className="hint">Play signs in to an account that owns the game by itself. Switching restarts Steam, which takes a few seconds.</p>
+        <p className="hint">Play signs in to an account that owns the game by itself. Right-click an account to save its password, and nogames can sign it in even after Steam signs it out. Saved passwords stay in Windows Credential Manager on this PC.</p>
       </Panel>
       <Epic />
       <Panel title="Games you own but haven't installed" icon="library">

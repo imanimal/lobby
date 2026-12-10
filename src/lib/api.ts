@@ -56,7 +56,12 @@ export interface Game {
   user: GameUser;
   artRev: number;
 }
-export interface SteamAccount { id64: string; accountName: string; persona: string; remembered: boolean; signedIn: boolean; lastLogin: number | null; hasAvatar: boolean; games: number }
+/** `remembered`: Steam can sign in to it by itself. `saved`: what nogames keeps for it in Windows Credential Manager
+ * ("off": the user took it out, so nogames doesn't copy Steam's sign-in for it). */
+export interface SteamAccount { id64: string; accountName: string; persona: string; remembered: boolean; saved: "password" | "sign-in" | "off" | ""; signedIn: boolean; lastLogin: number | null; hasAvatar: boolean; games: number }
+/** Steam Guard wants something before a sign-in goes through (the "steam-guard" event; null once it's over).
+ * `kinds`: "email" (a code Steam emailed), "code" (from the Steam app), "approve" (in the Steam app), "email-link". */
+export interface SteamGuard { id64: string; persona: string; kinds: string[]; wrong: boolean }
 export interface SourceInfo { id: string; name: string; found: boolean; games: number; exe: string | null }
 export interface Library { games: Game[]; accounts: SteamAccount[]; sources: SourceInfo[]; collections: string[] }
 export interface Running { id: string; since: number }
@@ -122,7 +127,14 @@ export const api = {
   setCollections: (list: string[]) => call<void>("collections_set", { list }),
   setArt: (id: string, kind: string, from: string) => call<void>("game_art_set", { id, kind, from }),
   resetArt: (id: string, kind?: string) => call<void>("game_art_reset", { id, kind }),
-  steamSwitch: (id64: string) => call<void>("steam_switch", { id64 }),
+  /** False when it was stopped or Steam was closed first. */
+  steamSwitch: (id64: string) => call<boolean>("steam_switch", { id64 }),
+  steamSwitchStop: () => call<void>("steam_switch_stop"),
+  steamGuardCode: (code: string) => call<void>("steam_guard_code", { code }),
+  /** Checks the password with Steam and keeps it. Says what it did. */
+  steamPasswordSave: (id64: string, password: string) => call<string>("steam_password_save", { id64, password }),
+  steamSignInForget: (id64: string) => call<void>("steam_sign_in_forget", { id64 }),
+  steamSignInKeep: (id64: string) => call<void>("steam_sign_in_keep", { id64 }),
   steamOwned: () => call<number>("steam_owned_fetch"),
   settings: () => call<Settings>("settings_get"),
   setSettings: (patch: Partial<Settings>) => call<Settings>("settings_set", { patch }),

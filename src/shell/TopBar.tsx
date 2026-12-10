@@ -1,17 +1,16 @@
 // The bar across the top: nogames' mark (Back once something is open), the search box, what's running or
 // downloading, the Steam account, the menu, and the window keys. The empty parts drag the window; a double-click there
 // maximises it.
-import { useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
-import { api, artUrl, displayName, errorText, type Game } from "../lib/api";
-import { gameById, go, play, rescan, rescanning, useLibrary, useRoute, useRunning } from "../lib/store";
+import { useRef, type MouseEvent as ReactMouseEvent } from "react";
+import { api, artUrl, displayName, type Game } from "../lib/api";
+import { gameById, go, play, rescan, rescanning, stopSwitch, switchSteam, switching, useLibrary, useRoute, useRunning } from "../lib/store";
 import { goBack, goHome } from "../ui/transition";
 import { windowAction } from "../lib/tauri";
 import { Icon } from "../ui/Icon";
 import { menuHandler, openMenu, type MenuEntry } from "../ui/ContextMenu";
-import { toast } from "../ui/toast";
 import { activeDownloads } from "../screens/Downloads";
 import { addGames } from "../screens/dialogs";
-import { gameMenu } from "../screens/menus";
+import { gameMenu, signsInAlone } from "../screens/menus";
 import { matches, query } from "../screens/Home";
 
 // the bar's empty parts and Back: the window's own keys, and the way back (a right-click in the search box stays the
@@ -126,23 +125,21 @@ function Ring({ value }: { value: number | null }) {
 /** The Steam account that's signed in. A click lists the others to switch to. */
 function Account() {
   const lib = useLibrary();
-  const [busy, setBusy] = useState<string | null>(null);
+  const switchingId = switching.use();
   const ref = useRef<HTMLButtonElement>(null);
   const accounts = lib?.accounts ?? [];
   if (!accounts.length) return null;
   const me = accounts.find((a) => a.signedIn);
-  const switchTo = async (id64: string, name: string) => {
-    setBusy(name);
-    try { await api.steamSwitch(id64); toast(`Steam is signed in as ${name}.`, "info"); } catch (e) { toast(errorText(e), true); }
-    setBusy(null);
-  };
+  const busy = switchingId ? accounts.find((a) => a.id64 === switchingId)?.persona ?? "another account" : null;
   const menu = () => {
     const items: MenuEntry[] = [
+      !!busy && { label: "Stop signing in", icon: "x", onClick: stopSwitch },
+      !!busy && "-",
       { header: "Steam accounts" },
       ...accounts.map((a) => ({
         label: a.persona, img: a.hasAvatar ? artUrl("avatar", a.id64) : undefined, icon: a.hasAvatar ? undefined : ("user" as const), checked: a.signedIn,
-        title: a.signedIn ? "Signed in now" : a.remembered ? `Sign Steam in as ${a.persona} (${a.games} games)` : `${a.persona} needs its password once in Steam`,
-        disabled: a.signedIn || !!busy, onClick: () => void switchTo(a.id64, a.persona),
+        title: a.signedIn ? "Signed in now" : signsInAlone(a) ? `Sign Steam in as ${a.persona} (${a.games} games)` : `Steam asks for the password of ${a.persona}. Save it on the Accounts page to skip that`,
+        disabled: a.signedIn || !!busy, onClick: () => void switchSteam(a),
       })),
       "-",
       { label: "Accounts and launchers", icon: "user", onClick: () => go("accounts") },

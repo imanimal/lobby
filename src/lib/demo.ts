@@ -41,8 +41,8 @@ const games: Game[] = [
 const library: Library = {
   games,
   accounts: [
-    { id64: "76561190000000001", accountName: "main_acct", persona: "Main", remembered: true, signedIn: true, lastLogin: now - 3600, hasAvatar: false, games: 9 },
-    { id64: "76561190000000002", accountName: "alt_acct", persona: "Alt", remembered: true, signedIn: false, lastLogin: now - 12 * day, hasAvatar: false, games: 4 },
+    { id64: "76561190000000001", accountName: "main_acct", persona: "Main", remembered: true, saved: "sign-in", signedIn: true, lastLogin: now - 3600, hasAvatar: false, games: 9 },
+    { id64: "76561190000000002", accountName: "alt_acct", persona: "Alt", remembered: false, saved: "password", signedIn: false, lastLogin: now - 12 * day, hasAvatar: false, games: 4 },
   ],
   sources: [
     { id: "steam", name: "Steam", found: true, games: 9, exe: "steam.exe" }, { id: "epic", name: "Epic Games", found: true, games: 1, exe: "com.epicgames.launcher://library" },
@@ -92,6 +92,8 @@ export async function demoCall(cmd: string, args?: Record<string, unknown>): Pro
     case "epic_sign_in_import": epicAccount = { ...epicAccount, signedIn: true, name: "Player", games: [games[6]!.id] }; return epicAccount;
     case "epic_sign_out": epicAccount = { ...epicAccount, signedIn: false, name: null, games: [] }; return epicAccount;
     case "epic_check": return "Your Epic games are up to date.";
+    case "steam_switch": return true;
+    case "steam_password_save": return "nogames saved the password for Alt.";
     case "epic_update": return "Updating 1 Epic game through legendary.";
     case "epic_install_info": return { dir: "D:\\Epic Games", download: 2_400_000_000, disk: 5_100_000_000 };
     case "epic_install": return "Installing it in D:\\Epic Games.";

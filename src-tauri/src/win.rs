@@ -97,6 +97,9 @@ impl ProcWait {
     pub fn from_raw(h: HANDLE) -> Option<Self> {
         (!h.is_null()).then_some(Self(h))
     }
+    pub fn handle(&self) -> HANDLE {
+        self.0
+    }
     /// Waits until the process ends; true when it did within `timeout` (None waits for ever).
     pub fn wait(&self, timeout: Option<Duration>) -> bool {
         let ms = timeout.map(|d| d.as_millis().min(u32::MAX as u128 - 1) as u32).unwrap_or(u32::MAX);
@@ -427,6 +430,229 @@ pub fn watch_hkcu(key: &'static str, f: impl Fn() + Send + 'static) {
             f();
         }
     });
+}
+
+// ── waiting on several things at once ──
+
+/// A Windows event object, to wait on together with other handles (a process, a registry key, a folder).
+pub struct Event(HANDLE);
+unsafe impl Send for Event {}
+unsafe impl Sync for Event {}
+impl Drop for Event {
+    fn drop(&mut self) {
+        unsafe { CloseHandle(self.0) };
+    }
+}
+impl Event {
+    /// `manual`: stays set until dropped; otherwise the wait that sees it clears it.
+    pub fn new(manual: bool) -> Self {
+        Self(unsafe { CreateEventW(null(), manual as i32, 0, null()) })
+    }
+    pub fn set(&self) {
+        unsafe { windows_sys::Win32::System::Threading::SetEvent(self.0) };
+    }
+    pub fn is_set(&self) -> bool {
+        unsafe { WaitForSingleObject(self.0, 0) == WAIT_OBJECT_0 }
+    }
+    pub fn handle(&self) -> HANDLE {
+        self.0
+    }
+}
+
+fn millis(limit: Option<Duration>) -> u32 {
+    limit.map_or(u32::MAX, |d| d.as_millis().min(u32::MAX as u128 - 1) as u32)
+}
+
+/// Waits until one of `handles` is signalled and returns its index, or None when `limit` passed first.
+pub fn wait_any(handles: &[HANDLE], limit: Option<Duration>) -> Option<usize> {
+    let r = unsafe { windows_sys::Win32::System::Threading::WaitForMultipleObjects(handles.len() as u32, handles.as_ptr(), 0, millis(limit)) };
+    ((r as usize) < handles.len()).then_some(r as usize)
+}
+
+/// Waits until every one of `handles` is signalled (at most 64), or `limit` passes.
+pub fn wait_all(handles: &[HANDLE], limit: Duration) -> bool {
+    if handles.is_empty() {
+        return true;
+    }
+    let n = handles.len().min(64);
+    unsafe { windows_sys::Win32::System::Threading::WaitForMultipleObjects(n as u32, handles.as_ptr(), 1, millis(Some(limit))) == WAIT_OBJECT_0 }
+}
+
+/// Signals when anything under HKCU\`key` changes. `arm` again after each signal, before reading the new values.
+pub struct KeyWatch {
+    key: windows_sys::Win32::System::Registry::HKEY,
+    ev: Event,
+}
+unsafe impl Send for KeyWatch {}
+impl Drop for KeyWatch {
+    fn drop(&mut self) {
+        unsafe { windows_sys::Win32::System::Registry::RegCloseKey(self.key) };
+    }
+}
+impl KeyWatch {
+    pub fn open(key: &str) -> Option<Self> {
+        use windows_sys::Win32::System::Registry::*;
+        let mut h: HKEY = null_mut();
+        if unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, wide(key).as_ptr(), 0, KEY_NOTIFY, &mut h) } != 0 {
+            return None;
+        }
+        let w = Self { key: h, ev: Event::new(false) };
+        w.arm().then_some(w)
+    }
+    pub fn arm(&self) -> bool {
+        use windows_sys::Win32::System::Registry::*;
+        unsafe { RegNotifyChangeKeyValue(self.key, 1, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, self.ev.handle(), 1) == 0 }
+    }
+    pub fn handle(&self) -> HANDLE {
+        self.ev.handle()
+    }
+}
+
+/// Signals when a file in a folder is written. `arm` again after each signal, before reading the files.
+pub struct DirWatch(HANDLE);
+unsafe impl Send for DirWatch {}
+impl Drop for DirWatch {
+    fn drop(&mut self) {
+        unsafe { windows_sys::Win32::Storage::FileSystem::FindCloseChangeNotification(self.0) };
+    }
+}
+impl DirWatch {
+    pub fn open(dir: &Path) -> Option<Self> {
+        use windows_sys::Win32::Storage::FileSystem::*;
+        let h = unsafe { FindFirstChangeNotificationW(wide(dir.as_os_str()).as_ptr(), 0, FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_SIZE | FILE_NOTIFY_CHANGE_FILE_NAME) };
+        (!h.is_null() && h as isize != -1).then_some(Self(h))
+    }
+    pub fn arm(&self) {
+        unsafe { windows_sys::Win32::Storage::FileSystem::FindNextChangeNotification(self.0) };
+    }
+    pub fn handle(&self) -> HANDLE {
+        self.0
+    }
+}
+
+// ── secrets ──
+
+fn blob(data: &[u8]) -> windows_sys::Win32::Security::Cryptography::CRYPT_INTEGER_BLOB {
+    windows_sys::Win32::Security::Cryptography::CRYPT_INTEGER_BLOB { cbData: data.len() as u32, pbData: data.as_ptr() as *mut u8 }
+}
+
+/// Encrypts `data` for this Windows user (DPAPI), bound to `entropy`, the way Steam keeps its sign-in tokens.
+pub fn protect(data: &[u8], entropy: &[u8], label: &str) -> Option<Vec<u8>> {
+    use windows_sys::Win32::Security::Cryptography::*;
+    let (input, extra) = (blob(data), blob(entropy));
+    let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: null_mut() };
+    unsafe {
+        if CryptProtectData(&input, wide(label).as_ptr(), &extra, null(), null(), CRYPTPROTECT_UI_FORBIDDEN, &mut out) == 0 {
+            return None;
+        }
+        let v = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
+        windows_sys::Win32::Foundation::LocalFree(out.pbData as _);
+        Some(v)
+    }
+}
+
+/// Decrypts what `protect` encrypted with the same `entropy`.
+pub fn unprotect(data: &[u8], entropy: &[u8]) -> Option<Vec<u8>> {
+    use windows_sys::Win32::Security::Cryptography::*;
+    let (input, extra) = (blob(data), blob(entropy));
+    let mut out = CRYPT_INTEGER_BLOB { cbData: 0, pbData: null_mut() };
+    unsafe {
+        if CryptUnprotectData(&input, null_mut(), &extra, null(), null(), CRYPTPROTECT_UI_FORBIDDEN, &mut out) == 0 {
+            return None;
+        }
+        let v = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
+        windows_sys::Win32::Foundation::LocalFree(out.pbData as _);
+        Some(v)
+    }
+}
+
+/// Saves a secret in Windows Credential Manager (a generic credential, kept on this PC only).
+pub fn cred_write(target: &str, user: &str, secret: &[u8]) -> Result<(), String> {
+    use windows_sys::Win32::Security::Credentials::*;
+    let (t, u) = (wide(target), wide(user));
+    unsafe {
+        let mut c: CREDENTIALW = std::mem::zeroed();
+        c.Type = CRED_TYPE_GENERIC;
+        c.TargetName = t.as_ptr() as *mut u16;
+        c.UserName = u.as_ptr() as *mut u16;
+        c.CredentialBlobSize = secret.len() as u32;
+        c.CredentialBlob = secret.as_ptr() as *mut u8;
+        c.Persist = CRED_PERSIST_LOCAL_MACHINE;
+        if CredWriteW(&c, 0) == 0 {
+            return Err(format!("Windows couldn't save it in Credential Manager: {}", std::io::Error::last_os_error()));
+        }
+    }
+    Ok(())
+}
+
+pub fn cred_read(target: &str) -> Option<Vec<u8>> {
+    use windows_sys::Win32::Security::Credentials::*;
+    unsafe {
+        let mut c: *mut CREDENTIALW = null_mut();
+        if CredReadW(wide(target).as_ptr(), CRED_TYPE_GENERIC, 0, &mut c) == 0 || c.is_null() {
+            return None;
+        }
+        let v = std::slice::from_raw_parts((*c).CredentialBlob, (*c).CredentialBlobSize as usize).to_vec();
+        CredFree(c as _);
+        Some(v)
+    }
+}
+
+pub fn cred_delete(target: &str) {
+    use windows_sys::Win32::Security::Credentials::*;
+    unsafe { CredDeleteW(wide(target).as_ptr(), CRED_TYPE_GENERIC, 0) };
+}
+
+/// The names of the saved credentials that match `filter` (a trailing * matches anything).
+pub fn cred_list(filter: &str) -> Vec<String> {
+    use windows_sys::Win32::Security::Credentials::*;
+    let mut out = Vec::new();
+    unsafe {
+        let mut n = 0u32;
+        let mut list: *mut *mut CREDENTIALW = null_mut();
+        if CredEnumerateW(wide(filter).as_ptr(), 0, &mut n, &mut list) == 0 || list.is_null() {
+            return out;
+        }
+        for i in 0..n as usize {
+            let c = *list.add(i);
+            if !c.is_null() && !(*c).TargetName.is_null() {
+                let p = (*c).TargetName;
+                let len = (0..).take_while(|&j| *p.add(j) != 0).count();
+                out.push(String::from_utf16_lossy(std::slice::from_raw_parts(p, len)));
+            }
+        }
+        CredFree(list as _);
+    }
+    out
+}
+
+/// Encrypts `data` with an RSA public key (PKCS #1 v1.5 padding). `modulus` and `exponent` are big-endian bytes.
+pub fn rsa_encrypt(modulus: &[u8], exponent: &[u8], data: &[u8]) -> Option<Vec<u8>> {
+    use windows_sys::Win32::Security::Cryptography::*;
+    let modulus = &modulus[modulus.iter().position(|&b| b != 0)?..];
+    let head = BCRYPT_RSAKEY_BLOB { Magic: BCRYPT_RSAPUBLIC_MAGIC, BitLength: (modulus.len() * 8) as u32, cbPublicExp: exponent.len() as u32, cbModulus: modulus.len() as u32, cbPrime1: 0, cbPrime2: 0 };
+    let mut key_blob = unsafe { std::slice::from_raw_parts(&head as *const _ as *const u8, std::mem::size_of::<BCRYPT_RSAKEY_BLOB>()) }.to_vec();
+    key_blob.extend_from_slice(exponent);
+    key_blob.extend_from_slice(modulus);
+    unsafe {
+        let mut alg: BCRYPT_ALG_HANDLE = null_mut();
+        if BCryptOpenAlgorithmProvider(&mut alg, BCRYPT_RSA_ALGORITHM, null(), 0) < 0 {
+            return None;
+        }
+        let mut key: BCRYPT_KEY_HANDLE = null_mut();
+        let mut out = None;
+        if BCryptImportKeyPair(alg, null_mut(), BCRYPT_RSAPUBLIC_BLOB, &mut key, key_blob.as_ptr(), key_blob.len() as u32, 0) >= 0 {
+            let mut buf = vec![0u8; modulus.len()];
+            let mut n = 0u32;
+            if BCryptEncrypt(key, data.as_ptr(), data.len() as u32, null(), null_mut(), 0, buf.as_mut_ptr(), buf.len() as u32, &mut n, BCRYPT_PAD_PKCS1) >= 0 {
+                buf.truncate(n as usize);
+                out = Some(buf);
+            }
+            BCryptDestroyKey(key);
+        }
+        BCryptCloseAlgorithmProvider(alg, 0);
+        out
+    }
 }
 
 // ── files ──

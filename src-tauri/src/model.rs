@@ -123,6 +123,8 @@ pub struct SteamAccount {
     pub account_name: String,
     pub persona: String,
     pub remembered: bool,
+    /// What nogames keeps for it: "password", "sign-in", "" or "off" (the user took it out).
+    pub saved: String,
     pub signed_in: bool,
     pub last_login: Option<i64>,
     pub has_avatar: bool,

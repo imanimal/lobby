@@ -1,7 +1,7 @@
 // The window's state: the library, what runs, settings, the page you're on and its history. Each piece is a cell
 // that components read with its `use()`; the backend's events keep them current (no polling).
 import { useSyncExternalStore } from "react";
-import { api, displayName, errorText, on, type EpicAccount, type Game, type Launching, type Library, type Running, type Settings, type StatusChange, type UpdateInfo } from "./api";
+import { api, displayName, errorText, on, type EpicAccount, type Game, type Launching, type Library, type Running, type Settings, type StatusChange, type SteamAccount, type SteamGuard, type UpdateInfo } from "./api";
 import { applyTheme } from "./theme";
 import { toast } from "../ui/toast";
 
@@ -39,6 +39,10 @@ export const update = cell<UpdateInfo | null>(null);
 /** A full scan the user asked for is running. */
 export const rescanning = cell(false);
 export const epic = cell<EpicAccount | null>(null);
+/** The Steam account a switch is signing in to, while it runs. */
+export const switching = cell<string | null>(null);
+/** What Steam Guard wants for the sign-in that's waiting on it. */
+export const steamGuard = cell<SteamGuard | null>(null);
 
 export const useLibrary = library.use;
 export const useEpic = epic.use;
@@ -148,6 +152,22 @@ export async function saveSettings(patch: Partial<Settings>) {
   }
 }
 
+/** Signs Steam in to an account. Stop, or closing Steam's sign-in box, ends it at once. */
+export async function switchSteam(a: SteamAccount) {
+  switching.set(a.id64);
+  try {
+    if (await api.steamSwitch(a.id64)) toast(`Steam is signed in as ${a.persona}.`, "info");
+  } catch (e) { toast(errorText(e), true); }
+  // a newer switch took over this one
+  switching.set((id) => (id === a.id64 ? null : id));
+}
+
+/** Stops the switch that's running. Its waits end at once. */
+export function stopSwitch() {
+  switching.set(null);
+  void api.steamSwitchStop().catch(() => {});
+}
+
 export async function rescan() {
   rescanning.set(true);
   try { await api.refresh(); } catch (e) { rescanning.set(false); toast(errorText(e), true); }
@@ -165,6 +185,7 @@ export function start() {
     launching.set(l.step === "done" ? null : l);
   });
   on<string>("notice", (text) => toast(text, true));
+  on<SteamGuard | null>("steam-guard", (g) => steamGuard.set(g));
   on<UpdateInfo>("update", (u) => update.set(u));
   on<EpicAccount>("epic", (e) => {
     if (e.signedIn && epic.get()?.signedIn === false) toast(`Signed in to Epic as ${e.name}.`, "info");

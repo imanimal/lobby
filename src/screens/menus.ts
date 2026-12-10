@@ -2,10 +2,10 @@
 // and the menus of the other things that show in more than one place (a group of versions, a Steam account, a page).
 import type { MenuEntry, MenuItem } from "../ui/ContextMenu";
 import { api, artUrl, displayName, errorText, LEGENDARY_URL, openUrl, type EpicAccount, type Game, type Link, type SteamAccount } from "../lib/api";
-import { act, go, install, library, play, rescan, setUser } from "../lib/store";
+import { act, go, install, library, play, rescan, setUser, stopSwitch, switchSteam, switching } from "../lib/store";
 import { defaultWay, playWays, type GameGroup } from "../lib/games";
 import { toast } from "../ui/toast";
-import { addGames, askRemove, editArt, editCollections, editLaunch } from "./dialogs";
+import { addGames, askRemove, askSteamPassword, editArt, editCollections, editLaunch } from "./dialogs";
 
 const steamAccounts = () => library.get()?.accounts ?? [];
 
@@ -116,15 +116,49 @@ export function groupMenu(grp: GameGroup, here = false): MenuEntry[] {
   ];
 }
 
-/** A saved Steam account: sign Steam in to it, its profile, and its names. `switchTo` is the screen's own switch, so
- * its busy state shows. */
-export function accountMenu(a: SteamAccount, switchTo: (a: SteamAccount) => void): MenuEntry[] {
+/** Whether Steam signs in to it without asking for the password. */
+export const signsInAlone = (a: SteamAccount) => a.remembered || a.saved === "password" || a.saved === "sign-in";
+
+/** How nogames or Steam signs in to it, for its line on the Accounts page. */
+export function signInState(a: SteamAccount) {
+  if (a.saved === "password") return "password saved";
+  if (a.saved === "sign-in") return "sign-in kept";
+  return a.remembered ? "Steam remembers it" : "needs its password";
+}
+
+async function forgetSignIn(a: SteamAccount) {
+  try {
+    await api.steamSignInForget(a.id64);
+    toast(`nogames forgot the ${a.saved === "password" ? "password" : "sign-in"} for ${a.persona}.`, "info");
+  } catch (e) { toast(errorText(e), true); }
+}
+
+/** A saved Steam account: sign Steam in to it, the password and sign-in nogames keeps for it, its profile, and its
+ * names. */
+export function accountMenu(a: SteamAccount): MenuEntry[] {
+  const kept = a.saved === "password" || a.saved === "sign-in";
   return [
-    {
+    switching.get() === a.id64 ? { label: "Stop signing in", icon: "x", onClick: stopSwitch } : {
       label: a.signedIn ? "Signed in now" : `Sign Steam in as ${a.persona}`, img: a.hasAvatar ? artUrl("avatar", a.id64) : undefined, icon: a.hasAvatar ? undefined : "user",
-      disabled: a.signedIn, title: a.remembered ? "Restarts Steam signed in to this account" : "Steam doesn't remember this one's password. Steam will ask for it once",
-      onClick: () => switchTo(a),
+      disabled: a.signedIn, title: signsInAlone(a) ? "Restarts Steam signed in to this account" : "Steam asks for this one's password. Save it here to skip that",
+      onClick: () => void switchSteam(a),
     },
+    {
+      label: a.saved === "password" ? "Change its saved password…" : "Save its password…", icon: "key",
+      title: "nogames keeps it in Windows Credential Manager and signs Steam back in with it after Steam signs this account out",
+      onClick: () => askSteamPassword(a),
+    },
+    kept && {
+      label: a.saved === "password" ? "Forget its password" : "Forget its sign-in", icon: "trash", danger: true,
+      title: "Takes what nogames keeps for this account out of Windows Credential Manager. Steam's own saved sign-in stays",
+      onClick: () => void forgetSignIn(a),
+    },
+    a.saved === "off" && {
+      label: "Keep its sign-in in nogames", icon: "lock",
+      title: "nogames copies Steam's sign-in for this account again, so it can sign Steam back in later",
+      onClick: () => void api.steamSignInKeep(a.id64).catch((e) => toast(errorText(e), true)),
+    },
+    "-",
     { label: "Steam profile", icon: "web", onClick: () => void openUrl(`https://steamcommunity.com/profiles/${a.id64}`) },
     "-",
     copyItem("Copy account name", a.accountName),
