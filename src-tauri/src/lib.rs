@@ -186,9 +186,10 @@ pub fn run() {
             let h = handle.clone();
             handle.listen_any("library", move |_| refresh_tray(&h));
 
-            // keep the Windows startup entry in step with the setting (a dev build never adds itself)
-            let starts = handle.autolaunch().is_enabled().unwrap_or(false);
-            if starts != settings.start_with_windows && !cfg!(debug_assertions) {
+            // keep the Windows startup entry in step with the setting, written again each start so it names this copy
+            // of Lobby even after another copy (a moved install, a test build) wrote its own path there. A dev build
+            // never adds itself.
+            if settings.start_with_windows || handle.autolaunch().is_enabled().unwrap_or(false) {
                 apply_autostart(&handle, settings.start_with_windows);
             }
             let _ = apply_summon_key(&handle, "", &settings.summon_key);

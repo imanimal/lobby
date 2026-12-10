@@ -145,7 +145,7 @@ export function artUrl(kind: string, id: string, rev = 0): string {
 
 export const SOURCE_NAMES: Record<string, string> = {
   steam: "Steam", epic: "Epic Games", hoyoplay: "HoYoPlay", gryphline: "GRYPHLINK", riot: "Riot Client", battlenet: "Battle.net",
-  ubisoft: "Ubisoft Connect", gog: "GOG", modrinth: "Modrinth", manual: "Added by you", shortcut: "Shortcut", steamShortcut: "Steam shortcut",
+  ubisoft: "Ubisoft Connect", gog: "GOG", modrinth: "Modrinth", manual: "Added by you", shortcut: "Shortcut", steamshortcut: "Added to Steam",
 };
 export const sourceName = (s: string) => SOURCE_NAMES[s] ?? s;
 export const displayName = (g: Game) => (g.user.name?.trim() ? g.user.name : g.name);
