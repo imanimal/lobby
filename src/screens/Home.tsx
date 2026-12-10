@@ -1,22 +1,25 @@
 // Home: the game played last, big, with Play; the next few played lately, paged with arrows; then every game as a card.
 // Versions of one game (Minecraft instances) fold into one card that opens a page with each of them. Typing (in the
-// search box or anywhere) narrows the cards as you go and Enter plays the first. A card opens its game on a click,
-// plays on a double-click or Enter, and takes a dropped or pasted picture as its cover.
-import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
+// search box or anywhere) finds games as you go, hidden ones too (lib/search.ts), and Enter plays the first. A card
+// opens its game on a click, plays on a double-click (ui/dblPlay.ts) or Enter, leans toward the pointer, and takes a
+// dropped or pasted picture as its cover.
+import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { artUrl, displayName, sourceName, type Game, type Settings } from "../lib/api";
 import { LazyImg } from "../ui/LazyImg";
-import { cell, launching, library, play, pref, saveSettings, settings, useLibrary, useRunning, useSettings } from "../lib/store";
+import { cell, launching, library, play, pref, saveSettings, useLibrary, useRunning, useSettings } from "../lib/store";
 import { folded, hours, isGroup, recentGames, STATE_TEXT, type GameGroup } from "../lib/games";
-import { score } from "../lib/search";
+import { search, type Hit } from "../lib/search";
 import { Button, Empty, Select, Skeleton, timeAgo } from "../ui/kit";
 import { Icon } from "../ui/Icon";
 import { DropNote, GameArt, nameHue } from "../ui/GameArt";
-import { PlayButton } from "../ui/PlayButton";
+import { fired, PlayButton } from "../ui/PlayButton";
 import { menuHandler, openMenu, type MenuEntry } from "../ui/ContextMenu";
 import { featured } from "../ui/Stage";
 import { useArtDrop } from "../ui/artDrop";
 import { useStripScroll } from "../ui/stripScroll";
 import { openGame } from "../ui/transition";
+import { armPlay } from "../ui/dblPlay";
+import { useTilt } from "../ui/tilt";
 import { gameMenu, groupMenu, playButtonMenu } from "./menus";
 import { addGames } from "./dialogs";
 
@@ -30,15 +33,10 @@ const showHidden = pref("lib.hidden", false);
 const listed = (games: Game[], s: Settings | null, hidden: boolean) =>
   games.filter((g) => (hidden || !g.user.hidden) && (s?.showApps || g.kind !== "app" || g.user.favorite));
 
-function searched(games: Game[], q: string) {
-  return games.map((g) => ({ g, s: score(displayName(g), q) })).filter((x) => x.s > 5)
-    .sort((a, b) => b.s - a.s || Number(b.g.installed) - Number(a.g.installed) || (b.g.lastPlayed ?? 0) - (a.g.lastPlayed ?? 0)).map((x) => x.g);
-}
-
-/** The games the search box shows right now, best first (Enter plays the first). */
-export function matches(): Game[] {
-  const q = query.get().trim();
-  return q ? searched(listed(library.get()?.games ?? [], settings.get(), showHidden.get()), q) : [];
+/** The game Enter in the search box plays: the best match, or the one of a group played last. */
+export function firstMatch(): Game | null {
+  const hit = search(library.get()?.games ?? [], query.get())[0];
+  return !hit ? null : isGroup(hit.item) ? hit.item.games[0]! : hit.item;
 }
 
 // the window takes the colours of the game the pointer rests on, and goes back once it has left the games a while
@@ -58,6 +56,8 @@ export function Home() {
   const live = useRunning();
   const recent = useMemo(() => recentGames(visible, 7, live), [visible, live]);
   const searching = !!q.trim();
+  // search looks through everything, hidden games and apps too
+  const hits = useMemo(() => (searching ? search(all, q) : []), [all, searching, q]);
   const tabs = useMemo(() => [
     { value: "all", label: "All", n: visible.length },
     { value: "installed", label: "Installed", n: visible.filter((g) => g.installed).length },
@@ -67,7 +67,7 @@ export function Home() {
   const tab = tabs.some((t) => t.value === sh) ? sh : "all";
   const sources = useMemo(() => [...new Set(visible.map((g) => g.source))].map((id) => ({ id, n: visible.filter((g) => g.source === id).length })).sort((a, b) => b.n - a.n), [visible]);
   const games = useMemo(() => {
-    if (searching) return searched(visible, q);
+    if (searching) return [];
     const list = visible.filter((g) => (tab === "installed" ? g.installed : tab === "favs" ? g.user.favorite : tab.startsWith("c:") ? g.user.collections.includes(tab.slice(2)) : true)
       && (!fr || g.source === fr));
     const by: Record<string, (a: Game, b: Game) => number> = {
@@ -79,7 +79,7 @@ export function Home() {
     const sorted = [...list].sort((a, b) => Number(b.installed) - Number(a.installed) || by[so]!(a, b) || displayName(a).localeCompare(displayName(b)));
     // one launcher picked: its instances show one by one
     return fr ? sorted : folded(sorted);
-  }, [visible, searching, q, tab, fr, so]);
+  }, [visible, searching, tab, fr, so]);
 
   if (!lib) {
     return (
@@ -101,7 +101,7 @@ export function Home() {
       )}
       <section className="lib" aria-label="Library" onContextMenu={menuHandler(() => libItems(s, hid, all.some((g) => g.user.hidden)))}>
         {searching ? (
-          <h2 className="sec-h">{games.length ? <>{games.length === 1 ? "1 game" : `${games.length} games`} for "{q.trim()}". Enter plays the first.</> : <>Nothing called "{q.trim()}"</>}</h2>
+          <h2 className="sec-h">{hits.length ? <>{hits.length === 1 ? "1 game" : `${hits.length} games`} for "{q.trim()}". Enter plays the first.</> : <>Nothing matches "{q.trim()}".</>}</h2>
         ) : (
           <div className="lib-bar">
             <Tabs tabs={tabs} value={tab} />
@@ -115,13 +115,17 @@ export function Home() {
             <LibMenu s={s} hidden={hid} anyHidden={all.some((g) => g.user.hidden)} />
           </div>
         )}
-        {games.length === 0 ? (
-          searching ? null : (
-            <Empty icon={visible.length ? "search" : "controller"} title={visible.length ? "No games here" : "No games yet"}
-              actions={visible.length ? <Button onClick={() => { show.set("all"); from.set(""); }}>Show every game</Button> : <Button variant="primary" icon="plus" onClick={addGames}>Add games</Button>}>
-              {visible.length ? "Nothing fits this tab and launcher." : "nogames looks in Steam, Epic, HoYoPlay, GRYPHLINK, Riot, Battle.net, Ubisoft, GOG, Modrinth, your desktop, and the Start menu."}
-            </Empty>
+        {searching ? (
+          hits.length > 0 && (
+            <div className="grid" role="list" onKeyDown={gridKeys}>
+              {hits.map((h, i) => (isGroup(h.item) ? <GroupCard key={h.item.key} grp={h.item} i={i} /> : <Card key={h.item.id} g={h.item} i={i} why={hitWhy(h)} />))}
+            </div>
           )
+        ) : games.length === 0 ? (
+          <Empty icon={visible.length ? "search" : "controller"} title={visible.length ? "No games here" : "No games yet"}
+            actions={visible.length ? <Button onClick={() => { show.set("all"); from.set(""); }}>Show every game</Button> : <Button variant="primary" icon="plus" onClick={addGames}>Add games</Button>}>
+            {visible.length ? "Nothing fits this tab and launcher." : "nogames looks in Steam, Epic, HoYoPlay, GRYPHLINK, Riot, Battle.net, Ubisoft, GOG, Modrinth, your desktop, and the Start menu."}
+          </Empty>
         ) : (
           <div className="grid" role="list" onKeyDown={gridKeys}>
             {games.map((g, i) => (isGroup(g) ? <GroupCard key={g.key} grp={g} i={i} /> : <Card key={g.id} g={g} i={i} />))}
@@ -171,6 +175,8 @@ function LibMenu({ s, hidden, anyHidden }: { s: Settings | null; hidden: boolean
 function Spotlight({ g }: { g: Game }) {
   const run = useRunning().some((r) => r.id === g.id);
   const drop = useArtDrop(g, "cover");
+  const cover = useRef<HTMLButtonElement>(null);
+  useTilt(cover, { x: 14, y: 10 });
   return (
     <section className="spot" data-id={g.id} aria-label={displayName(g)} onContextMenu={menuAt(g)}>
       <div className="spot-text">
@@ -186,9 +192,10 @@ function Spotlight({ g }: { g: Game }) {
           <button type="button" className="glass-btn" onClick={(e) => openGame(g, e.currentTarget.closest(".spot")?.querySelector(".spot-cover-art"))}>Details</button>
         </div>
       </div>
-      <button type="button" className={`spot-cover${drop.over ? " drop-on" : ""}`} {...drop.props} title={`Open ${displayName(g)}. Drop a picture here for a new cover`}
-        onClick={(e) => openGame(g, e.currentTarget.querySelector(".spot-cover-art"))} onDoubleClick={() => void play(g)}>
+      <button type="button" ref={cover} className={`spot-cover${drop.over ? " drop-on" : ""}`} {...drop.props} title={`Open ${displayName(g)}. Double-click to play. Drop a picture here for a new cover`}
+        onClick={(e) => { armPlay(g, e); openGame(g, e.currentTarget.querySelector(".spot-cover-art")); }}>
         <span className="spot-cover-art"><GameArt g={g} kind="cover" /></span>
+        <span className="shine" aria-hidden="true" />
         <DropNote on={drop.over} word="cover" />
       </button>
     </section>
@@ -262,10 +269,10 @@ const Tile = memo(function Tile({ g, i }: { g: Game; i: number }) {
   const run = useRunning().some((r) => r.id === g.id);
   const drop = useArtDrop(g, "hero");
   return (
-    <div role="listitem" data-i={i} className={`ltile${run ? " running" : ""}${drop.over ? " drop-on" : ""}`} {...drop.props}
+    <div role="listitem" data-i={i} data-id={g.id} className={`ltile${run ? " running" : ""}${drop.over ? " drop-on" : ""}`} {...drop.props}
       onPointerEnter={() => { drop.props.onPointerEnter(); hoverOn(g.id); }} onPointerLeave={(e) => { drop.props.onPointerLeave(e); hoverOff(); }}>
       <button type="button" className="tile-b" title={`${displayName(g)}. Click to open, double-click to play`}
-        onClick={() => openGame(g)} onDoubleClick={() => void play(g)} onContextMenu={menuAt(g)}
+        onClick={(e) => { armPlay(g, e); openGame(g); }} onContextMenu={menuAt(g)}
         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void play(g); } }}>
         <span className="tile-art"><GameArt g={g} kind="hero" /></span>
         <span className="tile-logo"><GameArt g={g} kind="logo" /></span>
@@ -280,7 +287,8 @@ const Tile = memo(function Tile({ g, i }: { g: Game; i: number }) {
 /** Play over a picture, shown while the pointer is on it. */
 function CardPlay({ g, label = "Play" }: { g: Game; label?: string }) {
   return (
-    <button type="button" className="card-play" aria-label={`Play ${displayName(g)}`} title={`Play ${displayName(g)}`} onClick={() => void play(g)} onContextMenu={menuHandler(() => playButtonMenu(g))} tabIndex={-1}>
+    <button type="button" className="card-play" aria-label={`Play ${displayName(g)}`} title={`Play ${displayName(g)}`} tabIndex={-1}
+      onClick={(e) => { void play(g); fired(e, { n: 12, reach: 48 }); }} onContextMenu={menuHandler(() => playButtonMenu(g))}>
       <Icon name="play" /><span className="card-play-t">{label}</span>
     </button>
   );
@@ -307,14 +315,17 @@ const GroupCard = memo(function GroupCard({ grp, i }: { grp: GameGroup; i: numbe
   const last = grp.games[0]!;
   const open = (from?: Element | null) => openGame({ id: grp.key }, from);
   const menu = menuHandler(() => groupMenu(grp));
+  const ref = useRef<HTMLDivElement>(null);
+  useTilt(ref);
   return (
-    <div role="listitem" data-id={grp.key} style={{ "--i": Math.min(i, 24) } as CSSProperties} className={`gcard group${run ? " running" : ""}`}
+    <div role="listitem" ref={ref} data-id={grp.key} style={{ "--i": i } as CSSProperties} className={`gcard group${run ? " running" : ""}`}
       onPointerEnter={() => hoverOn(last.id)} onPointerLeave={hoverOff}>
       <button type="button" className="card-b" title={`${grp.name}: ${grp.games.map(displayName).join(", ")}. Enter or double-click plays ${displayName(last)}`}
-        onClick={(e) => open(e.currentTarget.querySelector(".card-art"))} onDoubleClick={() => void play(last)} onContextMenu={menu}
+        onClick={(e) => { armPlay(last, e); open(e.currentTarget.querySelector(".card-art")); }} onContextMenu={menu}
         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void play(last); } }}>
         <span className="card-cover">
           <span className="card-art"><GroupArt grp={grp} /></span>
+          <span className="shine" aria-hidden="true" />
           {run && <span className="card-tags" aria-hidden="true"><span className="card-live"><span className="live-dot" />Playing</span></span>}
         </span>
         <span className="card-name">
@@ -327,44 +338,35 @@ const GroupCard = memo(function GroupCard({ grp, i }: { grp: GameGroup; i: numbe
   );
 });
 
-/** One game. The cover leans toward the pointer and catches a little light. */
-export const Card = memo(function Card({ g, i }: { g: Game; i: number }) {
+/** What a search result shows under its name when the name isn't what matched. */
+const hitWhy = (h: Hit) => (h.why && h.why !== "Hidden" ? h.why : undefined);
+
+/** One game. The cover leans toward the pointer and catches a little light (ui/tilt.ts). In search results `why` says
+ *  what matched, and a hidden game says it's hidden. */
+export const Card = memo(function Card({ g, i, why }: { g: Game; i: number; why?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const run = useRunning().some((r) => r.id === g.id);
   const starting = launching.use()?.id === g.id;
   const drop = useArtDrop(g, "cover");
-  const frame = useRef(0);
-  const lean = (e: ReactMouseEvent) => {
-    const el = ref.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-    cancelAnimationFrame(frame.current);
-    frame.current = requestAnimationFrame(() => {
-      el.style.setProperty("--rx", `${(0.5 - y) * 8}deg`);
-      el.style.setProperty("--ry", `${(x - 0.5) * 10}deg`);
-      el.style.setProperty("--gx", `${x * 100}%`);
-      el.style.setProperty("--gy", `${y * 100}%`);
-    });
-  };
-  const rest = () => { cancelAnimationFrame(frame.current); const el = ref.current; if (el) { el.style.removeProperty("--rx"); el.style.removeProperty("--ry"); } };
+  useTilt(ref);
   const st = g.status;
   const pct = st?.total ? Math.min(1, (st.done ?? 0) / st.total) : null;
-  const sub = run ? "Playing" : !g.installed ? (st && STATE_TEXT[st.state]) || "Not installed" : st && STATE_TEXT[st.state] ? STATE_TEXT[st.state] : g.lastPlayed ? timeAgo(g.lastPlayed) : sourceName(g.source);
+  const sub = run ? "Playing" : !g.installed ? (st && STATE_TEXT[st.state]) || "Not installed" : st && STATE_TEXT[st.state] ? STATE_TEXT[st.state] : why ?? (g.lastPlayed ? timeAgo(g.lastPlayed) : sourceName(g.source));
+  const hid = g.user.hidden;
   return (
-    <div role="listitem" ref={ref} data-id={g.id} style={{ "--i": Math.min(i, 24) } as CSSProperties} {...drop.props}
-      className={`gcard${g.installed ? "" : " off"}${run ? " running" : ""}${starting ? " starting" : ""}${drop.over ? " drop-on" : ""}`}
-      onMouseMove={lean} onMouseLeave={rest}
+    <div role="listitem" ref={ref} data-id={g.id} style={{ "--i": i } as CSSProperties} {...drop.props}
+      className={`gcard${g.installed ? "" : " off"}${hid ? " hid" : ""}${run ? " running" : ""}${starting ? " starting" : ""}${drop.over ? " drop-on" : ""}`}
       onPointerEnter={() => { drop.props.onPointerEnter(); hoverOn(g.id); }} onPointerLeave={(e) => { drop.props.onPointerLeave(e); hoverOff(); }}>
-      <button type="button" className="card-b" title={`${displayName(g)}${g.installed ? "" : " (not installed)"}. Enter or double-click plays`}
-        onClick={(e) => openGame(g, e.currentTarget.querySelector(".card-art"))} onDoubleClick={() => void play(g)} onContextMenu={menuAt(g)}
+      <button type="button" className="card-b" title={`${displayName(g)}${g.installed ? "" : " (not installed)"}${hid ? " (hidden from the library)" : ""}. Enter or double-click plays`}
+        onClick={(e) => { armPlay(g, e); openGame(g, e.currentTarget.querySelector(".card-art")); }} onContextMenu={menuAt(g)}
         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void play(g); } }}>
         <span className="card-cover">
           <span className="card-art"><GameArt g={g} kind="cover" /></span>
-          <span className="card-glare" aria-hidden="true" />
-          {(g.user.favorite || run) && (
+          <span className="shine" aria-hidden="true" />
+          {(g.user.favorite || run || hid) && (
             <span className="card-tags" aria-hidden="true">
               {run && <span className="card-live"><span className="live-dot" />Playing</span>}
+              {hid && !run && <span className="card-hid"><Icon name="hide" />Hidden</span>}
               {g.user.favorite && !run && <span className="card-fav"><Icon name="star" /></span>}
             </span>
           )}

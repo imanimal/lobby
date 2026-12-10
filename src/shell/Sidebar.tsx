@@ -10,6 +10,8 @@ import { Icon } from "../ui/Icon";
 import { LazyImg } from "../ui/LazyImg";
 import { menuHandler, type MenuEntry } from "../ui/ContextMenu";
 import { goHome, openGame } from "../ui/transition";
+import { armPlay } from "../ui/dblPlay";
+import { fired } from "../ui/PlayButton";
 import { gameMenu, libraryMenu } from "../screens/menus";
 import { activeDownloads } from "../screens/Downloads";
 import { VIEW_INFO } from "./names";
@@ -108,8 +110,8 @@ function Quick({ g, folded, run }: { g: Game; folded: boolean; run: boolean }) {
   const on = base.view === "game" && base.id === g.id;
   const name = displayName(g);
   return (
-    <div role="listitem" className={`ql${on ? " on" : ""}${run ? " running" : ""}`} onContextMenu={menuHandler(() => gameMenu(g))}>
-      <button type="button" className="ql-b" aria-current={on ? "page" : undefined} onClick={() => !on && openGame(g)} onDoubleClick={() => void play(g)}
+    <div role="listitem" data-id={g.id} className={`ql${on ? " on" : ""}${run ? " running" : ""}`} onContextMenu={menuHandler(() => gameMenu(g))}>
+      <button type="button" className="ql-b" aria-current={on ? "page" : undefined} onClick={(e) => { armPlay(g, e); if (!on) openGame(g); }}
         title={run ? `${name} is running` : `${name}. Click to open, double-click to play`} aria-label={folded ? name : undefined}>
         <span className="ql-art">
           <LazyImg key={`${g.id}-${g.artRev}`} src={artUrl("cover", g.id, g.artRev)} alt="" fallback={<GameArt g={g} kind="icon" />} />
@@ -118,7 +120,8 @@ function Quick({ g, folded, run }: { g: Game; folded: boolean; run: boolean }) {
         {run && <span className="live-dot" aria-label="Playing" />}
       </button>
       {!folded && !run && g.installed && (
-        <button type="button" className="ql-play" aria-label={`Play ${name}`} title={`Play ${name}`} tabIndex={-1} onClick={() => void play(g)}>
+        <button type="button" className="ql-play" aria-label={`Play ${name}`} title={`Play ${name}`} tabIndex={-1}
+          onClick={(e) => { void play(g); fired(e, { n: 10, reach: 40 }); }}>
           <Icon name="play" />
         </button>
       )}

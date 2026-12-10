@@ -21,8 +21,10 @@
 
 .view { position: absolute; inset: 0; z-index: 1; overflow: hidden auto; container: view / inline-size; scroll-padding-top: calc(var(--top-h) + .5rem); }
 .view-game { z-index: 2; }
-/* a game's page covers home: home keeps its place (and scroll) underneath, out of sight once the page is up */
-.view-home[data-under] { visibility: hidden; transition: visibility 0s linear .3s; }
+/* a game's page covers home: home keeps its place (and scroll) underneath, hidden at once. The fade between them is the
+   view transition's (ui/transition.ts), drawn from a picture of home taken before the switch. Home showing through the
+   new page while it faded in put the cards back at full strength for a moment, then cut them. */
+.view-home[data-under] { visibility: hidden; }
 .page { padding: var(--s-4) var(--inset-page) var(--s-8); display: flex; flex-direction: column; gap: var(--stack-gap, var(--s-4)); min-height: 100%; }
 .page-sub { margin: 0; color: var(--text-2); }
 .page-sub-row { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); flex-wrap: wrap; }
@@ -118,11 +120,15 @@
 .spot-meta span + span::before { content: "·"; margin: 0 .6rem; opacity: .6; }
 .spot-acts { display: flex; align-items: center; gap: var(--s-3); flex-wrap: wrap; animation: riseIn .7s var(--ease-out) 140ms both; }
 .spot-acts .play { min-width: 13rem; }
-.spot-cover { position: relative; width: clamp(10rem, 18vw, 16.5rem); aspect-ratio: 2 / 3; border-radius: var(--card-r); overflow: hidden; background: var(--img-bg);
-  transform: perspective(1400px) rotateY(-16deg) rotateX(3deg); transform-origin: 70% 50%;
+/* it stands turned toward the page; under the pointer it turns to face it, leans toward the pointer (ui/tilt.ts sets
+   --rx and --ry), and catches the light */
+.spot-cover { --turn: -16deg; --tip: 3deg; --up: 0px; position: relative; width: clamp(10rem, 18vw, 16.5rem); aspect-ratio: 2 / 3; border-radius: var(--card-r); overflow: hidden; background: var(--img-bg);
+  transform: perspective(1400px) rotateY(calc(var(--turn) + var(--ry, 0deg))) rotateX(calc(var(--tip) + var(--rx, 0deg))) translateY(var(--up)); transform-origin: 70% 50%;
   box-shadow: 30px 40px 70px -30px rgb(0 0 0 / .8), 0 0 0 1px rgb(255 255 255 / .08);
-  transition: transform .6s var(--ease-out), box-shadow .6s var(--ease-out); animation: coverIn .9s var(--ease-out) both; }
-.spot-cover:hover, .spot-cover:focus-visible { transform: perspective(1400px) rotateY(-5deg) translateY(-6px); }
+  transition: transform .6s var(--ease-out), box-shadow .6s var(--ease-out), scale .12s var(--ease); animation: coverIn .9s var(--ease-out) both; }
+.spot-cover:hover, .spot-cover:focus-visible { --turn: -5deg; --tip: 0deg; --up: -6px; }
+.spot-cover[data-lean] { transition-duration: .16s, .6s, .12s; }
+.spot-cover:active { scale: .98; }
 .spot-cover-art, .spot-cover-art img, .spot-cover-art .art-stand { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .spot-wait { align-content: end; }
 .spot-wait-logo { width: min(26rem, 60%); height: 6rem; border-radius: var(--radius); }
@@ -163,7 +169,8 @@
 .ltile:nth-child(2) { animation-delay: 40ms; } .ltile:nth-child(3) { animation-delay: 80ms; } .ltile:nth-child(4) { animation-delay: 120ms; }
 .ltile:nth-child(5) { animation-delay: 160ms; } .ltile:nth-child(n+6) { animation-delay: 200ms; }
 .tile-b { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: var(--card-r); overflow: hidden; background: var(--img-bg); isolation: isolate;
-  box-shadow: 0 14px 30px -16px rgb(0 0 0 / .7), 0 0 0 1px rgb(255 255 255 / .06); transition: transform .35s var(--ease-out), box-shadow .35s var(--ease-out); }
+  box-shadow: 0 14px 30px -16px rgb(0 0 0 / .7), 0 0 0 1px rgb(255 255 255 / .06); transition: transform .35s var(--ease-out), box-shadow .35s var(--ease-out), scale .12s var(--ease); }
+.tile-b:active { scale: .98; transition-duration: .35s, .35s, 60ms; }
 .ltile:hover .tile-b { transform: translateY(-4px); box-shadow: 0 22px 40px -18px rgb(0 0 0 / .8), 0 0 0 1px rgb(255 255 255 / .16); }
 .tile-art, .tile-art img, .tile-art .art-stand { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; }
 .tile-art img { transition: transform .8s var(--ease-out); }
@@ -197,8 +204,9 @@
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card-w), 1fr)); gap: var(--s-6) var(--s-4); }
 .card-wait { aspect-ratio: 2 / 3; border-radius: var(--card-r); }
 
-/* a card: the cover leans toward the pointer (--rx, --ry from Home.tsx) and a soft light follows it */
-.gcard { position: relative; container-type: inline-size; animation: cardIn .55s var(--ease-out) both; animation-delay: calc(var(--i, 0) * 16ms); }
+/* a card: the cover leans toward the pointer (--rx, --ry from ui/tilt.ts), lifts, and a soft light follows the pointer.
+   Cards come in one after another, the first eight 30ms apart and the rest with the eighth */
+.gcard { position: relative; container-type: inline-size; animation: cardIn .42s var(--ease-out) both; animation-delay: calc(min(var(--i, 0), 8) * 30ms); }
 @keyframes cardIn { from { opacity: 0; transform: translateY(14px) scale(.97); } }
 .card-b { display: flex; flex-direction: column; gap: .6rem; width: 100%; text-align: left; border-radius: var(--card-r); }
 .card-b:focus-visible { outline: none; }
@@ -206,21 +214,26 @@
 .card-cover { position: relative; display: block; aspect-ratio: 2 / 3; border-radius: var(--card-r); overflow: hidden; background: var(--img-bg); isolation: isolate;
   transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--lift, 0px));
   box-shadow: 0 12px 26px -14px rgb(0 0 0 / .65), 0 0 0 1px rgb(255 255 255 / .05);
-  transition: transform .5s var(--ease-out), box-shadow .3s var(--ease); }
-.gcard:hover .card-cover { --lift: -6px; transition-duration: .18s, .3s; box-shadow: 0 24px 40px -18px rgb(0 0 0 / .75), 0 0 0 1px rgb(255 255 255 / .16); }
-.card-b:active .card-cover { --lift: -2px; transition-duration: 80ms; }
+  transition: transform .5s var(--ease-out), box-shadow .3s var(--ease), scale .12s var(--ease); }
+.gcard:hover .card-cover { --lift: -6px; transition-duration: .18s, .3s, .12s; box-shadow: 0 24px 40px -18px rgb(0 0 0 / .75), 0 0 0 1px rgb(255 255 255 / .16); }
+.gcard[data-lean] .card-cover { transition-duration: .12s, .3s, .12s; }
+.card-b:active .card-cover { --lift: -2px; scale: .97; transition-duration: 80ms; }
 .card-art, .card-art img, .card-art .art-stand { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .card-art img { transition: filter .4s var(--ease); }
 .gcard.off .card-art img, .gcard.off .card-art .art-stand { filter: grayscale(.85) brightness(.62); }
 .gcard.off:hover .card-art img, .gcard.off:hover .card-art .art-stand { filter: grayscale(.3) brightness(.85); }
-.card-glare { position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .3s var(--ease);
-  background: radial-gradient(circle at var(--gx, 50%) var(--gy, 0%), rgb(255 255 255 / .28), transparent 55%); mix-blend-mode: soft-light; }
-.gcard:hover .card-glare { opacity: 1; }
+/* the light on a leaning picture sits where the pointer is (--gx, --gy), only while it leans */
+.shine { position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit; opacity: 0; transition: opacity .3s var(--ease);
+  background: radial-gradient(circle at var(--gx, 50%) var(--gy, 0%), rgb(255 255 255 / .3), transparent 55%); mix-blend-mode: soft-light; }
+[data-lean] .shine { opacity: 1; }
 .card-tags { position: absolute; top: .5rem; left: .5rem; right: .5rem; z-index: 2; display: flex; gap: .3rem; }
-.card-live, .card-fav { display: inline-flex; align-items: center; gap: .35rem; height: 1.5rem; padding: 0 .5rem; border-radius: var(--radius-pill); font-size: .72rem; font-weight: 700;
+.card-live, .card-fav, .card-hid { display: inline-flex; align-items: center; gap: .35rem; height: 1.5rem; padding: 0 .5rem; border-radius: var(--radius-pill); font-size: .72rem; font-weight: 700;
   color: #fff; background: rgb(0 0 0 / .5); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .card-fav { padding: 0; width: 1.5rem; justify-content: center; color: #ffd36b; }
 .card-fav .i { width: .8rem; height: .8rem; --i-solid: 1; }
+/* a hidden game, found by searching */
+.card-hid .i { width: .85rem; height: .85rem; }
+.gcard.hid .card-art :is(img, .art-stand) { opacity: .55; }
 .card-prog { position: absolute; left: .55rem; right: .55rem; bottom: .55rem; z-index: 2; height: 4px; border-radius: 4px; background: rgb(0 0 0 / .5); overflow: hidden; }
 .card-prog span { display: block; height: 100%; background: var(--tint, var(--accent)); transform-origin: left; transition: transform .6s var(--ease-out); }
 .gcard.running .card-cover { box-shadow: 0 0 0 2px var(--ok), 0 18px 36px -16px rgb(0 0 0 / .7); }
@@ -237,10 +250,11 @@
   height: 2.4rem; padding: 0 1.1rem 0 .95rem; border-radius: var(--radius-pill); white-space: nowrap; font-size: .9rem; font-weight: 750;
   color: var(--play-ink, var(--on-accent)); background: var(--play-bg, var(--accent)); box-shadow: 0 8px 20px -6px rgb(0 0 0 / .6);
   opacity: 0; translate: -50% 6px; scale: .92; transition: opacity .2s var(--ease), translate .3s var(--ease-out), scale .2s var(--ease-out); }
-.card-play .i { width: 1rem; height: 1rem; flex: none; --i-solid: 1; }
+.card-play .i { width: 1rem; height: 1rem; flex: none; --i-solid: 1; transition: translate .2s var(--ease-out); }
 .gcard:hover .card-play, .gcard:focus-within .card-play, .ltile:hover .card-play, .ltile:focus-within .card-play { opacity: 1; translate: -50% 0; scale: 1; }
-.card-play:hover { scale: 1.05 !important; }
-.card-play:active { scale: .96 !important; transition-duration: 60ms; }
+:is(.gcard, .ltile) .card-play:hover { scale: 1.06; }
+:is(.gcard, .ltile) .card-play:hover .i { translate: 2px 0; }
+:is(.gcard, .ltile) .card-play:active { scale: .92; transition-duration: .2s, .3s, 60ms; }
 .ltile .card-play { top: .7rem; left: auto; right: .7rem; translate: 0 -4px; }
 .ltile:hover .card-play, .ltile:focus-within .card-play { translate: 0 0; }
 @container (max-width: 8rem) {
@@ -276,9 +290,24 @@
 .gp-hero::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgb(0 0 0 / .45), transparent 28%); }
 .gp-hero .drop-note { inset: 1rem; border-radius: var(--radius-lg); }
 .gp-head { position: relative; z-index: 1; display: flex; align-items: flex-end; gap: var(--s-6); margin-top: calc(clamp(16rem, 52vh, 32rem) * -.42); }
-.gp-cover { position: relative; flex: none; width: clamp(8.5rem, 15vw, 13rem); aspect-ratio: 2 / 3; border-radius: var(--card-r); overflow: hidden; background: var(--img-bg);
-  box-shadow: 0 30px 60px -24px rgb(0 0 0 / .85), 0 0 0 1px rgb(255 255 255 / .1); transition: transform .4s var(--ease-out); }
-.gp-cover:hover { transform: translateY(-4px); }
+/* the cover on a game's page swings in, or settles after flying in from its card (useArrival in ui/tilt.ts), then
+   leans toward the pointer and catches the light */
+.gp-cover { --up: 0px; position: relative; flex: none; width: clamp(8.5rem, 15vw, 13rem); aspect-ratio: 2 / 3; border-radius: var(--card-r); overflow: hidden; background: var(--img-bg);
+  box-shadow: 0 30px 60px -24px rgb(0 0 0 / .85), 0 0 0 1px rgb(255 255 255 / .1);
+  transform: perspective(1000px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--up)); transition: transform .6s var(--ease-out), scale .12s var(--ease); }
+.gp-cover:hover { --up: -4px; }
+.gp-cover[data-lean] { transition-duration: .15s, .12s; }
+button.gp-cover:active { scale: .98; }
+.gp-cover.arrive { animation: coverArrive .75s cubic-bezier(.2, .8, .2, 1) both; }
+.gp-cover.settle { animation: coverSettle .7s var(--ease-out); }
+@keyframes coverArrive {
+  from { opacity: 0; transform: perspective(1000px) rotateY(-34deg) rotateX(8deg) translate(-26px, 30px) scale(.9); }
+  55% { opacity: 1; transform: perspective(1000px) rotateY(6deg) rotateX(-2deg) translate(0, -4px) scale(1.01); }
+}
+@keyframes coverSettle {
+  30% { transform: perspective(1000px) rotateY(7deg) rotateX(-3deg) scale(1.025); }
+  65% { transform: perspective(1000px) rotateY(-2.5deg) rotateX(1deg); }
+}
 .gp-cover-art, .gp-cover-art img, .gp-cover-art .art-stand { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .gp-id { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-4); padding-bottom: .2rem; }
 .gp-logo { position: relative; max-width: min(34rem, 100%); border-radius: var(--radius); animation: riseIn .6s var(--ease-out) both; }
@@ -310,8 +339,9 @@
 
 /* the quiet button beside Play */
 .glass-btn { display: inline-flex; align-items: center; height: 3.6rem; padding: 0 1.5rem; border-radius: var(--radius); font-weight: 650; color: var(--text);
-  background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); transition: background-color var(--dur) var(--ease); }
+  background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-2); transition: background-color var(--dur) var(--ease), scale .12s var(--ease); }
 .glass-btn:hover { background: var(--surface-3); }
+.glass-btn:active { scale: .96; transition-duration: var(--dur), 60ms; }
 
 /* ── the sidebar (shell/Sidebar.tsx): the pages, then quick launch. Folded it's a column of icons. Its width lives on
    the root (data-side), because the page drawers draw outside the app and open beside it. ── */
@@ -347,7 +377,7 @@
   margin: auto -6px; }
 .ql { position: relative; flex: none; }
 .ql-b { display: flex; align-items: center; gap: 1rem; width: 100%; min-height: 4.2rem; padding: .4rem .75rem .4rem .45rem; border-radius: var(--radius);
-  color: var(--text-2); font-size: 1.03rem; font-weight: 600; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+  color: var(--text-2); font-size: 1.03rem; font-weight: 600; transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease), scale .12s var(--ease); }
 .ql-b:hover, .ql:focus-within .ql-b { background: var(--hover); color: var(--text); }
 .ql.on .ql-b { background: var(--surface-3); color: var(--text); }
 /* the name makes room for Play only while Play shows */
@@ -358,8 +388,12 @@
 .ql-play { position: absolute; top: 50%; right: .5rem; width: 2.2rem; height: 2.2rem; display: grid; place-items: center; border-radius: 50%;
   translate: 0 -50%; color: var(--on-accent, #fff); background: var(--accent); opacity: 0; scale: .85;
   transition: opacity var(--dur-fast) var(--ease), scale var(--dur-fast) var(--ease); }
-.ql-play .i { width: 1rem; height: 1rem; }
+.ql-play .i { width: 1rem; height: 1rem; margin-left: 2px; transition: translate .2s var(--ease-out); }
 .ql:hover .ql-play, .ql:focus-within .ql-play { opacity: 1; scale: 1; }
+.ql .ql-play:hover { scale: 1.08; }
+.ql .ql-play:hover .i { translate: 1px 0; }
+.ql .ql-play:active { scale: .88; transition-duration: 60ms; }
+.ql-b:active { scale: .97; }
 .side-fold { height: 3.2rem; color: var(--text-3); font-size: .92rem; }
 
 /* folded: icons and covers only, names in their tooltips */
@@ -400,16 +434,40 @@
 /* the way Play starts it, when that's not the usual way: Mods, XXMI, Grimoire */
 .play-via { display: inline-block; margin-left: .6rem; padding: .15rem .5rem; border-radius: var(--radius-pill); font-size: .62em; font-weight: 750; letter-spacing: .05em;
   text-transform: uppercase; vertical-align: .18em; background: color-mix(in srgb, currentColor 14%, transparent); }
+/* it sinks under the press (and springs back as it fires, spring() in ui/fx.ts); its triangle leans forward on hover */
+.play-btn.btn { transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform var(--dur-fast) var(--ease),
+  filter var(--dur) var(--ease), opacity var(--dur) var(--ease), scale .14s var(--ease); }
+.play-btn.btn:active:not(:disabled) { scale: .96; transition-duration: var(--dur), var(--dur), var(--dur), 60ms, var(--dur), var(--dur), 60ms; }
+.play-btn.btn-primary > .i:first-child { transition: translate .25s var(--ease-out); }
+.play-btn.btn-primary:hover:not(:disabled) > .i:first-child { translate: 3px 0; }
+.play-more:active:not(:disabled) { scale: .94; }
+/* starting: a band of light runs across while the launcher takes it */
+.play.starting .play-btn.btn { isolation: isolate; }
+.play-sweep { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.play-sweep::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 35%; background: color-mix(in srgb, currentColor 13%, transparent);
+  animation: indet 1.2s var(--ease) infinite; }
+/* playing: the time so far after the word */
+.play-time { margin-left: .4em; font-variant-numeric: tabular-nums; opacity: .8; }
+
+/* the dots a burst throws, in one layer over everything. A tone sets three colours; each theme picks its own */
+.fx { position: fixed; inset: 0; z-index: 120; overflow: hidden; pointer-events: none; contain: strict; }
+.fx-p, .fx-ring { --a: var(--accent); --b: var(--tint, var(--accent-ink)); --c: var(--text); }
+.fx-p { position: absolute; left: 0; top: 0; width: 6px; height: 6px; border-radius: 50%; background: var(--a); will-change: transform, opacity; }
+.fx-p.c1 { width: 5px; height: 5px; background: var(--b); }
+.fx-p.c2 { width: 4px; height: 4px; background: var(--c); }
+.fx-ring { position: absolute; box-sizing: border-box; border: 2px solid var(--a); will-change: transform, opacity; }
+:is(.fx-p, .fx-ring).fx-fav { --a: #ffd36b; --b: #ffae3d; --c: #fff1c7; }
+:is(.fx-p, .fx-ring).fx-done { --a: var(--ok); --b: color-mix(in srgb, var(--ok) 55%, #fff); --c: var(--text); }
+:is(.fx-p, .fx-ring).fx-soft { --a: var(--text-2); --b: var(--text-3); --c: var(--accent); }
 
 @keyframes pulse { 50% { opacity: .35; } }
 
 /* decoration (ui/Deco.tsx): off unless a theme turns it on */
 .backdrop { display: none; }
 
-@media (prefers-reduced-motion: reduce) {
-  .gcard, .ltile, .spot-logo, .spot-meta, .spot-acts, .spot-cover, .gp-logo, .gp-bar, .gp-facts, .side { animation: none; }
-  .lately-track { transition: none; }
-}
-:root[data-motion="reduced"] :is(.gcard, .ltile, .spot-logo, .spot-meta, .spot-acts, .spot-cover, .gp-logo, .gp-bar, .gp-facts, .side) { animation: none; }
-:root[data-motion="reduced"] .lately-track { transition: none; }
-:root[data-motion="reduced"] .card-cover { transform: none; }
+/* motion off: nothing comes in, leans, or swings (pressed and changed states still show). lib/theme.ts sets
+   data-motion from the setting or, on "system", from the system's reduced motion */
+:root:is([data-motion="reduced"], [data-motion="0"]) :is(.gcard, .ltile, .spot-logo, .spot-meta, .spot-acts, .spot-cover, .gp-cover, .gp-logo, .gp-bar, .gp-facts, .side) { animation: none; }
+:root:is([data-motion="reduced"], [data-motion="0"]) .lately-track { transition: none; }
+:root:is([data-motion="reduced"], [data-motion="0"]) :is(.card-cover, .gp-cover, .spot-cover, .card-b) { --rx: 0deg; --ry: 0deg; }
+:root:is([data-motion="reduced"], [data-motion="0"]) .shine { display: none; }

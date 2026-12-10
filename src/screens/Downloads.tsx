@@ -2,7 +2,8 @@
 // downloads on its own, so games from different launchers download at the same time.
 import { useState } from "react";
 import { api, displayName, errorText, sourceName, type Game } from "../lib/api";
-import { act, epicManages, go, useEpic, useLibrary } from "../lib/store";
+import { act, epicManages, useEpic, useLibrary } from "../lib/store";
+import { openGame } from "../ui/transition";
 import { Button, Empty, Panel, Progress, formatBytes } from "../ui/kit";
 import { GameArt } from "../ui/GameArt";
 import { openMenu } from "../ui/ContextMenu";
@@ -89,7 +90,7 @@ function List({ games }: { games: Game[] }) {
         const fix = st.state === "broken";
         return (
           <li key={g.id} className={`dl-row st-${st.state}`} onContextMenu={(e) => { e.preventDefault(); openMenu({ x: e.clientX, y: e.clientY }, gameMenu(g)); }}>
-            <button type="button" className="dl-art" onClick={() => go({ view: "game", id: g.id })} title={`Open ${displayName(g)}`}><GameArt g={g} kind="header" /></button>
+            <button type="button" className="dl-art" onClick={() => openGame(g)} title={`Open ${displayName(g)}`}><GameArt g={g} kind="header" /></button>
             <div className="dl-main">
               <div className="dl-top">
                 <span className="dl-t">{displayName(g)}</span>

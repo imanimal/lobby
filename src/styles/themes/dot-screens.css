@@ -4,7 +4,7 @@
 
    A game card is one object: an 18px slab with the cover inset 6px at 12px corners in a grey hairline frame. Hover
    draws a hairline round the slab; a game that isn't installed loses its slab (an outline on the dot grid) and its
-   cover goes grey. Pictures show as they are, with nothing laid over them. Tags over a picture sit on black plates. Art that hasn't loaded is a dot screen with the name in
+   cover goes grey. Pictures show as they are, with nothing laid over them but a patch of lit dots under the pointer. Tags over a picture sit on black plates. Art that hasn't loaded is a dot screen with the name in
    dot matrix and the game's own colour as one small dot in the corner. Big numbers are dot matrix, small ones mono
    readouts, and every bar is a light strip. */
 
@@ -38,17 +38,24 @@
   .art-logo-t { font-family: var(--f-dot); font-variation-settings: var(--dot-var); font-weight: 800; font-size: clamp(2rem, 3.6vw, 3rem); line-height: 1.05;
     letter-spacing: .01em; color: var(--text); text-shadow: none; }
 
-  /* ── a game card: one slab, the cover inset 6px at 12px corners in a hairline frame. Flat: no lean and no light; a
-     card blinks on in steps. Hover draws a hairline round the slab. A game that isn't installed loses its slab (an
-     outline on the grid) and its cover goes grey ── */
-  .gcard { animation: dscOn var(--dur) steps(3, jump-start) both; animation-delay: calc(var(--i, 0) * 18ms); }
+  /* ── a game card: one slab, the cover inset 6px at 12px corners in a hairline frame. A card blinks on in steps; under
+     the pointer the whole slab tips a little toward it, and the dot screen lights up where the pointer is. Hover draws
+     a hairline round the slab. A game that isn't installed loses its slab (an outline on the grid) and its cover goes
+     grey ── */
+  .gcard { animation: dscOn var(--dur) steps(3, jump-start) both; animation-delay: calc(min(var(--i, 0), 8) * 30ms); }
   .card-b { gap: var(--gc-gap); padding: var(--gc-in) var(--gc-in) var(--gc-pb); border-radius: var(--radius); background: var(--k2);
-    transition: box-shadow var(--dur-fast) var(--ease); }
+    transform: perspective(900px) rotateX(calc(var(--rx, 0deg) * .6)) rotateY(calc(var(--ry, 0deg) * .6));
+    transition: box-shadow var(--dur-fast) var(--ease), transform .4s var(--ease-out), scale .12s var(--ease); }
+  .gcard[data-lean] .card-b { transition-duration: var(--dur-fast), .12s, .12s; }
+  .card-b:active { scale: .97; }
   .gcard:hover .card-b { box-shadow: inset 0 0 0 1px var(--ds-hair); }
   .card-b:focus-visible { box-shadow: 0 0 0 2px var(--k0), 0 0 0 3.5px var(--text); }
-  .card-cover, .gcard:hover .card-cover, .card-b:active .card-cover, .card-b:focus-visible .card-cover, .gcard.running .card-cover { transform: none; border-radius: 12px; background: var(--k1); box-shadow: none; }
+  .card-cover, .gcard:hover .card-cover, .card-b:active .card-cover, .card-b:focus-visible .card-cover, .gcard.running .card-cover { transform: none; scale: none; border-radius: 12px; background: var(--k1); box-shadow: none; }
   .card-cover::after { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--dsc-edge); pointer-events: none; }
-  .card-glare { display: none; }
+  /* the light is lamps: a patch of the dot screen under the pointer, lit */
+  .shine { mix-blend-mode: normal; transition: opacity var(--dur-fast) steps(2, jump-start);
+    background: radial-gradient(circle at 1px 1px, rgb(255 255 255 / .5) .8px, transparent 1.2px) 0 0 / 4px 4px;
+    -webkit-mask: radial-gradient(circle at var(--gx, 50%) var(--gy, 0%), #000, transparent 42%); mask: radial-gradient(circle at var(--gx, 50%) var(--gy, 0%), #000, transparent 42%); }
   .card-name { gap: .2rem; padding: 0 .4rem; }
   .card-t { font-size: .9rem; font-weight: 600; line-height: 1.2rem; }
   /* the line under the name is a mono caps readout; a state gets a status light before it */
@@ -63,7 +70,7 @@
   .card-s:is(.st-downloading, .st-installing, .st-verifying)::before, .gcard.running .card-s::before { animation: dsBlink 1.2s step-end infinite; }
   /* tags over the cover sit on black plates */
   .card-tags { top: .45rem; left: .45rem; right: .45rem; }
-  .card-live, .card-fav { height: 1.4rem; padding: 0 .5rem; gap: .4rem; color: #fff; background: var(--dsc-plate); box-shadow: inset 0 0 0 1px var(--dsc-plate-edge);
+  .card-live, .card-fav, .card-hid { height: 1.4rem; padding: 0 .5rem; gap: .4rem; color: #fff; background: var(--dsc-plate); box-shadow: inset 0 0 0 1px var(--dsc-plate-edge);
     -webkit-backdrop-filter: none; backdrop-filter: none; font-family: var(--f-label); font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; }
   .card-fav { width: 1.4rem; padding: 0; color: #fff; }
   .card-fav .i { width: .72rem; height: .72rem; }
@@ -100,8 +107,13 @@
 
   /* ── a game's page: the banner fading into the grid; the name in dot matrix; the cover in a slab like the cards ── */
   .gp-hero::after { background: linear-gradient(180deg, rgb(0 0 0 / .5), transparent 30%); }
-  .gp-cover, .gp-cover:hover { padding: 0; border-radius: var(--radius-lg); background: var(--k2); box-shadow: none; transform: none; }
+  /* the cover in a slab: it rises onto the page a step at a time, tips a little toward the pointer, and lights up like
+     the cards */
+  .gp-cover, .gp-cover:hover { --up: 0px; padding: 0; border-radius: var(--radius-lg); background: var(--k2); box-shadow: none;
+    transform: perspective(1000px) rotateX(calc(var(--rx, 0deg) * .6)) rotateY(calc(var(--ry, 0deg) * .6)); }
   .gp-cover:hover { box-shadow: inset 0 0 0 1px var(--ds-hair); }
+  .gp-cover.arrive { animation: dscRise .32s steps(3, jump-start) both; }
+  .gp-cover.settle { animation: dscSettle .3s steps(3, jump-end); }
   .gp-cover-art { inset: 7px; width: auto; height: auto; border-radius: 21px; overflow: hidden; }
   .gp-logo .art-logo-t { font-size: clamp(2.2rem, 5.4vw, 4.8rem); line-height: .95; text-transform: uppercase; text-wrap: balance; }
   .gp-logo img { filter: none; }
@@ -253,6 +265,8 @@
 html[data-theme="dot"]:is([data-motion="reduced"], [data-motion="0"]) .launch-bar span { animation-duration: 1.5s !important; animation-iteration-count: infinite !important; }
 
 @keyframes dscOn { from { opacity: 0; } }
+@keyframes dscRise { from { opacity: 0; translate: 0 18px; } }
+@keyframes dscSettle { 34% { scale: 1.03; } 67% { scale: .99; } }
 @keyframes dscRun { from { transform: translateX(-100%); } to { transform: translateX(833%); } }
 
 /* ── light: the same device in white. The picture frames turn black, an off cover washes out instead of going dark,

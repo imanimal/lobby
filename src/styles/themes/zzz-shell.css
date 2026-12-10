@@ -203,6 +203,18 @@
    hold still */
 [data-theme="zzz"][data-idle] :is(.backdrop-row, .glyphs.run) { animation-play-state: paused; }
 
+/* Play's stripes already run while it starts, so the shared band of light stays off. The dots a burst throws are
+   inked chips in the accent and yellow that spin as they fly (ui/fx.ts), and the ring round what fired is inked too */
+[data-theme="zzz"] {
+  .play.starting .play-sweep { display: none; }
+  .fx-p { width: 8px; height: 8px; border-radius: 2px; box-shadow: 0 0 0 1.5px var(--ink); }
+  .fx-p.c1 { width: 7px; height: 7px; }
+  .fx-p.c2 { width: 6px; height: 6px; }
+  .fx-play { --a: var(--acc); --b: var(--yellow); --c: #fff; }
+  .fx-fav { --a: var(--yellow); --b: var(--acc); --c: #fff; }
+  .fx-ring { border-width: 3px; }
+}
+
 @keyframes zzDrift { to { transform: translateX(-50%); } }
 /* the box is half as wide again as the pill, so -48% of it is the pill's 72%: the pill starts 28% shown */
 @keyframes zzSnapBox { from { transform: translateX(-48%); } }

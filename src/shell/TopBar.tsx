@@ -4,14 +4,14 @@
 import { useRef, type MouseEvent as ReactMouseEvent } from "react";
 import { api, artUrl, displayName, type Game } from "../lib/api";
 import { gameById, go, play, rescan, rescanning, stopSwitch, switchSteam, switching, useLibrary, useRoute, useRunning } from "../lib/store";
-import { goBack, goHome } from "../ui/transition";
+import { goBack, goHome, openGame } from "../ui/transition";
 import { windowAction } from "../lib/tauri";
 import { Icon } from "../ui/Icon";
 import { menuHandler, openMenu, type MenuEntry } from "../ui/ContextMenu";
 import { activeDownloads } from "../screens/Downloads";
 import { addGames } from "../screens/dialogs";
 import { gameMenu, signsInAlone } from "../screens/menus";
-import { matches, query } from "../screens/Home";
+import { firstMatch, query } from "../screens/Home";
 
 // the bar's empty parts and Back: the window's own keys, and the way back (a right-click in the search box stays the
 // field's own)
@@ -67,7 +67,7 @@ function FindBox() {
         aria-label="Find a game. Enter plays the first one"
         onChange={(e) => { if (route.view !== "library") go("library"); query.set(e.target.value); }}
         onKeyDown={(e) => {
-          if (e.key === "Enter") { e.preventDefault(); const g = matches()[0]; if (g) void play(g); }
+          if (e.key === "Enter") { e.preventDefault(); const g = firstMatch(); if (g) void play(g); }
           else if (e.key === "ArrowDown") { e.preventDefault(); document.querySelector<HTMLElement>(".grid .card-b")?.focus(); }
           else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); query.set(""); e.currentTarget.blur(); }
         }} />
@@ -90,7 +90,7 @@ function Activity() {
   return (
     <>
       {playing.length > 0 && (
-        <button type="button" className="top-pill top-playing" onClick={() => go({ view: "game", id: playing[0]!.id })} onContextMenu={menuHandler(() => gamesMenu(playing as Game[]))}
+        <button type="button" className="top-pill top-playing" onClick={() => openGame(playing[0]!)} onContextMenu={menuHandler(() => gamesMenu(playing as Game[]))}
           title={`Playing ${playing.map((g) => displayName(g!)).join(", ")}`}>
           <span className="live-dot" aria-hidden="true" />
           <span className="top-pill-t">{playing.length === 1 ? displayName(playing[0]!) : `${playing.length} games`}</span>

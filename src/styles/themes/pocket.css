@@ -158,6 +158,8 @@
     background: var(--pk-key-bg); box-shadow: var(--pk-key-shadow); color: var(--pk-ok-ink); }
   .play.running .ibtn.play-more { --pk-face: var(--surface-2); --pk-kh: 14%; color: var(--text); background: var(--pk-key-bg); box-shadow: var(--pk-key-shadow);
     --pk-kr: color-mix(in srgb, var(--line) 75%, #000); --pk-kl: color-mix(in srgb, var(--line) 55%, #000); }
+  /* a key already sinks under the press and springs back, so it skips the shared squeeze (shell.css) */
+  :is(.btn, .ibtn):active:not(:disabled) { scale: none; }
 
   /* ── controls ── */
   .toggle-track { background: var(--surface-2); box-shadow: inset 0 1px 2px rgb(0 0 0 / .2), inset 0 0 0 1px var(--line-3); }

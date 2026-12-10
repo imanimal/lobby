@@ -1,6 +1,6 @@
 // A group's page: versions of one game (Minecraft instances) together. Play starts the one played last; each one below
 // opens its own page.
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { displayName } from "../lib/api";
 import { act, useLibrary, useRunning } from "../lib/store";
 import { groupOf, hours } from "../lib/games";
@@ -9,11 +9,15 @@ import { PlayButton } from "../ui/PlayButton";
 import { Card, GroupArt, gridKeys } from "./Home";
 import { groupMenu } from "./menus";
 import { menuHandler } from "../ui/ContextMenu";
+import { useArrival, useTilt } from "../ui/tilt";
 
 export function GroupPage({ id }: { id: string }) {
   const lib = useLibrary();
   const live = useRunning();
   const grp = useMemo(() => groupOf((lib?.games ?? []).filter((g) => !g.user.hidden), id), [lib, id]);
+  const coverRef = useRef<HTMLDivElement>(null);
+  useTilt(coverRef, { x: 16, y: 12 });
+  useArrival(coverRef);
   if (!grp) {
     return lib ? <div className="page"><Empty icon="search" title="Nothing here any more">Those instances may have been removed.</Empty></div>
       : <div className="page center-wait"><Spinner /> Reading the library</div>;
@@ -27,7 +31,10 @@ export function GroupPage({ id }: { id: string }) {
         <div className="gp-hero-art" aria-hidden="true"><GroupArt grp={grp} kind="hero" /></div>
       </header>
       <div className="gp-head">
-        <div className="gp-cover" onContextMenu={menuHandler(() => groupMenu(grp, true))}><span className="gp-cover-art"><GroupArt grp={grp} /></span></div>
+        <div className="gp-cover" ref={coverRef} onContextMenu={menuHandler(() => groupMenu(grp, true))}>
+          <span className="gp-cover-art"><GroupArt grp={grp} /></span>
+          <span className="shine" aria-hidden="true" />
+        </div>
         <div className="gp-id">
           <div className="gp-logo"><span className="art-logo-t">{grp.name}</span></div>
           <div className="gp-bar">

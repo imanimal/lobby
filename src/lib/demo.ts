@@ -9,33 +9,60 @@ const user = (p: Partial<GameUser> = {}): GameUser => ({
 const now = Math.floor(Date.now() / 1000);
 const day = 86400;
 let n = 0;
-const game = (name: string, source: string, p: Partial<Game> = {}): Game => ({
-  id: `${source}:${++n}`, source, kind: "game", name, installed: true, installDir: `D:\\Games\\${name}`, exe: null, size: (n * 7 + 3) * 1e9, lastPlayed: now - n * day * 1.7,
-  playtime: n * 140, owners: source === "steam" ? ["76561190000000001"] : [], detail: null, launcher: { steam: "Steam", epic: "Epic Games", hoyoplay: "HoYoPlay" }[source] ?? null,
-  gachamod: null, storeUrl: null, status: null, actions: ["play", "launcher", "folder", "store", "remove"], steamApp: source === "steam" ? 1000 + n : null, extras: [], steamArgs: "", user: user(), artRev: 0, ...p,
-});
+/** The actions the backend gives a game (library.rs), so the menus here show what they show in the app. `more` adds
+ * ones a launcher has on top (uninstall through Epic, HoYoPlay, GOG, Riot, Battle.net). */
+function actionsFor(g: Game, more: string[]): string[] {
+  const a: string[] = [];
+  if (g.installed) a.push("play"); else if (g.source === "steam") a.push("install");
+  if (g.launcher) a.push("launcher");
+  if (g.installed && g.installDir) a.push("folder");
+  if (g.source === "steam") { a.push("store", "community"); if (g.installed) a.push("verify", "uninstall", "achievements"); }
+  else if (g.storeUrl) a.push("store");
+  if (g.installed && g.kind !== "instance") a.push("shortcut");
+  if (g.id.startsWith("lnk:") || g.id.startsWith("manual:")) a.push("remove");
+  return [...a, ...more.filter((x) => g.installed && !a.includes(x))];
+}
+const LAUNCHERS: Record<string, string> = { steam: "Steam", epic: "Epic Games", hoyoplay: "HoYoPlay", riot: "Riot Client", battlenet: "Battle.net", gryphline: "GRYPHLINK" };
+const game = (name: string, source: string, p: Partial<Game> = {}, more: string[] = []): Game => {
+  const g: Game = {
+    id: `${source === "shortcut" ? "lnk" : source}:${++n}`, source, kind: "game", name, installed: true, installDir: `D:\\Games\\${name}`, exe: null, size: (n * 7 + 3) * 1e9,
+    lastPlayed: now - n * day * 1.7, playtime: n * 140, owners: source === "steam" ? ["76561190000000001"] : [], detail: null, launcher: LAUNCHERS[source] ?? null,
+    gachamod: null, storeUrl: null, status: null, actions: [], steamApp: source === "steam" ? 1000 + n : null, extras: [], steamArgs: "", user: user(), artRev: 0, ...p,
+  };
+  if (!g.installed) g.installDir = null;
+  return { ...g, actions: p.actions ?? actionsFor(g, more) };
+};
 
 const games: Game[] = [
   game("Baldur's Gate 3", "steam", { user: user({ favorite: true, links: [{ title: "bg3.wiki", url: "https://bg3.wiki" }, { title: "Build planner", url: "https://example.com/planner" }] }), detail: "Larian Studios" }),
   game("Zenless Zone Zero", "hoyoplay", { gachamod: "zzz", user: user({ favorite: true, playDefault: "mods" }), extras: [{ id: "xxmi", label: "Play with XXMI", target: "XXMI Launcher.exe", args: "", kind: "play" }] }),
-  game("Cyberpunk 2077", "steam", { status: { state: "update", done: null, total: null, note: null }, extras: [{ id: "vortex", label: "Vortex", target: "vortex.exe", args: "", kind: "tool" }] }),
+  game("Cyberpunk 2077", "steam", { status: { state: "update", done: null, total: null, note: null }, extras: [{ id: "tool:vortex.exe", label: "Open Vortex", target: "C:\\Program Files\\Black Tree Gaming Ltd\\Vortex\\Vortex.exe", args: "", kind: "tool" }] }),
   game("Deadlock", "steam", { user: user({ playDefault: "grimoire" }), extras: [{ id: "grimoire", label: "Play modded in Grimoire", target: "Grimoire.exe", args: "", kind: "play" }] }),
   game("VRChat", "steam", { steamArgs: "--no-vr-hint", user: user({ args: "--fps=144" }), extras: [{ id: "launch:0", label: "Launch in VR mode", target: "", args: "", kind: "launch", tag: "VR" }, { id: "launch:1", label: "Launch in Desktop mode", target: "VRChat.exe", args: "--no-vr", kind: "launch", tag: "Desktop" }] }),
   game("Honkai: Star Rail", "hoyoplay", { gachamod: "hsr" }),
-  game("Fortnite", "epic", { status: { state: "update", done: null, total: null, note: null } }),
-  game("Arknights: Endfield", "gryphline", { gachamod: "ef" }),
+  game("Fortnite", "epic", { status: { state: "update", done: null, total: null, note: null }, storeUrl: "https://store.epicgames.com/p/fortnite" }, ["uninstall"]),
+  game("Arknights: Endfield", "gryphline", { gachamod: "ef" }, ["uninstall"]),
+  game("Petit Planet", "hoyoplay", { size: 15e9, lastPlayed: now - 3 * day }, ["uninstall"]),
   game("1.21.11", "modrinth", { kind: "instance", detail: "Minecraft 1.21.11 · Fabric", launcher: "Modrinth App" }),
   game("Milk Chocolate", "modrinth", { kind: "instance", detail: "Minecraft 1.21.11 · Fabric", launcher: "Modrinth App" }),
   game("Aged", "modrinth", { kind: "instance", detail: "Minecraft 1.20.1 · Fabric", launcher: "Modrinth App" }),
   game("1.20.1", "modrinth", { kind: "instance", detail: "Minecraft 1.20.1 · Forge", launcher: "Modrinth App", lastPlayed: now - 200 * day }),
   game("Elden Ring", "steam", { installed: false, size: null, actions: ["install", "store", "community"], lastPlayed: null }),
   game("Hollow Knight", "steam", { status: { state: "queued", done: 0, total: 9e8, note: null } }),
-  game("Valorant", "riot", { launcher: "Riot Client" }),
+  game("Valorant", "riot", {}, ["uninstall"]),
+  game("Overwatch 2", "battlenet", { size: 48e9 }, ["uninstall"]),
+  game("Grand Theft Auto V", "steam", { user: user({ collections: ["Co-op"] }) }),
+  game("MechWarrior 4: Mercenaries", "manual", { lastPlayed: null, playtime: null }),
+  game("The Legend of Zelda: Breath of the Wild", "shortcut", { detail: "Cemu", lastPlayed: now - 40 * day }),
+  game("Final Fantasy XIV Online", "steam", { lastPlayed: now - 90 * day }),
+  game("Genshin Impact", "hoyoplay", { user: user({ hidden: true }), gachamod: "gi" }, ["uninstall"]),
   game("Beat Saber", "steam", { status: { state: "downloading", done: 6.2e9, total: 14.8e9, note: null } }),
   game("Wuthering Waves", "manual", { gachamod: "ww" }),
+  game("Celeste", "epic", { installed: false, size: null, lastPlayed: null, storeUrl: "https://store.epicgames.com/p/celeste" }),
   game("Hades II", "steam", { installed: false, size: null, actions: ["install", "store"], lastPlayed: null }),
   game("Wallpaper Engine", "steam", { kind: "app" }),
-  game("Stardew Valley", "gog", { status: { state: "broken", done: null, total: null, note: "Files are missing or damaged. Verify the files to fix it." } }),  game("Slime Rancher", "epic", { installed: false, size: null, actions: ["install"], lastPlayed: null }),
+  game("Stardew Valley", "gog", { storeUrl: "https://www.gog.com/game/stardew_valley", status: { state: "broken", done: null, total: null, note: "Files are missing or damaged. Verify the files to fix it." } }),
+  game("Slime Rancher", "epic", { installed: false, size: null, actions: ["install"], lastPlayed: null }),
 ];
 
 const library: Library = {
@@ -77,6 +104,18 @@ export async function demoCall(cmd: string, args?: Record<string, unknown>): Pro
   switch (cmd) {
     case "library_get": return library;
     case "running_get": return [{ id: games[1]!.id, since: now - 1800 }];
+    case "game_play": {
+      // the launcher takes it, then the game runs, as the app's events would say
+      const id = args?.id as string;
+      void import("./store").then(({ launching, running }) => {
+        window.setTimeout(() => { if (launching.get()?.id === id) launching.set({ id, step: "steam" }); }, 700);
+        window.setTimeout(() => {
+          if (launching.get()?.id === id) launching.set(null);
+          running.set((r) => [...r.filter((x) => x.id !== id), { id, since: Math.floor(Date.now() / 1000) }]);
+        }, 2200);
+      });
+      return null;
+    }
     case "settings_get": return settings;
     case "settings_set": settings = { ...settings, ...(args?.patch as Partial<Settings>) }; return settings;
     case "storage_get": return storage;

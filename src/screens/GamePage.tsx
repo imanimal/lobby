@@ -11,6 +11,8 @@ import { useArtDrop } from "../ui/artDrop";
 import { PlayButton } from "../ui/PlayButton";
 import { menuHandler, openMenu } from "../ui/ContextMenu";
 import { toast } from "../ui/toast";
+import { useArrival, useTilt } from "../ui/tilt";
+import { burst, spring } from "../ui/fx";
 import { accountMenu, extraMenu, gameMenu, linkMenu } from "./menus";
 import { editArt, editCollections } from "./dialogs";
 import { defaultWay, hours, playWays } from "../lib/games";
@@ -46,6 +48,9 @@ function Page({ g, tab, scroller }: { g: Game; tab: "about" | "pages" | "options
   const hero = useArtDrop(g, "hero");
   const cover = useArtDrop(g, "cover");
   const logo = useArtDrop(g, "logo");
+  const coverRef = useRef<HTMLButtonElement>(null);
+  useTilt(coverRef, { x: 16, y: 12 });
+  useArrival(coverRef);
   const menu = (e: ReactMouseEvent) => { e.preventDefault(); openMenu({ x: e.clientX, y: e.clientY }, gameMenu(g)); };
   return (
     <div className="page gp" ref={scroller}>
@@ -54,9 +59,10 @@ function Page({ g, tab, scroller }: { g: Game; tab: "about" | "pages" | "options
         <DropNote on={hero.over} word="banner" />
       </header>
       <div className="gp-head">
-        <button type="button" className={`gp-cover${cover.over ? " drop-on" : ""}`} {...cover.props} onClick={() => editArt(g)} onContextMenu={menu}
+        <button type="button" ref={coverRef} className={`gp-cover${cover.over ? " drop-on" : ""}`} {...cover.props} onClick={() => editArt(g)} onContextMenu={menu}
           title="Change the art. You can also drop a picture on the cover, banner, or logo, or paste one with Ctrl+V">
           <span className="gp-cover-art"><GameArt g={g} kind="cover" /></span>
+          <span className="shine" aria-hidden="true" />
           <DropNote on={cover.over} word="cover" />
         </button>
         <div className="gp-id">
@@ -70,7 +76,12 @@ function Page({ g, tab, scroller }: { g: Game; tab: "about" | "pages" | "options
               <Button icon="external" onClick={() => void act(g, "launcher")} title={`Open ${displayName(g)} in ${g.launcher}`}>{g.launcher}</Button>
             )}
             {ACTIONS.filter((a) => g.actions.includes(a.id)).map((a) => <IconButton key={a.id} icon={a.icon} label={a.tip} onClick={() => void act(g, a.id)} />)}
-            <IconButton icon="star" on={g.user.favorite} label={g.user.favorite ? "Take out of favourites" : "Add to favourites"} onClick={() => void setUser(g, { favorite: !g.user.favorite })} />
+            <IconButton icon="star" on={g.user.favorite} label={g.user.favorite ? "Take out of favourites" : "Add to favourites"}
+              onClick={(e) => {
+                const on = !g.user.favorite;
+                void setUser(g, { favorite: on });
+                if (on) { spring(e.currentTarget, 1.12); burst(e.currentTarget, { tone: "fav", n: 12, reach: 44 }); }
+              }} />
             <IconButton icon="more" label="More" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); openMenu({ x: r.right - 220, y: r.bottom + 4 }, gameMenu(g)); }} />
           </div>
           <Facts g={g} />

@@ -26,6 +26,16 @@ export function askRemove(g: Game) {
 }
 
 export const askSteamPassword = (a: SteamAccount) => shown.set(<PasswordDialog a={a} />);
+/** Uninstalling through a launcher that doesn't ask first (Steam asks for itself, so its games skip this). */
+export function askUninstall(g: Game) {
+  shown.set(
+    <Confirm title={`Uninstall ${displayName(g)}?`} danger yes="Uninstall" onClose={closeDialog}
+      onYes={async () => { try { await api.action(g.id, "uninstall"); } catch (e) { toast(errorText(e), true); } }}>
+      <p>{g.launcher ?? "Its uninstaller"} removes it from this PC{g.size ? ` and frees ${formatBytes(g.size)}` : ""}.</p>
+    </Confirm>,
+  );
+}
+
 export const editArt = (g: Game) => shown.set(<ArtDialog id={g.id} />);
 export const editCollections = (g: Game) => shown.set(<CollectionsDialog id={g.id} />);
 export const editLaunch = (g: Game) => shown.set(<LaunchDialog id={g.id} />);

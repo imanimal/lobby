@@ -3,7 +3,7 @@
 // dialogs, toasts, and the launch screen float above. Keys: typing anywhere (or Ctrl+K) finds a game, Ctrl+1 to
 // Ctrl+5 open the pages, Ctrl+B folds the sidebar, Esc, Alt+Left, and the mouse's back button go back.
 import { useEffect, useMemo, useRef, useState, type UIEvent } from "react";
-import { closeLayer, forward, go, isBase, saveSettings, update, useBase, useLibrary, useRoute, useSettings, type View } from "./lib/store";
+import { closeLayer, forward, go, isBase, library, saveSettings, update, useBase, useLibrary, useRoute, useSettings, type View } from "./lib/store";
 import { displayName } from "./lib/api";
 import { recentGames } from "./lib/games";
 import { TopBar } from "./shell/TopBar";
@@ -17,6 +17,8 @@ import { Toasts, toast } from "./ui/toast";
 import { ContextMenuHost } from "./ui/ContextMenu";
 import { goBack } from "./ui/transition";
 import { listenForPictures } from "./ui/artDrop";
+import { listenForDoublePlay } from "./ui/dblPlay";
+import { cheer } from "./ui/fx";
 import { DialogHost, Welcome } from "./screens/dialogs";
 import { Home } from "./screens/Home";
 import { GamePage } from "./screens/GamePage";
@@ -28,6 +30,8 @@ import { Accounts } from "./screens/Accounts";
 import { Settings } from "./screens/Settings";
 
 const PAGES: View[] = ["library", "downloads", "storage", "accounts", "settings"];
+/** States a game leaves when a download, an install, or an update is done. */
+const BUSY = new Set(["downloading", "installing", "update", "queued", "verifying"]);
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
 export function App() {
@@ -40,6 +44,19 @@ export function App() {
   const [welcome, setWelcome] = useState(false);
   useEffect(() => { if (s && !s.firstRunDone) setWelcome(true); }, [s?.firstRunDone]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => listenForPictures(), []);
+  useEffect(() => listenForDoublePlay(), []);
+  // a download, install, or update that finishes gets a small cheer wherever the game shows
+  useEffect(() => {
+    let was = new Map((library.get()?.games ?? []).map((g) => [g.id, g] as const));
+    return library.sub(() => {
+      const now = library.get()?.games ?? [];
+      for (const g of now) {
+        const o = was.get(g.id);
+        if (o && ((BUSY.has(o.status?.state ?? "") && !g.status) || (!o.installed && g.installed))) cheer(g.id);
+      }
+      was = new Map(now.map((g) => [g.id, g] as const));
+    });
+  }, []);
 
   useEffect(() => {
     if (!up) return;

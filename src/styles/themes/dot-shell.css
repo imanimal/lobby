@@ -68,8 +68,9 @@
   .spot-meta span + span::before { content: ""; display: inline-block; width: 4px; height: 4px; margin: 0 .75rem; border-radius: 50%; background: var(--line-3); vertical-align: .15em; opacity: 1; }
   :is(.spot-logo, .spot-meta, .spot-acts, .spot-cover) { animation: dscOn .3s steps(3, jump-start) both; }
   .spot-meta { animation-delay: 60ms; } .spot-acts { animation-delay: 120ms; } .spot-cover { animation-delay: 180ms; }
-  /* the cover stands flat in a slab, like a card */
-  .spot-cover, .spot-cover:hover, .spot-cover:focus-visible { transform: none; padding: 0; border-radius: var(--radius-lg); background: var(--k2); box-shadow: none; }
+  /* the cover stands square in a slab, like a card, and tips a little toward the pointer */
+  .spot-cover, .spot-cover:hover, .spot-cover:focus-visible { padding: 0; border-radius: var(--radius-lg); background: var(--k2); box-shadow: none;
+    transform: perspective(1400px) rotateX(calc(var(--rx, 0deg) * .5)) rotateY(calc(var(--ry, 0deg) * .5)); }
   .spot-cover:hover, .spot-cover:focus-visible { box-shadow: inset 0 0 0 1px var(--ds-hair); }
   .spot-cover-art { inset: 7px; width: auto; height: auto; border-radius: 21px; overflow: hidden; }
   /* the quiet button beside Play: a dark pill with a hairline, its label in mono caps */
@@ -117,6 +118,9 @@
   .ql-art { border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line-2); }
   .ql-play { color: var(--inv-ink); background: var(--inv); box-shadow: 0 0 0 1px var(--line-2); }
   .ql.on .ql-play { color: var(--text); background: var(--k2); }
+  /* its arrow is the dotted triangle, like every Play here */
+  .ql-play .i { width: .9rem; height: .9rem; margin: 0 0 0 1px; background: currentColor; -webkit-mask: var(--ds-tri) center / contain no-repeat; mask: var(--ds-tri) center / contain no-repeat; }
+  .ql-play .i > * { display: none; }
 
   /* the library's bar: tabs are mono caps pills, the open one inverts */
   .lib-tab { height: 2rem; padding: 0 .85rem; gap: .5rem; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line-2);
@@ -164,7 +168,7 @@
   /* starting: black, and a light strip along the bottom fills one segment at a time */
   .play.starting .play-btn.btn { padding-bottom: .3rem; opacity: 1; filter: none; cursor: progress; color: var(--text); background: var(--k0);
     box-shadow: inset 0 0 0 1px var(--line-2); }
-  .play.starting .play-btn.btn > .spin { display: none; }
+  .play.starting .play-btn.btn > :is(.spin, .play-sweep) { display: none; }
   .play.starting .play-btn.btn::after { content: ""; position: absolute; left: 1.3rem; right: 1.3rem; top: auto; bottom: .5rem; width: auto; height: 4px;
     border: 0; border-radius: 99px; box-shadow: none; opacity: 1; transform: none; transition: none;
     background: linear-gradient(var(--sig) 0 0) 0 0 / 50% 100% no-repeat var(--k4);
@@ -183,6 +187,15 @@
   /* the way Play starts it (Mods, XXMI, Grimoire): a hairline tag in mono caps after the word */
   .play-btn.btn .play-via { margin-left: .75rem; padding: .25rem .55rem; border-radius: 999px; font-family: var(--f-label); font-variation-settings: normal; font-size: .75rem;
     font-weight: 700; letter-spacing: .1em; line-height: 1.2; vertical-align: .35em; background: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 40%, transparent); }
+}
+
+/* the dots a burst throws are lamps in the signal colour (ui/fx.ts hops them along the grid), and the ring round what
+   fired is dotted */
+[data-theme="dot"] {
+  .fx-p, .fx-p.c1, .fx-p.c2 { width: 5px; height: 5px; }
+  .fx-play { --a: var(--sig); --b: var(--sig); --c: var(--w0); }
+  .fx-fav { --a: var(--w0); --b: var(--sig); --c: var(--w2); }
+  .fx-ring { border-style: dotted; }
 }
 
 /* interface animations off: Starting's strip is a loading indicator, so it keeps filling like the kit's spinners */

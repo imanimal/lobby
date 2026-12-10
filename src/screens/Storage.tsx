@@ -3,7 +3,8 @@
 // button opens the same menu as right-click. Launcher data that can't be cleared (Workshop items) sits folded at the end.
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { api, displayName, errorText, sourceName, type Game, type Storage as StorageData } from "../lib/api";
-import { go, useLibrary } from "../lib/store";
+import { useLibrary } from "../lib/store";
+import { openGame } from "../ui/transition";
 import { Button, Checkbox, Chip, Confirm, IconButton, Spinner, formatBytes, timeAgo } from "../ui/kit";
 import { GameArt } from "../ui/GameArt";
 import { menuHandler, openMenu } from "../ui/ContextMenu";
@@ -122,7 +123,7 @@ export function Storage() {
                   <li key={g.id} className="size-row" style={{ "--w": `${((g.size ?? 0) / top) * 100}%` } as CSSProperties} onContextMenu={menuHandler(() => gameMenu(g))}>
                     <span className="size-ico"><GameArt g={g} kind="icon" /></span>
                     <span className="size-main">
-                      <button type="button" className="size-t linkish" title={name} onClick={() => go({ view: "game", id: g.id })}>{name}</button>
+                      <button type="button" className="size-t linkish" title={name} onClick={() => openGame(g)}>{name}</button>
                       <span className="size-s">{sourceName(g.source)} on {(g.installDir ?? "").slice(0, 2)} · {g.lastPlayed ? `played ${timeAgo(g.lastPlayed)}` : "never played"}</span>
                     </span>
                     <span className="size-bar" aria-hidden="true" />

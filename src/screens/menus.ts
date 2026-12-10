@@ -1,13 +1,17 @@
 // The menus a game has wherever it shows (a card, the sidebar, the title bar, the game's page), the ways to start it,
 // and the menus of the other things that show in more than one place (a group of versions, a Steam account, a page).
 import type { MenuEntry, MenuItem } from "../ui/ContextMenu";
-import { api, artUrl, displayName, errorText, LEGENDARY_URL, openUrl, type EpicAccount, type Game, type Link, type SteamAccount } from "../lib/api";
+import { api, artUrl, displayName, errorText, LEGENDARY_URL, openUrl, type EpicAccount, type Extra, type Game, type Link, type SteamAccount } from "../lib/api";
 import { act, go, install, library, play, rescan, setUser, stopSwitch, switchSteam, switching } from "../lib/store";
+import { openGame } from "../ui/transition";
+import { cheer } from "../ui/fx";
 import { defaultWay, playWays, type GameGroup } from "../lib/games";
 import { toast } from "../ui/toast";
-import { addGames, askRemove, askSteamPassword, editArt, editCollections, editLaunch } from "./dialogs";
+import { addGames, askRemove, askSteamPassword, askUninstall, editArt, editCollections, editLaunch } from "./dialogs";
 
 const steamAccounts = () => library.get()?.accounts ?? [];
+/** A program that belongs to a game, as a menu item: nogames already names them "Open Vortex". */
+const toolLabel = (e: Extra) => (/^open /i.test(e.label) ? e.label : `Open ${e.label}`);
 
 /** The ways to start a game (Steam's launch choices, with or without mods, its other programs), which one Play uses,
  * another Steam account, and its launch options. */
@@ -46,7 +50,7 @@ export function playButtonMenu(g: Game): MenuEntry[] {
     return [
       has("install") && { label: "Install", icon: "install", onClick: () => install(g) },
       !!g.launcher && has("launcher") && { label: `Open in ${g.launcher}`, icon: "external", onClick: () => void act(g, "launcher") },
-      { label: "Open page", icon: "info", onClick: () => go({ view: "game", id: g.id }) },
+      { label: "Open page", icon: "info", onClick: () => openGame(g) },
       "-",
       { label: "Launch options…", icon: "sliders", title: launchTitle(g), onClick: () => editLaunch(g) },
     ];
@@ -68,12 +72,15 @@ export function gameMenu(g: Game): MenuEntry[] {
       ? { label: "Play", icon: "play", keys: "Enter", onClick: () => void play(g) }
       : has("install") && { label: "Install", icon: "install", onClick: () => install(g) },
     ways.length > 0 && g.installed && { label: "Start options", icon: "sliders", items: ways },
-    { label: "Open page", icon: "info", onClick: () => go({ view: "game", id: g.id }) },
+    { label: "Open page", icon: "info", onClick: () => openGame(g) },
     !!g.launcher && has("launcher") && { label: `Open in ${g.launcher}`, icon: "external", onClick: () => void act(g, "launcher") },
     g.user.links.length > 0 && { label: "Open its pages", icon: "web", title: g.user.links.map((l) => l.title || l.url).join(", "), onClick: () => void act(g, "links") },
-    ...tools.map((e) => ({ label: `Open ${e.label}`, icon: "tool" as const, onClick: () => void act(g, `extra:${e.id}`) })),
+    ...tools.map((e) => ({ label: toolLabel(e), icon: "tool" as const, onClick: () => void act(g, `extra:${e.id}`) })),
     "-",
-    { label: g.user.favorite ? "Take out of favourites" : "Add to favourites", icon: "star", onClick: () => void setUser(g, { favorite: !g.user.favorite }) },
+    {
+      label: g.user.favorite ? "Take out of favourites" : "Add to favourites", icon: "star",
+      onClick: () => { void setUser(g, { favorite: !g.user.favorite }); if (!g.user.favorite) cheer(g.id, "fav"); },
+    },
     { label: "Collections", icon: "layers", onClick: () => editCollections(g) },
     { label: "Change art", icon: "image", onClick: () => editArt(g) },
     { label: g.user.hidden ? "Show in the library" : "Hide from the library", icon: g.user.hidden ? "eye" : "hide", onClick: () => void setUser(g, { hidden: !g.user.hidden }) },
@@ -85,9 +92,11 @@ export function gameMenu(g: Game): MenuEntry[] {
         has("community") && { label: "Community hub", icon: "user", onClick: () => void act(g, "community") },
         has("achievements") && { label: "Achievements", icon: "trophy", onClick: () => void act(g, "achievements") },
         has("verify") && { label: "Verify files", icon: "check", title: "Steam checks the files and downloads any that are missing or damaged", onClick: () => void act(g, "verify") },
-        has("shortcut") && { label: "Desktop shortcut", icon: "link", title: "Starts the game through nogames, so the right Steam account signs in first", onClick: () => void act(g, "shortcut") },
+        has("shortcut") && { label: "Desktop shortcut", icon: "link", title: g.source === "steam" ? "Starts the game through nogames, so the right Steam account signs in first" : "Starts the game through nogames", onClick: () => void act(g, "shortcut") },
         has("uninstall") && "-",
-        has("uninstall") && { label: "Uninstall", icon: "trash", danger: true, title: "Steam asks before it removes anything", onClick: () => void act(g, "uninstall") },
+        has("uninstall") && (g.source === "steam"
+          ? { label: "Uninstall", icon: "trash", danger: true, title: "Steam asks before it removes anything", onClick: () => void act(g, "uninstall") }
+          : { label: "Uninstall…", icon: "trash", danger: true, title: `Asks first, then ${g.launcher ?? "its uninstaller"} removes it`, onClick: () => askUninstall(g) }),
         has("remove") && { label: "Remove from nogames", icon: "x", danger: true, title: "Takes it off the list. Nothing on disk changes", onClick: () => askRemove(g) },
       ],
     },
@@ -109,7 +118,7 @@ export function groupMenu(grp: GameGroup, here = false): MenuEntry[] {
   const last = grp.games[0]!;
   return [
     { label: `Play ${displayName(last)}`, icon: "play", onClick: () => void play(last) },
-    !here && { label: `Open ${grp.name}`, icon: "info", onClick: () => go({ view: "game", id: grp.key }) },
+    !here && { label: `Open ${grp.name}`, icon: "info", onClick: () => openGame({ id: grp.key }) },
     !!last.launcher && last.actions.includes("launcher") && { label: `Open ${last.launcher}`, icon: "external", onClick: () => void act(last, "launcher") },
     { header: "Instances" },
     ...grp.games.map((g) => ({ label: displayName(g), icon: "play" as const, items: gameMenu(g) })),
@@ -214,8 +223,8 @@ export function extraMenu(g: Game, id: string): MenuEntry[] {
   const line = `${e.target.includes(" ") ? `"${e.target}"` : e.target} ${e.args}`.trim();
   if (e.kind === "tool") {
     return [
-      { label: `Open ${e.label}`, icon: "tool", onClick: () => void act(g, `extra:${e.id}`) },
-      /[\/]/.test(e.target) && { label: "Open its folder", icon: "folder", onClick: () => void api.openPath(e.target.replace(/[\/][^\/]*$/, "")).catch((x) => toast(errorText(x), true)) },
+      { label: toolLabel(e), icon: "tool", onClick: () => void act(g, `extra:${e.id}`) },
+      /[\\/]/.test(e.target) && { label: "Open its folder", icon: "folder", onClick: () => void api.openPath(e.target.replace(/[\\/][^\\/]*$/, "")).catch((x) => toast(errorText(x), true)) },
       copyItem("Copy its path", e.target),
     ];
   }

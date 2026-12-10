@@ -4,7 +4,7 @@
 // Anything without its own menu still gets a useful one from the shell (App.tsx: copy and paste in fields, back,
 // search, undo). Shift+F10, the Menu key and the controller's right stick press open the focused thing's menu.
 // Owner: skeleton.
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Icon, type IconName } from "./Icon";
 import { LazyImg } from "./LazyImg";
@@ -112,14 +112,21 @@ export function menuForFocus() {
 
 // ── the menu ──
 
+const menuHost = () => document.querySelector(".app") ?? document.body;
+
 export function ContextMenuHost() {
   const cur = useSyncExternalStore((f) => { subs.add(f); return () => { subs.delete(f); }; }, () => open);
   if (!cur) return null;
-  return createPortal(<Panel key={cur.key} items={cur.items} x={cur.x} y={cur.y} depth={0} onClose={closeMenu} />, document.querySelector(".app") ?? document.body);
+  return createPortal(<Panel key={cur.key} items={cur.items} x={cur.x} y={cur.y} depth={0} onClose={closeMenu} />, menuHost());
 }
 
-function Panel({ items, x, y, depth, onClose, onBack, flipLeft, byKey }: { items: MenuEntry[]; x: number; y: number; depth: number; onClose: () => void; onBack?: () => void; flipLeft?: number; /** opened with the keyboard or controller: focus its first item */ byKey?: boolean }) {
-  const ref = useRef<HTMLDivElement>(null);
+// Each submenu is drawn beside its menu in the host, not inside it: a menu that scrolls (a long one near the bottom of
+// the window) would clip a submenu drawn inside it, and a theme that blurs or moves the menu would place the submenu
+// against the menu instead of the window. So a submenu always opens whole and on screen.
+function Panel({ items, x, y, depth, onClose, onBack, flipLeft, byKey, panelRef }: { items: MenuEntry[]; x: number; y: number; depth: number; onClose: () => void; onBack?: () => void; flipLeft?: number; /** opened with the keyboard or controller: focus its first item */ byKey?: boolean; panelRef?: RefObject<HTMLDivElement | null> }) {
+  const own = useRef<HTMLDivElement>(null);
+  const ref = panelRef ?? own;
+  const subRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
   const [sub, setSub] = useState<{ index: number; x: number; y: number; left: number; byKey: boolean } | null>(null);
   const hoverTimer = useRef(0);
@@ -144,11 +151,13 @@ function Panel({ items, x, y, depth, onClose, onBack, flipLeft, byKey }: { items
       onClose();
     };
     const away = () => onClose();
+    // the page scrolling away from the menu closes it; a long menu scrolling inside itself doesn't
+    const scrolled = (e: Event) => { if (!(e.target instanceof Element && e.target.closest(".ctx"))) onClose(); };
     document.addEventListener("mousedown", down, true);
     window.addEventListener("blur", away);
     window.addEventListener("resize", away);
-    document.addEventListener("scroll", away, true);
-    return () => { document.removeEventListener("mousedown", down, true); window.removeEventListener("blur", away); window.removeEventListener("resize", away); document.removeEventListener("scroll", away, true); };
+    document.addEventListener("scroll", scrolled, true);
+    return () => { document.removeEventListener("mousedown", down, true); window.removeEventListener("blur", away); window.removeEventListener("resize", away); document.removeEventListener("scroll", scrolled, true); };
   }, [depth, onClose]);
 
   // The menu itself takes focus with nothing picked, so a key shown on an item does it (Enter opens Details, not
@@ -162,7 +171,8 @@ function Panel({ items, x, y, depth, onClose, onBack, flipLeft, byKey }: { items
     else if (!depth) ref.current?.focus({ preventScroll: true });
   }, [pos === null]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const list = items.filter((i): i is MenuItem | "-" | { header: string } => !!i)
+  // a submenu with nothing in it isn't shown at all (a game with no extra actions has no Manage)
+  const list = items.filter((i): i is MenuItem | "-" | { header: string } => !!i && (i === "-" || "header" in i || !i.items || visible(i.items)))
     .filter((i, n, a) => i !== "-" || (n > 0 && n < a.length - 1 && a[n - 1] !== "-"));
 
   const openSub = (index: number, el: HTMLElement, byKey = false) => {
@@ -201,8 +211,11 @@ function Panel({ items, x, y, depth, onClose, onBack, flipLeft, byKey }: { items
     }
   };
 
+  const subItem = sub && list[sub.index];
   return (
+    <>
     <div ref={ref} className="popover ctx" role="menu" tabIndex={-1} onKeyDown={onKey} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); }}
+      onScroll={() => setSub(null)}
       style={{ left: pos?.left ?? -9999, top: pos?.top ?? 0, visibility: pos ? "visible" : "hidden", zIndex: 95 + depth }}>
       <div className="menu">
         {list.map((it, n) => {
@@ -223,7 +236,7 @@ function Panel({ items, x, y, depth, onClose, onBack, flipLeft, byKey }: { items
                 hoverTimer.current = window.setTimeout(() => {
                   if (hasSub && sub?.index === n) return;
                   // the submenu about to close or change may hold the focus: hand it back so this menu's keys and Escape still work
-                  if (ref.current?.querySelector(":scope > .ctx")?.contains(document.activeElement)) ref.current?.focus({ preventScroll: true });
+                  if (subRef.current?.contains(document.activeElement)) ref.current?.focus({ preventScroll: true });
                   if (hasSub) openSub(n, el); else setSub(null);
                 }, hasSub ? 90 : 160);
               }}
@@ -243,13 +256,13 @@ function Panel({ items, x, y, depth, onClose, onBack, flipLeft, byKey }: { items
           );
         })}
       </div>
-      {sub && (() => {
-        const it = list[sub.index];
-        if (!it || it === "-" || "header" in it || !it.items) return null;
-        return <Panel key={`${sub.index}${sub.byKey ? "k" : ""}`} items={it.items} x={sub.x} y={sub.y} depth={depth + 1} flipLeft={sub.left} byKey={sub.byKey} onClose={onClose}
-          onBack={() => { const i = sub.index; setSub(null); window.setTimeout(() => ref.current?.querySelector<HTMLElement>(`[data-idx="${i}"]`)?.focus(), 0); }} />;
-      })()}
     </div>
+    {sub && subItem && subItem !== "-" && !("header" in subItem) && subItem.items && createPortal(
+      <Panel key={`${sub.index}${sub.byKey ? "k" : ""}`} items={subItem.items} x={sub.x} y={sub.y} depth={depth + 1} flipLeft={sub.left} byKey={sub.byKey} onClose={onClose} panelRef={subRef}
+        onBack={() => { const i = sub.index; setSub(null); window.setTimeout(() => ref.current?.querySelector<HTMLElement>(`[data-idx="${i}"]`)?.focus(), 0); }} />,
+      menuHost(),
+    )}
+    </>
   );
 }
 
