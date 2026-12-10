@@ -5,8 +5,11 @@ export function useStripScroll(ref: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
+    // the wheel moves the strip until it reaches its end, then the page carries on scrolling
     const wheel = (e: WheelEvent) => {
       if (el.scrollWidth <= el.clientWidth || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      const end = el.scrollWidth - el.clientWidth - 1;
+      if ((e.deltaY > 0 && el.scrollLeft >= end) || (e.deltaY < 0 && el.scrollLeft <= 0)) return;
       e.preventDefault();
       el.scrollLeft += e.deltaY;
     };

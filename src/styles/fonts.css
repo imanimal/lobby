@@ -65,3 +65,9 @@
 
 @font-face { font-family: "JetBrains Mono"; font-weight: 400; font-display: swap; src: url("./fonts/jetbrains-mono-latin-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "JetBrains Mono"; font-weight: 700; font-display: swap; src: url("./fonts/jetbrains-mono-latin-700-normal.woff2") format("woff2"); }
+
+/* Science Gothic: the Lobby theme's titles, squared like machined metal. One variable file for weight and width. */
+@font-face {
+  font-family: "Science Gothic"; font-weight: 100 900; font-stretch: 50% 200%; font-display: swap;
+  src: url("./fonts/science-gothic-latin-standard-normal.woff2") format("woff2-variations");
+}

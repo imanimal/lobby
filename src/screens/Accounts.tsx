@@ -2,8 +2,10 @@
 // reads games from.
 import { useState } from "react";
 import { api, artUrl, errorText, openUrl, type SourceInfo } from "../lib/api";
+import { menuHandler } from "../ui/ContextMenu";
+import { accountMenu, copyItem } from "./menus";
 import { rescan, saveSettings, useLibrary, useSettings } from "../lib/store";
-import { Badge, Button, Empty, PageHeader, Panel, TextField, timeAgo } from "../ui/kit";
+import { Badge, Button, Empty, Panel, TextField, timeAgo } from "../ui/kit";
 import { Icon } from "../ui/Icon";
 import { toast } from "../ui/toast";
 
@@ -30,12 +32,12 @@ export function Accounts() {
   };
   return (
     <div className="page">
-      <PageHeader title="Accounts" icon="user" sub="Steam accounts on this PC, and the launchers Lobby reads." />
+      <p className="page-sub">Steam accounts on this PC, and the launchers nogames reads.</p>
       <Panel title="Steam" icon="controller" count={accounts.length}>
-        {accounts.length === 0 ? <Empty icon="user" title="No Steam accounts">Sign in to Steam once and tick Remember me. Lobby reads the accounts Steam saved.</Empty> : (
+        {accounts.length === 0 ? <Empty icon="user" title="No Steam accounts">Sign in to Steam once and tick Remember me. nogames reads the accounts Steam saved.</Empty> : (
           <div className="acct-grid">
             {accounts.map((a) => (
-              <div key={a.id64} className={`acct${a.signedIn ? " on" : ""}`}>
+              <div key={a.id64} className={`acct${a.signedIn ? " on" : ""}`} onContextMenu={menuHandler(() => accountMenu(a, (x) => void switchTo(x.id64)))}>
                 <span className="acct-av">{a.hasAvatar ? <img src={artUrl("avatar", a.id64)} alt="" /> : <Icon name="user" />}</span>
                 <span className="acct-text">
                   <span className="acct-t">{a.persona}</span>
@@ -51,7 +53,7 @@ export function Accounts() {
         <p className="hint">Play signs in to an account that owns the game by itself. Switching restarts Steam, which takes a few seconds.</p>
       </Panel>
       <Panel title="Games you own but haven't installed" icon="library">
-        <p className="hint">Steam keeps no list of these on your PC. A Steam web API key lets Lobby read them for every account above. The key stays on this PC.</p>
+        <p className="hint">Steam keeps no list of these on your PC. A Steam web API key lets nogames read them for every account above. The key stays on this PC.</p>
         <form className="row-form" onSubmit={(e) => { e.preventDefault(); void fetchOwned(); }}>
           <TextField value={key} onChange={setKey} placeholder="Steam web API key" mono type="password" />
           <Button type="submit" variant="primary" busy={fetching} disabled={!key.trim()}>Read owned games</Button>
@@ -74,7 +76,11 @@ function Source({ s }: { s: SourceInfo }) {
     void p.catch((e) => toast(errorText(e), true));
   };
   return (
-    <li className={`src${s.found ? "" : " off"}`}>
+    <li className={`src${s.found ? "" : " off"}`} onContextMenu={menuHandler(() => [
+      s.found && !!s.exe && { label: `Open ${s.name}`, icon: "external", onClick: open },
+      { label: "Look for games again", icon: "refresh", onClick: () => void rescan() },
+      !!s.exe && !s.exe.includes("://") && copyItem("Copy its path", s.exe),
+    ])}>
       <span className={`src-dot${s.found ? " on" : ""}`} aria-hidden="true" />
       <span className="src-t">{s.name}</span>
       <span className="src-s">{s.found ? (s.games ? `${s.games} ${s.games === 1 ? "game" : "games"}` : "No games") : "Not found"}</span>

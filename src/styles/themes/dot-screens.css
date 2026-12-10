@@ -1,14 +1,12 @@
-/* themes/dot-screens.css: Dot Matrix, part 3: Lobby's screens (library cards, game page, downloads, storage, accounts,
-   settings, the finder, the launch screen). lobby.css lays them out; this gives them Dot Matrix's look. Tokens are in
-   dot-kit.css, the window in dot-shell.css; the rules are in gachamod's docs/theme-dot.md.
+/* themes/dot-screens.css: Dot Matrix, part 3: Lobby's screens (cards, a game's page, downloads, storage, accounts,
+   settings, the launch screen). shell.css and lobby.css lay them out; this gives them Dot Matrix's look. Tokens are in
+   dot-kit.css, the window in dot-shell.css.
 
    A game card is one object: an 18px slab with the cover inset 6px at 12px corners in a grey hairline frame. Hover
    draws a hairline round the slab; a game that isn't installed loses its slab (an outline on the dot grid) and its
-   cover goes grey. Tags over a picture sit on black glass plates with a tone dot. Art that hasn't loaded is a dot
-   screen with the name in dot matrix and the game's own colour as one small dot in the corner. Big numbers are dot
-   matrix, small ones mono readouts, and every bar is a light strip. Pictures with words over them (the library's
-   banner, the game page's banner, the launch screen) stay black glass in the light scheme too, like the picture
-   viewer, so logos and white type read on them. */
+   cover goes grey. Pictures show as they are, with nothing laid over them. Tags over a picture sit on black plates. Art that hasn't loaded is a dot screen with the name in
+   dot matrix and the game's own colour as one small dot in the corner. Big numbers are dot matrix, small ones mono
+   readouts, and every bar is a light strip. */
 
 [data-theme="dot"] {
   /* the hairline round a picture */
@@ -16,8 +14,7 @@
   /* black glass for tags and keys over a picture (the same in both schemes) */
   --dsc-plate: rgb(0 0 0 / .82);
   --dsc-plate-edge: rgb(255 255 255 / .16);
-  /* a fine dot screen laid over pictures, and the one stand-ins are drawn on */
-  --dsc-screen: radial-gradient(circle at 1px 1px, rgb(0 0 0 / .3) .8px, transparent 1.2px) 0 0 / 4px 4px;
+  /* the fine dot screen stand-ins are drawn on */
   --dsc-fine: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--w0) 11%, transparent) .75px, transparent 1.1px) 0 0 / 4px 4px;
   /* a vertical dotted rule: `background: var(--dsc-vrule)` on a 2px wide box */
   --dsc-vrule: radial-gradient(circle, var(--line-3) .75px, transparent 1.1px) 50% 0 / 2px 5px repeat-y;
@@ -41,132 +38,87 @@
   .art-logo-t { font-family: var(--f-dot); font-variation-settings: var(--dot-var); font-weight: 800; font-size: clamp(2rem, 3.6vw, 3rem); line-height: 1.05;
     letter-spacing: .01em; color: var(--text); text-shadow: none; }
 
-  /* ── title bar: what's running is a hairline pill in mono caps with the red signal blinking ── */
-  .tb-playing { height: 1.75rem; gap: .5rem; padding: 0 .75rem; border-radius: 999px; background: none; color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2);
-    font-family: var(--f-label); font-size: .64rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; }
-  .tb-playing:hover { background: var(--k3); box-shadow: inset 0 0 0 1px var(--line-3); }
-  .tb-playing-dot { width: 6px; height: 6px; background: var(--sig); box-shadow: none; animation: dsBlink 1.2s step-end infinite; }
-
-  /* ── sidebar: the account card's extras, game rows and the Favourites head ── */
-  .side-top .player-card.is-plain:hover { box-shadow: none; }
-  .side-top .player-card .player-av .i { width: 1rem; height: 1rem; }
-  .player-dd { color: var(--text-3); }
-  .side-top .player-card:hover .player-dd { color: var(--text); }
-  .player-title .spin { width: .7rem; height: .7rem; }
-  /* game icons are square art, so they keep corners that run parallel to the row's */
-  .side-p .pthumb-mini { border-radius: 9px; background: var(--k3); }
-  .side-p.running .side-p-t { color: var(--text); }
-  /* a running game: the red signal dot at the end of its row */
-  .side-p-run { width: 6px; height: 6px; margin-right: .3rem; background: var(--sig); box-shadow: none; animation: dsBlink 1.2s step-end infinite; }
-  .side[data-collapsed] .side-p-run { top: .2rem; right: .2rem; margin: 0; box-shadow: 0 0 0 2px var(--k2); }
-  .side-sub-h { gap: .45rem; padding: .6rem .45rem .25rem .55rem; font-family: var(--f-label); font-size: .6rem; font-weight: 400; letter-spacing: .08em; color: var(--text-3); }
-  .side-sub-h .i { width: .75rem; height: .75rem; }
-  .side-sub-h::after { content: ""; flex: 1; height: 2px; background: var(--rule); color: var(--line-2); }
-  /* the line over Play that names its game: a mono caps label like the plate above it */
-  .side-next { display: block; padding: 0 .55rem .1rem; font-family: var(--f-label); font-size: .6rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
-  .side-next b { font-weight: 700; color: var(--text); }
-
-  /* ── library: the bar and the chips ── */
-  .lib-chips-sep { width: 2px; height: 1.4rem; background: var(--dsc-vrule); }
-
-  /* ── library: the banner of the game played last. The art keeps its colour under a fine dot screen and a shade of
-     black glass, the logo (or the name in dot matrix) over it, a small grille in the corner ── */
-  .lib-hero { border-radius: var(--radius-lg); background: var(--grid), var(--k1); box-shadow: none; color: var(--text); }
-  .lib-hero::after { background: var(--dsc-screen),
-    linear-gradient(90deg, rgb(0 0 0 / .8), rgb(0 0 0 / .35) 55%, rgb(0 0 0 / .05)), linear-gradient(0deg, rgb(0 0 0 / .6), transparent 55%); }
-  .lib-hero::before { content: ""; position: absolute; top: 1.1rem; right: 1.2rem; width: 2.9rem; height: 1.15rem; pointer-events: none;
-    background: radial-gradient(circle, rgb(255 255 255 / .55) 1.15px, transparent 1.55px) 0 0 / 6px 6px; }
-  .lib-hero-in { padding: var(--s-6) var(--s-6) var(--s-5); }
-  .lib-hero-k { font-family: var(--f-label); font-size: .68rem; font-weight: 700; letter-spacing: .1em; color: var(--text-2); }
-  .lib-hero-logo { text-align: left; }
-  .lib-hero-logo .art-logo-t { display: block; font-size: clamp(1.8rem, 3.2vw, 2.8rem); text-wrap: pretty; }
-  .lib-hero-meta { gap: .2rem; color: var(--text-2); text-shadow: none; font-family: var(--f-label); font-size: .66rem; letter-spacing: .08em; text-transform: uppercase;
-    font-variant-numeric: tabular-nums; }
-
-  /* ── library: the cards ── */
+  /* ── a game card: one slab, the cover inset 6px at 12px corners in a hairline frame. Flat: no lean and no light; a
+     card blinks on in steps. Hover draws a hairline round the slab. A game that isn't installed loses its slab (an
+     outline on the grid) and its cover goes grey ── */
   .gcard { animation: dscOn var(--dur) steps(3, jump-start) both; animation-delay: calc(var(--i, 0) * 18ms); }
-  .gcard-b { gap: var(--gc-gap); padding: var(--gc-in) var(--gc-in) var(--gc-pb); border-radius: var(--radius); background: var(--k2); box-shadow: none;
-    transition: box-shadow var(--dur-fast) var(--ease), background-color var(--dur-fast) var(--ease); }
-  .gcard:hover .gcard-b { box-shadow: inset 0 0 0 1px var(--ds-hair); }
-  /* the cover still leans toward the pointer (lobby.css sets its transform); a slab doesn't throw a shadow */
-  .gcard-art, .gcard:hover .gcard-art { border-radius: 12px; background: var(--k1); box-shadow: none; }
-  .gcard-art::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--dsc-edge); pointer-events: none; }
-  /* the light that follows the pointer lights a patch of dots, as if the cover were seen through a perforated panel */
-  .gcard-glare { left: var(--gc-in); right: var(--gc-in); top: var(--gc-in); border-radius: 12px; mix-blend-mode: normal;
-    background: radial-gradient(circle at var(--gx, 50%) var(--gy, 0%), rgb(255 255 255 / .5), transparent 50%);
-    -webkit-mask: radial-gradient(circle at 1.5px 1.5px, #000 .85px, transparent 1.25px) 0 0 / 4px 4px; mask: radial-gradient(circle at 1.5px 1.5px, #000 .85px, transparent 1.25px) 0 0 / 4px 4px; }
-  .gcard-name { padding: 0 .45rem; line-height: 1.2rem; }
-  .gcard-t { font-size: .9rem; font-weight: 600; line-height: 1.2rem; }
-  .gcard-s { font-family: var(--f-label); font-size: .6rem; line-height: 1rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
-  /* tags over the cover: black glass pills in mono caps, a tone dot first */
-  .gcard-tags { left: calc(var(--gc-in) + .4rem); right: calc(var(--gc-in) + .4rem); top: calc(var(--gc-in) + .4rem); }
-  .gcard-fav { width: 1.4rem; height: 1.4rem; color: #fff; background: var(--dsc-plate); box-shadow: inset 0 0 0 1px var(--dsc-plate-edge); }
-  .gcard-fav .i { width: .75rem; height: .75rem; --i-solid: 1; }
-  .gcard-st, .gcard-st:is(.st-update, .st-downloading, .st-installing, .st-broken, .st-run) { --dsc-led: var(--line-3);
-    display: inline-flex; align-items: center; gap: .38rem; height: 1.4rem; padding: 0 .55rem; border-radius: 999px; color: #f2f2f2; background: var(--dsc-plate);
-    box-shadow: inset 0 0 0 1px var(--dsc-plate-edge); font-family: var(--f-label); font-size: .58rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
-  .gcard-st::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--dsc-led); }
-  /* the plate is black in both schemes, so the tones are the dark scheme's */
-  .gcard-st.st-run, .gcard-st.st-downloading { --dsc-led: var(--sig); }
-  .gcard-st:is(.st-installing, .st-verifying, .st-uninstalling) { --dsc-led: #f2f2f2; }
-  .gcard-st.st-broken { --dsc-led: #ff5a4f; }
-  .gcard-st:is(.st-queued, .st-paused)::before { background: none; box-shadow: inset 0 0 0 1.5px #949494; }
-  .gcard-st:is(.st-run, .st-downloading, .st-installing, .st-verifying, .st-uninstalling)::before { animation: dsBlink 1.2s step-end infinite; }
-  /* an update waiting is the tag that stands out: a white pill */
-  .gcard-st.st-update { color: #000; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .14); }
-  .gcard-st.st-update::before { background: #000; }
-  /* download progress: a light strip near the foot of the cover, over a shade so it reads on any picture. It sits in
-     the card's flow right under the cover and pulls itself up onto it, so it lands on the cover at every card width */
-  .gcard-b:has(> .gcard-prog):not(:has(> .gcard-art > .art-stand)) > .gcard-art::after { background: linear-gradient(0deg, rgb(0 0 0 / .65), transparent 2.6rem); }
-  .gcard-prog { position: relative; inset: auto; z-index: 1; flex: none; height: 5px; margin: calc(-1 * var(--gc-gap) - .75rem) .55rem calc(.75rem - 5px);
-    border-radius: 0; overflow: hidden; background: rgb(255 255 255 / .28);
+  .card-b { gap: var(--gc-gap); padding: var(--gc-in) var(--gc-in) var(--gc-pb); border-radius: var(--radius); background: var(--k2);
+    transition: box-shadow var(--dur-fast) var(--ease); }
+  .gcard:hover .card-b { box-shadow: inset 0 0 0 1px var(--ds-hair); }
+  .card-b:focus-visible { box-shadow: 0 0 0 2px var(--k0), 0 0 0 3.5px var(--text); }
+  .card-cover, .gcard:hover .card-cover, .card-b:active .card-cover, .card-b:focus-visible .card-cover, .gcard.running .card-cover { transform: none; border-radius: 12px; background: var(--k1); box-shadow: none; }
+  .card-cover::after { content: ""; position: absolute; inset: 0; z-index: 2; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--dsc-edge); pointer-events: none; }
+  .card-glare { display: none; }
+  .card-name { gap: .2rem; padding: 0 .4rem; }
+  .card-t { font-size: .9rem; font-weight: 600; line-height: 1.2rem; }
+  /* the line under the name is a mono caps readout; a state gets a status light before it */
+  .card-s { --dsc-led: transparent; display: flex; align-items: center; gap: .45em; font-family: var(--f-label); font-size: .6rem; line-height: 1rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+  .card-s[class*="st-"], .gcard.running .card-s { color: var(--text-2); }
+  .card-s[class*="st-"]::before, .gcard.running .card-s::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--dsc-led); }
+  .card-s.st-update { --dsc-led: var(--info); }
+  .card-s:is(.st-downloading, .st-installing, .st-verifying) { --dsc-led: var(--text); }
+  .card-s.st-downloading, .gcard.running .card-s { --dsc-led: var(--sig); }
+  .card-s.st-broken { --dsc-led: var(--bad); }
+  .card-s:is(.st-queued, .st-paused)::before { background: none; box-shadow: inset 0 0 0 1.5px var(--line-3); }
+  .card-s:is(.st-downloading, .st-installing, .st-verifying)::before, .gcard.running .card-s::before { animation: dsBlink 1.2s step-end infinite; }
+  /* tags over the cover sit on black plates */
+  .card-tags { top: .45rem; left: .45rem; right: .45rem; }
+  .card-live, .card-fav { height: 1.4rem; padding: 0 .5rem; gap: .4rem; color: #fff; background: var(--dsc-plate); box-shadow: inset 0 0 0 1px var(--dsc-plate-edge);
+    -webkit-backdrop-filter: none; backdrop-filter: none; font-family: var(--f-label); font-size: .56rem; letter-spacing: .08em; text-transform: uppercase; }
+  .card-fav { width: 1.4rem; padding: 0; color: #fff; }
+  .card-fav .i { width: .72rem; height: .72rem; }
+  /* a download along the cover's foot is a light strip */
+  .card-prog { left: .5rem; right: .5rem; bottom: .5rem; height: 4px; border-radius: 0; background: rgb(255 255 255 / .28);
     -webkit-mask: var(--ds-seg) 0 0 / 6px 100% repeat-x; mask: var(--ds-seg) 0 0 / 6px 100% repeat-x; }
-  .gcard-prog > span { background: #fff; }
-  /* on a stand-in there's no picture to shade, so the strip takes the scheme's own segments */
-  .gcard-b:has(> .gcard-art > .art-stand) > .gcard-prog { background: var(--seg-off); }
-  .gcard-b:has(> .gcard-art > .art-stand) > .gcard-prog > span { background: var(--seg-on); }
-  /* Play: a round white key with the dotted triangle, over the cover's corner */
-  .gcard-play { top: auto; right: calc(var(--gc-in) + .5rem); bottom: calc(var(--gc-pb) + var(--gc-name) + var(--gc-gap) + .5rem); width: 2.5rem; height: 2.5rem;
-    background: var(--inv); color: var(--inv-ink); box-shadow: 0 0 0 3px rgb(0 0 0 / .3); }
-  .gcard-play:hover { background: var(--inv-hover); }
-  .gcard-play .i { width: 1rem; height: 1rem; margin: 0 0 0 3px; background: currentColor;
-    -webkit-mask: var(--ds-tri) center / contain no-repeat; mask: var(--ds-tri) center / contain no-repeat; }
-  .gcard-play .i > * { display: none; }
-  /* small cards hide the name, so the slab is the cover with an even inset */
-  &[data-cards="s"] .gcard-b { padding-bottom: var(--gc-in); }
-  &[data-cards="s"] .gcard-play { bottom: calc(var(--gc-in) + .4rem); right: calc(var(--gc-in) + .4rem); width: 2.2rem; height: 2.2rem; }
-  /* running: a white edge round the slab (the tag carries the red dot) */
-  .gcard.running .gcard-b, .gcard.running:hover .gcard-b { box-shadow: inset 0 0 0 1.5px var(--text); }
-  .gcard.running .gcard-art { box-shadow: none; }
-  /* not installed: the slab goes, its outline stays on the dot grid, and the cover turns grey */
-  .gcard.off .gcard-b { background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); }
-  .gcard.off:hover .gcard-b { box-shadow: inset 0 0 0 1px var(--ds-hair); }
-  .gcard.off .gcard-art :is(img, .art-stand) { filter: grayscale(1) brightness(.55); }
-  .gcard.off:hover .gcard-art :is(img, .art-stand) { filter: grayscale(1) brightness(.8); }
-  .gcard.off .gcard-t { color: var(--text-2); }
-  .gcard-skel { border-radius: var(--radius); }
+  .card-prog span { background: #fff; transition: transform .6s steps(12, jump-end); }
+  /* Play over the cover: a white pill near its foot, the word in dot matrix after the dotted triangle. It blinks on */
+  .card-play { height: 2.3rem; padding: 0 1rem 0 .85rem; gap: .5rem; top: calc(150cqi - 2 * var(--gc-in) - 2.95rem); color: var(--inv-ink); background: var(--inv);
+    box-shadow: none; translate: -50% 0; scale: 1; transition: opacity var(--dur-fast) steps(2, jump-start), background-color var(--dur-fast) var(--ease); }
+  .card-play:hover { background: var(--inv-hover); scale: 1 !important; }
+  .card-play:active { background: var(--inv-press); scale: 1 !important; }
+  .card-play .i { width: .95rem; height: .95rem; margin: 0; background: currentColor; -webkit-mask: var(--ds-tri) center / contain no-repeat; mask: var(--ds-tri) center / contain no-repeat; }
+  .card-play .i > * { display: none; }
+  .card-play-t { font-family: var(--f-dot); font-variation-settings: var(--dot-var); font-size: 1.15rem; font-weight: 800; line-height: 1; letter-spacing: .06em; text-transform: uppercase; }
+  .ltile .card-play, .ltile:hover .card-play, .ltile:focus-within .card-play { top: .7rem; right: .7rem; translate: 0 0; }
+  /* a group: the cards inside as two dimmer slabs peeking over the top; its cover is the name in dot matrix over a
+     big dot-matrix count */
+  .gcard.group::before { top: -7px; background: var(--k2); opacity: .7; }
+  .gcard.group::after { top: -13px; background: var(--k2); opacity: .4; }
+  .art-stand-group { padding: 13% 12%; }
+  .art-stand-group .art-stand-t { font-size: clamp(1.1rem, 14cqi, 2.2rem); text-transform: uppercase; }
+  .group-n { font-family: var(--f-label); font-size: .58rem; font-weight: 700; letter-spacing: .1em; color: var(--text-2); opacity: 1; }
+  .group-n b { font-family: var(--f-dot); font-variation-settings: var(--dot-var); font-size: clamp(2.4rem, 40cqi, 4.6rem); color: var(--text); }
+  .gcard.running .card-b, .gcard.running:hover .card-b { box-shadow: inset 0 0 0 1.5px var(--text); }
+  .gcard.off .card-b { background: transparent; box-shadow: inset 0 0 0 1px var(--line-2); }
+  .gcard.off:hover .card-b { box-shadow: inset 0 0 0 1px var(--ds-hair); }
+  .gcard.off .card-art :is(img, .art-stand) { filter: grayscale(1) brightness(.55); }
+  .gcard.off:hover .card-art :is(img, .art-stand) { filter: grayscale(1) brightness(.8); }
+  .gcard.off .card-t { color: var(--text-2); }
+  .card-wait { border-radius: var(--radius); }
+  /* a picture held over the window: the places that take one get a dotted edge, the one under it inverts */
+  &[data-dragging] :is(.card-cover, .tile-b, .spot-cover, .gp-cover, .gp-hero, .gp-logo) { outline: 2px dotted var(--line-3); }
+  .drop-note { background: rgb(0 0 0 / .78); box-shadow: inset 0 0 0 1.5px #fff; font-family: var(--f-label); font-size: .64rem; letter-spacing: .08em; text-transform: uppercase; }
 
-  /* ── game page: the banner is a framed picture, and the bar under it is the rest of the same slab ── */
-  .gp { padding-top: var(--s-4); }
-  .gp-hero { margin: 0; border-radius: var(--radius-lg) var(--radius-lg) 0 0; background: var(--grid), var(--k1); color: var(--text); }
-  .gp-hero::after { background: var(--dsc-screen), radial-gradient(120% 95% at 0% 100%, rgb(0 0 0 / .78), rgb(0 0 0 / .25) 55%, transparent 80%),
-    linear-gradient(0deg, rgb(0 0 0 / .5), transparent 40%); }
-  .gp-hero-logo { left: var(--s-6); bottom: var(--s-5); }
-  .gp-hero-logo .art-logo-t { font-size: clamp(2.2rem, 4.4vw, 3.4rem); }
-  .gp-art-btn { right: var(--s-4); top: var(--s-4); }
-  /* lobby.css sets this button's colours with !important, so the plate needs it too */
-  .gp-art-btn.ibtn { color: #fff !important; background: var(--dsc-plate) !important; box-shadow: inset 0 0 0 1px var(--dsc-plate-edge); }
-  .gp-art-btn.ibtn:hover:not(:disabled) { color: #000 !important; background: #fff !important; box-shadow: none; }
-  .gp-bar { position: relative; margin-top: calc(var(--s-4) * -1); padding: .7rem .8rem .7rem .7rem; border-radius: 0 0 var(--radius-lg) var(--radius-lg); background: var(--k2); }
+  /* ── a game's page: the banner fading into the grid; the name in dot matrix; the cover in a slab like the cards ── */
+  .gp-hero::after { background: linear-gradient(180deg, rgb(0 0 0 / .5), transparent 30%); }
+  .gp-cover, .gp-cover:hover { padding: 0; border-radius: var(--radius-lg); background: var(--k2); box-shadow: none; transform: none; }
+  .gp-cover:hover { box-shadow: inset 0 0 0 1px var(--ds-hair); }
+  .gp-cover-art { inset: 7px; width: auto; height: auto; border-radius: 21px; overflow: hidden; }
+  .gp-logo .art-logo-t { font-size: clamp(2.2rem, 5.4vw, 4.8rem); line-height: .95; text-transform: uppercase; text-wrap: balance; }
+  .gp-logo img { filter: none; }
+  :is(.gp-logo, .gp-bar, .gp-facts) { animation: dscOn .3s steps(3, jump-start) both; }
+  .gp-bar { animation-delay: 60ms; } .gp-facts { animation-delay: 120ms; }
   /* facts are readouts: a mono caps label over a dot-matrix value, dotted rules between them */
-  .gp-facts { gap: 0; padding-left: .5rem; }
-  .gp-facts div { justify-content: center; gap: .3rem; padding: 0 1.1rem; }
+  .gp-facts { gap: 0; }
+  .gp-facts div { gap: .3rem; padding: 0 1.1rem; }
+  .gp-facts div:first-child { padding-left: 0; }
   .gp-facts div + div { background: var(--dsc-vrule); background-position: 0 50%; background-size: 2px 5px; }
   .gp-facts dt { display: flex; align-items: center; gap: .4rem; font-family: var(--f-label); font-size: .6rem; font-weight: 700; letter-spacing: .08em; color: var(--text-3); }
   .gp-facts dd { font-family: var(--f-dot); font-variation-settings: var(--dot-var); font-size: 1.3rem; font-weight: 800; line-height: 1.1; letter-spacing: .02em; color: var(--text); }
   /* while it runs, "Playing" gets the red signal */
-  .gp-bar:has(.play.running) .gp-facts > div:first-child dt::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--sig);
+  .gp-id:has(.play.running) .gp-facts > div:first-child dt::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--sig);
     animation: dsBlink 1.2s step-end infinite; }
+
   /* a download or a problem: a slab with a status light before its readout, and a light strip */
   .gp-status { --dsc-led: var(--text-3); gap: var(--s-3); padding: .75rem .8rem .75rem 1.1rem; border-radius: var(--radius); background: var(--k2); box-shadow: none; }
   .gp-status > .i { color: var(--text-2); }
@@ -284,29 +236,11 @@
   .cand-t { font-weight: 500; }
   .cand-s { font-family: var(--f-label); font-size: .66rem; }
 
-  /* ── the finder: a sheet like the palette; the highlighted result inverts ── */
-  .find { border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--shadow-lg); animation: dotKitDrop var(--dur) var(--ease); }
-  .find-q { position: relative; height: 3.4rem; padding: 0 .9rem 0 1.25rem; border-bottom: 0; }
-  .find-q::after { content: ""; position: absolute; left: 1.25rem; right: 1.25rem; bottom: 0; height: 2px; background: var(--dotline) 0 50% / 5px 2px repeat-x; pointer-events: none; }
-  .find-q input { font-size: 1.1rem; font-weight: 500; color: var(--text); }
-  .find-q input::placeholder { color: var(--text-3); }
-  .find-list { padding: .4rem; }
-  .find-i { border-radius: 14px; color: var(--text-2); }
-  .find-i.on { color: var(--inv-ink); background: var(--inv); }
-  .find-ico { border-radius: 9px; }
-  .find-i.on .find-ico > .i { color: var(--inv-ink); }
-  .find-t { font-weight: 600; }
-  .find-s { font-family: var(--f-label); font-size: .6rem; letter-spacing: .08em; text-transform: uppercase; }
-  .find-k { font-family: var(--f-label); font-size: .62rem; letter-spacing: .06em; text-transform: uppercase; }
-  .find-i.on :is(.find-s, .find-k) { color: color-mix(in srgb, var(--inv-ink) 68%, transparent); }
-  .find-none { font-family: var(--f-label); font-size: .72rem; color: var(--text-3); }
-
-  /* ── starting a game: the banner under a fine dot screen on black, the name in dot matrix, what's happening in mono
-     caps over a light strip that one lit run travels along ── */
+  /* ── starting a game: the banner on black, the name in dot matrix, what's happening in mono caps over a light strip
+     that one lit run travels along ── */
   .launch { background: radial-gradient(circle at 1px 1px, rgb(255 255 255 / .07) 1px, transparent 1.4px) 0 0 / 14px 14px, #000;
     animation: dscOn 240ms steps(3, jump-start) both; }
-  .launch::after { background: radial-gradient(circle at 1px 1px, rgb(0 0 0 / .4) .9px, transparent 1.3px) 0 0 / 4px 4px,
-    radial-gradient(70% 60% at 50% 60%, rgb(0 0 0 / .35), rgb(0 0 0 / .88)); }
+  .launch::after { background: radial-gradient(70% 60% at 50% 60%, rgb(0 0 0 / .35), rgb(0 0 0 / .88)); }
   .launch .art-logo-t { font-size: clamp(2.4rem, 6vw, 4.4rem); color: #f2f2f2; }
   .launch-step { gap: .65rem; color: #f2f2f2; text-shadow: none; font-family: var(--f-label); font-size: .74rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
   .launch-step .spin { width: .9rem; height: .9rem; }
@@ -329,9 +263,6 @@
   .bbar-game { font-family: var(--f-label); font-size: .6rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 }
 
-/* nobody looking (the window is in the background or a game runs): the blinking dots stay lit */
-[data-theme="dot"][data-idle] :is(.tb-playing-dot, .side-p-run) { animation: none; }
-[data-theme="dot"][data-idle] :is(.btn.is-rec, .gcard-st, .gp-status-t, .dl-s, .gp-facts dt)::before { animation: none; }
 /* interface animations off: the launch screen's strip is a loading indicator, so it keeps running like the kit's spinners */
 html[data-theme="dot"]:is([data-motion="reduced"], [data-motion="0"]) .launch-bar span { animation-duration: 1.5s !important; animation-iteration-count: infinite !important; }
 
@@ -339,13 +270,13 @@ html[data-theme="dot"]:is([data-motion="reduced"], [data-motion="0"]) .launch-ba
 @keyframes dscRun { from { transform: translateX(-100%); } to { transform: translateX(833%); } }
 
 /* ── light: the same device in white. The picture frames turn black, an off cover washes out instead of going dark,
-   and the banners and the launch screen stay black glass (the dark scheme's tokens again, inside them) ── */
+   and the pictures with words over them and the launch screen stay black glass (the dark scheme's tokens again) ── */
 [data-theme="dot"][data-scheme="light"] {
   --dsc-edge: rgb(0 0 0 / .1);
-  .gcard.off .gcard-art :is(img, .art-stand) { filter: grayscale(1); opacity: .55; }
-  .gcard.off:hover .gcard-art :is(img, .art-stand) { filter: grayscale(1); opacity: .8; }
+  .gcard.off .card-art :is(img, .art-stand) { filter: grayscale(1); opacity: .55; }
+  .gcard.off:hover .card-art :is(img, .art-stand) { filter: grayscale(1); opacity: .8; }
   .accent-pick[data-accent="own"] { --sw: #d71921; }
-  :is(.lib-hero, .gp-hero, .launch) {
+  :is(.tile-b, .launch) {
     color-scheme: dark;
     --k0: #000; --k1: #070707; --k2: #111; --k3: #1a1a1a; --k4: #242424; --k5: #2e2e2e;
     --w0: #fff; --w1: #f2f2f2; --w2: #a8a8a8; --w3: #949494;

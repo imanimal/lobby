@@ -1,4 +1,4 @@
-//! Lobby: one place for every game on this PC, whatever launcher or Steam account it belongs to.
+//! nogames: one place for every game on this PC, whatever launcher or Steam account it belongs to.
 
 mod art;
 mod browser;
@@ -53,6 +53,11 @@ pub fn apply_autostart(handle: &AppHandle, on: bool) {
     }
     let a = handle.autolaunch();
     let _ = if on { a.enable() } else { a.disable() };
+    // copies from before the rename wrote their entry as "Lobby"; left there, it would start the old copy as well
+    use winreg::{enums::{HKEY_CURRENT_USER, KEY_SET_VALUE}, RegKey};
+    if let Ok(run) = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(r"Software\Microsoft\Windows\CurrentVersion\Run", KEY_SET_VALUE) {
+        let _ = run.delete_value("Lobby");
+    }
 }
 
 pub fn apply_summon_key(handle: &AppHandle, before: &str, after: &str) -> Result<(), String> {
@@ -83,7 +88,7 @@ fn play_from_outside(handle: &AppHandle, id: String) {
 /// The tray menu: open Lobby, the five games played last, quit.
 fn tray_menu(handle: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::new(handle)?;
-    menu.append(&MenuItem::with_id(handle, "open", "Open Lobby", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(handle, "open", "Open nogames", true, None::<&str>)?)?;
     if let Some(app) = handle.try_state::<Arc<App>>() {
         let mut recent: Vec<_> = app.games.read().unwrap().iter().filter(|g| g.installed && g.last_played.is_some() && !g.user.hidden).cloned().collect();
         recent.sort_by_key(|g| std::cmp::Reverse(g.last_played));
@@ -96,7 +101,7 @@ fn tray_menu(handle: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         }
     }
     menu.append(&PredefinedMenuItem::separator(handle)?)?;
-    menu.append(&MenuItem::with_id(handle, "quit", "Quit Lobby", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(handle, "quit", "Quit nogames", true, None::<&str>)?)?;
     Ok(menu)
 }
 
@@ -165,7 +170,7 @@ pub fn run() {
 
             TrayIconBuilder::with_id("main")
                 .icon(tauri_app.default_window_icon().cloned().ok_or("no app icon")?)
-                .tooltip("Lobby")
+                .tooltip("nogames")
                 .menu(&tray_menu(&handle)?)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|handle, e| match e.id.as_ref() {
@@ -267,5 +272,5 @@ pub fn run() {
             commands::main_window,
         ])
         .run(tauri::generate_context!())
-        .expect("Lobby couldn't start");
+        .expect("nogames couldn't start");
 }

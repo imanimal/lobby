@@ -62,7 +62,7 @@ pub fn open(app: &Arc<App>, id: &str) -> Result<(), String> {
         Some(w) => w,
         None => {
             let w = WindowBuilder::new(&handle, WINDOW)
-                .title(format!("{name} · Lobby"))
+                .title(format!("{name} · nogames"))
                 .inner_size(1240.0, 860.0)
                 .min_inner_size(520.0, 360.0)
                 .build()
@@ -90,7 +90,7 @@ pub fn open(app: &Arc<App>, id: &str) -> Result<(), String> {
         }
     }
     *STATE.lock().unwrap() = Some(BrowserState { game: id.to_string(), game_name: name.clone(), tabs: Vec::new(), active: 0 });
-    let _ = win.set_title(&format!("{name} · Lobby"));
+    let _ = win.set_title(&format!("{name} · nogames"));
     for l in &user.links {
         add_tab(&handle, &l.url, &l.title)?;
     }

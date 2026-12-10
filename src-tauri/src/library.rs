@@ -192,6 +192,7 @@ impl App {
                 f.size = (m.size > 0).then_some(m.size);
                 f.last_played = m.last_played;
                 f.status = steam::status(&m, updating.contains(&m.appid));
+                f.choices = steam::choices(info, &m.beta);
                 if let Some(o) = &m.owner {
                     f.owners.push(o.clone());
                 }
@@ -266,7 +267,7 @@ impl App {
             if let Some(first) = by_name.get(&name_key(&a.name)) {
                 let target = sources::current_target(&a.target);
                 let label = format!("Start with {}", Path::new(&target).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| a.name.clone()));
-                other_ways.entry(first.clone()).or_default().push(Extra { id: format!("also:{}", a.id), label, target, args: a.args.clone(), kind: "play".into() });
+                other_ways.entry(first.clone()).or_default().push(Extra { id: format!("also:{}", a.id), label, target, args: a.args.clone(), kind: "play".into(), ..Default::default() });
                 continue;
             }
             by_name.insert(name_key(&a.name), a.id.clone());
@@ -293,12 +294,33 @@ impl App {
             .map(|(t, args)| (args.split("--xxmi").nth(1).unwrap_or("").split_whitespace().next().unwrap_or("").to_uppercase(), t.clone(), args.clone()))
             .collect();
 
+        // a Steam app called "<game> Mod Loader" is another way to start that game
+        let loaders: HashMap<String, (u32, String)> = all
+            .iter()
+            .filter(|f| f.installed && f.source == "steam")
+            .filter_map(|f| {
+                let base = f.name.strip_suffix(" Mod Loader").or_else(|| f.name.strip_suffix(" Modloader"))?;
+                Some((name_key(base), (f.steam_app?, f.name.clone())))
+            })
+            .collect();
+
         let mut games: Vec<Game> = Vec::with_capacity(all.len());
         let mut found_map = HashMap::new();
         for f in all {
             let user = users.get(&f.id).cloned().unwrap_or_default();
             let gachamod = if scan.gachamod && f.installed { sources::gachamod_id(f.exe.as_deref(), f.steam_app).or_else(|| hoyo_gachamod(&f.id)) } else { None };
-            let mut extras = other_ways.remove(&f.id).unwrap_or_default();
+            // Steam's launch choices first, then the other ways nogames found
+            let mut extras: Vec<Extra> = f
+                .choices
+                .iter()
+                .map(|c| Extra { id: format!("launch:{}", c.key), label: c.label(), target: c.exe.clone(), args: c.args.clone(), kind: "launch".into(), tag: c.tag() })
+                .collect();
+            extras.extend(other_ways.remove(&f.id).unwrap_or_default());
+            // Steam's own launch options, from the account that usually starts it
+            let steam_args = f
+                .steam_app
+                .and_then(|id| user.account.iter().chain(f.owners.iter()).filter_map(|a| scan.played.get(a).and_then(|m| m.get(&id))).map(|p| p.args.clone()).find(|a| !a.is_empty()))
+                .unwrap_or_default();
             if let Some(g) = gachamod {
                 let importer = match g {
                     "gi" => "GIMI",
@@ -310,15 +332,23 @@ impl App {
                     _ => "",
                 };
                 if let Some((_, target, args)) = xxmi.iter().find(|(imp, _, _)| !importer.is_empty() && imp == importer) {
-                    extras.push(Extra { id: "xxmi".into(), label: "Play with XXMI".into(), target: target.clone(), args: args.clone(), kind: "play".into() });
+                    extras.push(Extra { id: "xxmi".into(), label: "Play with XXMI".into(), target: target.clone(), args: args.clone(), kind: "play".into(), ..Default::default() });
                 }
             }
             if let Some(app) = f.steam_app {
                 for (_, exe) in sources::GAME_TOOLS.iter().filter(|(a, _)| *a == app) {
                     if let Some((name, target, args)) = tool_targets.get(*exe) {
-                        extras.push(Extra { id: format!("tool:{exe}"), label: format!("Open {name}"), target: target.clone(), args: args.clone(), kind: "tool".into() });
+                        extras.push(Extra { id: format!("tool:{exe}"), label: format!("Open {name}"), target: target.clone(), args: args.clone(), kind: "tool".into(), ..Default::default() });
                     }
                 }
+                for (_, exe, way, label) in sources::GAME_MOD_STARTERS.iter().filter(|(a, ..)| *a == app) {
+                    if let Some((_, target, args)) = tool_targets.get(*exe) {
+                        extras.push(Extra { id: (*way).into(), label: (*label).into(), target: target.clone(), args: args.clone(), kind: "play".into(), ..Default::default() });
+                    }
+                }
+            }
+            if let Some((app, name)) = loaders.get(&name_key(&f.name)).filter(|_| f.installed) {
+                extras.push(Extra { id: format!("loader:{app}"), label: format!("Play with {name}"), target: format!("steam://rungameid/{app}"), args: String::new(), kind: "play".into(), ..Default::default() });
             }
             let mut actions: Vec<&str> = Vec::new();
             if f.installed {
@@ -373,6 +403,7 @@ impl App {
                 actions: actions.into_iter().map(str::to_string).collect(),
                 steam_app: f.steam_app,
                 extras,
+                steam_args,
                 art_rev: sources::hash(&format!("{:?}{}", user.art, user.art_reset)) as u32,
                 user,
             };

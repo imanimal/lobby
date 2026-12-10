@@ -4,7 +4,7 @@
 
 [data-theme="zzz"] {
   .app { background: var(--stage); }
-  .titlebar, .side, .view { position: relative; z-index: 1; }
+  .titlebar, .side { position: relative; z-index: 1; }
 
   /* ── the wall behind everything: tilted rows of huge words and textured blocks, drifting ── */
   .backdrop { display: block; position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; contain: strict; }

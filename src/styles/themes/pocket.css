@@ -121,7 +121,8 @@
   /* window keys sit in a recessed slot; close turns red only while pressed */
   .winkeys { align-self: center; gap: .3rem; padding: .24rem; margin-right: .55rem; border-radius: 10px;
     background: color-mix(in srgb, var(--text) 7%, var(--bg)); box-shadow: inset 0 1px 2px rgb(0 0 0 / .2), inset 0 0 0 1px var(--line); }
-  .wk { width: 2.15rem; height: 1.6rem; margin-bottom: 2px; border-radius: 7px; color: var(--text-2); --pk-travel: 2px; --pk-ks: transparent; }
+  .top-win { align-items: center; gap: .2rem; margin-right: .55rem; }
+  .wk { width: 2.15rem; height: 1.6rem; border-radius: 7px; color: var(--text-2); --pk-travel: 2px; --pk-ks: transparent; }
   .wk .i { width: 13px; height: 13px; }
   .wk:hover { --pk-kh: 26%; background: var(--pk-key-bg); color: var(--text); }
   .wk:active { --pk-press: 1; transition: --pk-press 60ms ease-out; }

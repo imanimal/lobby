@@ -85,6 +85,8 @@ pub struct Manifest {
     pub to_stage: u64,
     pub staged: u64,
     pub last_played: Option<i64>,
+    /// The beta branch it's on ("" for the main one).
+    pub beta: String,
 }
 
 pub fn manifests(libs: &[PathBuf]) -> Vec<Manifest> {
@@ -122,6 +124,7 @@ pub fn read_manifest(path: &Path, lib: &Path) -> Option<Manifest> {
         to_stage: s.num("BytesToStage").unwrap_or(0),
         staged: s.num("BytesStaged").unwrap_or(0),
         last_played: s.num::<i64>("LastPlayed").filter(|&t| t > 0),
+        beta: s.path(&["UserConfig", "BetaKey"]).or_else(|| s.path(&["MountedConfig", "BetaKey"])).and_then(Vdf::as_str).unwrap_or_default().to_string(),
     })
 }
 
@@ -247,6 +250,8 @@ pub fn auto_login_user() -> String {
 pub struct Played {
     pub last: Option<i64>,
     pub minutes: u64,
+    /// The launch options set in Steam (Properties › Launch options).
+    pub args: String,
 }
 
 pub fn played(root: &Path, id32: u32) -> HashMap<u32, Played> {
@@ -259,6 +264,7 @@ pub fn played(root: &Path, id32: u32) -> HashMap<u32, Played> {
         out.insert(id, Played {
             last: a.num::<i64>("LastPlayed").filter(|&t| t > 0),
             minutes: a.num("Playtime").unwrap_or(0),
+            args: a.str("LaunchOptions").unwrap_or_default().trim().to_string(),
         });
     }
     out
@@ -276,6 +282,92 @@ pub struct AppInfo {
     /// capsule, hero, logo, header: path under store_item_assets/steam/apps/<appid>/
     pub assets: HashMap<String, String>,
     pub developer: Option<String>,
+    /// Every launch entry the developer set, before choices() picks the ones that apply here.
+    pub launch: Vec<LaunchCfg>,
+}
+
+/// One of the ways a developer set for starting a game: what Steam's "choose how to launch" box lists.
+#[derive(Debug, Clone, Default)]
+pub struct LaunchCfg {
+    pub key: String,
+    /// default, option1 to option3, vr, othervr, openxr, safemode, server, editor, benchmark, none
+    pub kind: String,
+    pub description: String,
+    /// Relative to the install folder.
+    pub exe: String,
+    pub args: String,
+    pub dir: String,
+    pub oslist: String,
+    pub osarch: String,
+    /// Shown only on this beta branch.
+    pub beta: String,
+    /// Shown only to owners of a DLC.
+    pub dlc: bool,
+}
+
+impl LaunchCfg {
+    pub fn is_vr(&self) -> bool {
+        matches!(self.kind.as_str(), "vr" | "othervr" | "openxr" | "openvroverlay" | "osvr")
+    }
+    /// What the menus call it: the developer's description, else what its type or program says.
+    pub fn label(&self) -> String {
+        let d = self.description.trim();
+        if !d.is_empty() {
+            return d.to_string();
+        }
+        match self.kind.as_str() {
+            "vr" | "openxr" | "osvr" => "In VR".into(),
+            "othervr" => "In VR (other headsets)".into(),
+            "safemode" => "Safe mode".into(),
+            "server" => "Server".into(),
+            "editor" => "Editor".into(),
+            "benchmark" => "Benchmark".into(),
+            _ => {
+                let exe = Path::new(&self.exe.replace('/', "\\")).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                format!("{exe} {}", self.args.trim()).trim().to_string()
+            }
+        }
+    }
+    /// A word or two for the Play button.
+    pub fn tag(&self) -> String {
+        if self.is_vr() {
+            return "VR".into();
+        }
+        let l = self.label().to_lowercase();
+        let words = [("desktop", "Desktop"), ("safe mode", "Safe mode"), ("32-bit", "32-bit"), ("dx12", "DX12"), ("directx 12", "DX12"), ("dx11", "DX11"), ("directx 11", "DX11"), ("vulkan", "Vulkan"), ("benchmark", "Benchmark"), ("editor", "Editor"), ("server", "Server")];
+        if let Some((_, t)) = words.iter().find(|(w, _)| l.contains(w)) {
+            return (*t).into();
+        }
+        match self.kind.as_str() {
+            "safemode" => "Safe mode",
+            "default" => "Default",
+            _ => "Other",
+        }
+        .into()
+    }
+}
+
+/// The launch choices that apply on this PC: Windows ones, on the beta branch it's on, 64-bit over 32-bit, without
+/// the DLC-only ones. Empty unless there are at least two to pick from.
+pub fn choices(info: Option<&AppInfo>, beta: &str) -> Vec<LaunchCfg> {
+    let Some(info) = info else { return Vec::new() };
+    let mut out: Vec<LaunchCfg> = info
+        .launch
+        .iter()
+        .filter(|c| c.oslist.is_empty() || c.oslist.to_lowercase().contains("windows"))
+        .filter(|c| !c.dlc && (c.beta.is_empty() || c.beta.eq_ignore_ascii_case(beta)))
+        .filter(|c| !c.exe.trim().is_empty() || c.is_vr())
+        .cloned()
+        .collect();
+    if out.iter().any(|c| c.osarch == "64") {
+        out.retain(|c| c.osarch != "32");
+    }
+    let mut seen = std::collections::HashSet::new();
+    out.retain(|c| seen.insert((c.exe.to_lowercase(), c.args.trim().to_lowercase(), c.is_vr())));
+    if out.len() < 2 {
+        out.clear();
+    }
+    out
 }
 
 pub fn appinfo(root: &Path) -> HashMap<u32, AppInfo> {
@@ -299,9 +391,28 @@ pub fn appinfo(root: &Path) -> HashMap<u32, AppInfo> {
                 }
             }
             let developer = tree.path(&["extended", "developer"]).and_then(Bin::text);
-            Some((id, AppInfo { name, kind, icon: common.get("clienticon").and_then(Bin::text).filter(|s| !s.is_empty()), assets, developer }))
+            let launch = tree.path(&["config", "launch"]).map(|l| l.entries().iter().map(|(key, c)| launch_cfg(key, c)).collect()).unwrap_or_default();
+            Some((id, AppInfo { name, kind, icon: common.get("clienticon").and_then(Bin::text).filter(|s| !s.is_empty()), assets, developer, launch }))
         })
         .collect()
+}
+
+fn launch_cfg(key: &str, c: &Bin) -> LaunchCfg {
+    let text = |k: &str| c.get(k).and_then(Bin::text).unwrap_or_default();
+    let conf = |k: &str| c.path(&["config", k]).and_then(Bin::text).unwrap_or_default();
+    let description = Some(text("description")).filter(|d| !d.trim().is_empty()).or_else(|| c.path(&["description_loc", "english"]).and_then(Bin::text)).unwrap_or_default();
+    LaunchCfg {
+        key: key.to_string(),
+        kind: text("type").to_lowercase(),
+        description,
+        exe: text("executable"),
+        args: text("arguments"),
+        dir: text("workingdir"),
+        oslist: conf("oslist"),
+        osarch: conf("osarch"),
+        beta: conf("BetaKey"),
+        dlc: !conf("ownsdlc").is_empty(),
+    }
 }
 
 pub fn is_game_kind(kind: &str) -> bool {
@@ -503,6 +614,41 @@ pub fn launch(root: &Path, appid: u32, args: &str) -> Result<(), String> {
     Command::new(exe(root)).arg("-applaunch").arg(appid.to_string()).args(&args).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// The part of Steam's own launch options that is arguments for the game: what follows %command%, or all of it.
+pub fn own_args(steam_args: &str) -> String {
+    match steam_args.find("%command%") {
+        Some(i) => steam_args[i + "%command%".len()..].trim().to_string(),
+        None => steam_args.trim().to_string(),
+    }
+}
+
+/// Starts one of a game's launch choices. Steam has no way to pick one by name except VR, so a VR choice goes through
+/// steam://launch/<app>/vr, and any other starts its program straight from the install folder, with Steam told which
+/// game it is (SteamAppId), the way Steam itself starts it. `args`: launch options to add. Returns the process when
+/// nogames started it itself.
+pub fn launch_choice(root: &Path, appid: u32, c: &LaunchCfg, install: &Path, args: &str) -> Result<Option<crate::win::ProcWait>, String> {
+    if c.is_vr() {
+        return open_url(&format!("steam://launch/{appid}/{}", c.kind)).map(|_| None);
+    }
+    // the game asks Steam who's signed in, so Steam has to be up first
+    if signed_in_as().is_none() {
+        Command::new(exe(root)).spawn().map_err(|e| e.to_string())?;
+        wait_signed_in(None, Duration::from_secs(120))?;
+    }
+    let program = install.join(c.exe.replace('/', "\\"));
+    if !program.exists() {
+        return Err(format!("{} isn't in the install folder.", c.exe));
+    }
+    let dir = if c.dir.trim().is_empty() { program.parent().map(Path::to_path_buf).unwrap_or_else(|| install.to_path_buf()) } else { install.join(c.dir.replace('/', "\\")) };
+    let all = [c.args.as_str(), args].iter().filter(|s| !s.trim().is_empty()).copied().collect::<Vec<_>>().join(" ");
+    match Command::new(&program).args(split_args(&all)).current_dir(&dir).env("SteamAppId", appid.to_string()).env("SteamGameId", appid.to_string()).spawn() {
+        Ok(child) => Ok(crate::win::ProcWait::open(child.id())),
+        // a program that asks for admin can't start this way: the shell shows Windows' prompt for it
+        Err(e) if e.raw_os_error() == Some(740) => crate::win::shell_start(&program.to_string_lossy(), &all, Some(&dir)),
+        Err(e) => Err(format!("Couldn't start {}: {e}", c.exe)),
+    }
+}
+
 /// Waits until Steam has an account signed in (`want`: that account).
 pub fn wait_signed_in(want: Option<u32>, limit: Duration) -> Result<(), String> {
     let start = Instant::now();
@@ -604,6 +750,24 @@ pub fn close(root: &Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn launch_choices() {
+        let cfg = |key: &str, kind: &str, exe: &str, args: &str, arch: &str, beta: &str| LaunchCfg { key: key.into(), kind: kind.into(), exe: exe.into(), args: args.into(), osarch: arch.into(), beta: beta.into(), ..Default::default() };
+        let info = |launch: Vec<LaunchCfg>| AppInfo { launch, ..Default::default() };
+        // one program built twice (64 and 32-bit) is no choice
+        assert!(choices(Some(&info(vec![cfg("0", "", "tf_win64.exe", "-steam", "64", ""), cfg("6", "", "tf.exe", "-steam", "32", "")])), "").is_empty());
+        // a beta's entry shows only on that beta
+        let cp = info(vec![cfg("1", "default", "redprelauncher.exe", "", "", ""), cfg("2", "default", "bin/x64/Cyberpunk2077.exe", "", "", "pc_preview_a")]);
+        assert!(choices(Some(&cp), "").is_empty());
+        assert_eq!(choices(Some(&cp), "pc_preview_a").len(), 2);
+        // VR and desktop
+        let vrc = choices(Some(&info(vec![cfg("0", "vr", "VRChat.exe", "", "", ""), cfg("1", "option1", "VRChat.exe", "--no-vr", "", "")])), "");
+        assert_eq!(vrc.iter().map(LaunchCfg::tag).collect::<Vec<_>>(), ["VR", "Other"]);
+        assert_eq!(vrc[1].label(), "VRChat.exe --no-vr");
+        assert_eq!(own_args("-novid -high"), "-novid -high");
+        assert_eq!(own_args("PROTON_LOG=1 %command% -dx11"), "-dx11");
+    }
 
     #[test]
     fn args() {

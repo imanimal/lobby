@@ -1,4 +1,4 @@
-// Publish a release that installed copies of Lobby update to.
+// Publish a release that installed copies of nogames update to.
 //
 //   node scripts/release.mjs                     release the version in src-tauri/tauri.conf.json
 //   node scripts/release.mjs 0.1.1               set the version to 0.1.1 everywhere, commit it, then release
@@ -12,7 +12,7 @@
 // Needs the GitHub CLI (gh) signed in and a clean working tree. Without --notes, the notes list the commits since
 // the last release.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, copyFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync, copyFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -87,15 +87,26 @@ if (bump && bump !== current) {
 
 // ── build ──
 
-console.log(`Building Lobby ${version}. This takes a few minutes.`);
+console.log(`Building nogames ${version}. This takes a few minutes.`);
 const env = { ...process.env };
 if (!env.TAURI_SIGNING_PRIVATE_KEY) env.TAURI_SIGNING_PRIVATE_KEY = readFileSync(keyFile, "utf8").trim();
 env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ??= "";
+// Rust bakes source paths into the exe for its error messages, and they sit under the home folder (cargo's package
+// cache, the toolchain, this checkout). Mapping the home folder to ~ keeps the user folder's name out of a release.
+env.RUSTFLAGS = [env.RUSTFLAGS, `--remap-path-prefix=${homedir()}=~`].filter(Boolean).join(" ");
 const build = spawnSync("node", [at("node_modules/@tauri-apps/cli/tauri.js"), "build"], { cwd: root, stdio: "inherit", env });
 if (build.status !== 0) fail("The build failed, so nothing was released. A version change stays in your working tree.");
 
+// nothing ships with the home folder's path in it, in the exe (plain or UTF-16) or the web files
+const home = homedir();
+const leaks = (buf) => buf.includes(Buffer.from(home, "utf8")) || buf.includes(Buffer.from(home, "utf16le"));
+if (leaks(readFileSync(at("src-tauri/target/release/lobby.exe")))) fail("The exe still has the home folder's path in it. Nothing was released.");
+for (const f of readdirSync(at("dist"), { recursive: true, withFileTypes: true })) {
+  if (f.isFile() && leaks(readFileSync(join(f.parentPath, f.name)))) fail(`dist/${f.name} has the home folder's path in it. Nothing was released.`);
+}
+
 const dir = at("src-tauri/target/release/bundle/nsis");
-const setup = `Lobby_${version}_x64-setup.exe`;
+const setup = `nogames_${version}_x64-setup.exe`;
 if (!existsSync(join(dir, setup)) || !existsSync(join(dir, `${setup}.sig`))) fail(`The build didn't make ${setup} and its .sig in ${dir}.`);
 const out = at("src-tauri/target/release/bundle/release");
 rmSync(out, { recursive: true, force: true });
@@ -124,9 +135,9 @@ const sha = run("git", ["rev-parse", "HEAD"]).out;
 const body = join(out, "notes.md");
 writeFileSync(body, `${notes}
 
-Download \`${setup}\` and run it. The installer isn't code-signed, so Windows may say it protected your PC: click More info, then Run anyway. After that, Lobby updates itself.
+Download \`${setup}\` and run it. The installer isn't code-signed, so Windows may say it protected your PC: click More info, then Run anyway. After that, nogames updates itself.
 `);
 run("gh", ["release", "create", tag, join(out, setup), join(out, `${setup}.sig`), latest,
-  "-R", REPO, "--target", sha, "--title", `Lobby ${version}`, "--notes-file", body, "--latest"], { show: true });
+  "-R", REPO, "--target", sha, "--title", `nogames ${version}`, "--notes-file", body, "--latest"], { show: true });
 run("git", ["fetch", "--tags", "origin"], { ok: true });
 console.log(`\nReleased https://github.com/${REPO}/releases/tag/${tag}`);

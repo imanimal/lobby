@@ -2,7 +2,7 @@
 // downloads on its own, so games from different launchers download at the same time.
 import { displayName, sourceName, type Game } from "../lib/api";
 import { act, go, useLibrary } from "../lib/store";
-import { Button, Empty, PageHeader, Panel, Progress, formatBytes } from "../ui/kit";
+import { Button, Empty, Panel, Progress, formatBytes } from "../ui/kit";
 import { GameArt } from "../ui/GameArt";
 import { openMenu } from "../ui/ContextMenu";
 import { gameMenu } from "./menus";
@@ -36,7 +36,7 @@ export function Downloads() {
   const nothing = !active.length && !waiting.length && !updates.length && !broken.length;
   return (
     <div className="page">
-      <PageHeader title="Downloads" icon="downloads" sub="Live from Steam, Epic, and the other launchers. Each launcher downloads its own games, so different launchers run side by side." />
+      <p className="page-sub">Live from Steam, Epic, and the other launchers. Each launcher downloads its own games, so different launchers run side by side.</p>
       {nothing && <Empty icon="check" title="Nothing downloading">Installs and updates from any launcher show here while they run.</Empty>}
       {active.length > 0 && <Panel title="Now" icon="downloads" count={active.length}><List games={active} /></Panel>}
       {updates.length > 0 && (

@@ -1,17 +1,19 @@
-// One game: its banner and Play, what Lobby knows about it, the pages that open with it, and its own settings.
-import { useEffect, useRef, useState } from "react";
+// One game: its banner, cover, and logo (each takes a dropped or pasted picture), Play, what Lobby knows about it, the
+// pages that open with it, and its own settings.
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 import { open as pickFile } from "@tauri-apps/plugin-dialog";
 import { api, artUrl, displayName, errorText, sourceName, type BookmarkFolder, type Game, type Link } from "../lib/api";
-import { act, setTab, setUser, useGame, useLibrary, useRoute, useRunning } from "../lib/store";
+import { act, play, setTab, setUser, useGame, useLibrary, useRunning } from "../lib/store";
 import { Badge, Button, Checkbox, Empty, IconButton, Panel, Progress, Row, Segmented, Select, Spinner, Tabs, TextField, Toggle, formatBytes, timeAgo } from "../ui/kit";
 import { Icon, type IconName } from "../ui/Icon";
-import { GameArt } from "../ui/GameArt";
+import { DropNote, GameArt } from "../ui/GameArt";
+import { useArtDrop } from "../ui/artDrop";
 import { PlayButton } from "../ui/PlayButton";
-import { openMenu } from "../ui/ContextMenu";
+import { menuHandler, openMenu } from "../ui/ContextMenu";
 import { toast } from "../ui/toast";
-import { gameMenu } from "./menus";
+import { accountMenu, extraMenu, gameMenu, linkMenu } from "./menus";
 import { editArt, editCollections } from "./dialogs";
-import { hours } from "./Library";
+import { defaultWay, hours, playWays } from "../lib/games";
 
 const ACTIONS: Array<{ id: string; label: string; icon: IconName; tip: string }> = [
   { id: "folder", label: "Folder", icon: "folder", tip: "Open the install folder" },
@@ -20,9 +22,8 @@ const ACTIONS: Array<{ id: string; label: string; icon: IconName; tip: string }>
   { id: "verify", label: "Verify", icon: "check", tip: "Steam checks the files and fixes missing or damaged ones" },
 ];
 
-export function GamePage() {
-  const route = useRoute();
-  const g = useGame(route.id);
+export function GamePage({ id, tab: openTab }: { id?: string; tab?: string }) {
+  const g = useGame(id);
   const lib = useLibrary();
   const scroller = useRef<HTMLDivElement>(null);
   // the banner drifts slower than the page as it scrolls
@@ -35,27 +36,45 @@ export function GamePage() {
     return () => el.removeEventListener("scroll", f);
   }, [g?.id]);
   if (!g) {
-    return lib ? <div className="page"><Empty icon="search" title="That game isn't here any more">It may have been uninstalled or removed from Lobby.</Empty></div>
+    return lib ? <div className="page"><Empty icon="search" title="That game isn't here any more">It may have been uninstalled or removed from nogames.</Empty></div>
       : <div className="page center-wait"><Spinner /> Reading the library</div>;
   }
-  const tab = (route.tab as "about" | "pages" | "options") || "about";
+  return <Page g={g} tab={(openTab as "about" | "pages" | "options") || "about"} scroller={scroller} />;
+}
+
+function Page({ g, tab, scroller }: { g: Game; tab: "about" | "pages" | "options"; scroller: RefObject<HTMLDivElement | null> }) {
+  const hero = useArtDrop(g, "hero");
+  const cover = useArtDrop(g, "cover");
+  const logo = useArtDrop(g, "logo");
+  const menu = (e: ReactMouseEvent) => { e.preventDefault(); openMenu({ x: e.clientX, y: e.clientY }, gameMenu(g)); };
   return (
     <div className="page gp" ref={scroller}>
-      <header className="gp-hero" onContextMenu={(e) => { e.preventDefault(); openMenu({ x: e.clientX, y: e.clientY }, gameMenu(g)); }}>
+      <header className={`gp-hero${hero.over ? " drop-on" : ""}`} onContextMenu={menu} {...hero.props}>
         <div className="gp-hero-art" aria-hidden="true"><GameArt g={g} kind="hero" /></div>
-        <div className="gp-hero-logo"><GameArt g={g} kind="logo" /></div>
-        <IconButton className="gp-art-btn" icon="image" label="Change art" onClick={() => editArt(g)} />
+        <DropNote on={hero.over} word="banner" />
       </header>
-      <div className="gp-bar">
-        <PlayButton g={g} big />
-        <Facts g={g} />
-        <span className="gp-bar-sp" />
-        {g.launcher && g.actions.includes("launcher") && (
-          <Button icon="external" onClick={() => void act(g, "launcher")} title={`Open ${displayName(g)} in ${g.launcher}`}>{g.launcher}</Button>
-        )}
-        {ACTIONS.filter((a) => g.actions.includes(a.id)).map((a) => <IconButton key={a.id} icon={a.icon} label={a.tip} onClick={() => void act(g, a.id)} />)}
-        <IconButton icon={g.user.favorite ? "star" : "star"} on={g.user.favorite} label={g.user.favorite ? "Take out of favourites" : "Add to favourites"} onClick={() => void setUser(g, { favorite: !g.user.favorite })} />
-        <IconButton icon="more" label="More" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); openMenu({ x: r.right - 220, y: r.bottom + 4 }, gameMenu(g)); }} />
+      <div className="gp-head">
+        <button type="button" className={`gp-cover${cover.over ? " drop-on" : ""}`} {...cover.props} onClick={() => editArt(g)} onContextMenu={menu}
+          title="Change the art. You can also drop a picture on the cover, banner, or logo, or paste one with Ctrl+V">
+          <span className="gp-cover-art"><GameArt g={g} kind="cover" /></span>
+          <DropNote on={cover.over} word="cover" />
+        </button>
+        <div className="gp-id">
+          <div className={`gp-logo${logo.over ? " drop-on" : ""}`} {...logo.props}>
+            <GameArt g={g} kind="logo" />
+            <DropNote on={logo.over} word="logo" />
+          </div>
+          <div className="gp-bar">
+            <PlayButton g={g} big autoFocus />
+            {g.launcher && g.actions.includes("launcher") && (
+              <Button icon="external" onClick={() => void act(g, "launcher")} title={`Open ${displayName(g)} in ${g.launcher}`}>{g.launcher}</Button>
+            )}
+            {ACTIONS.filter((a) => g.actions.includes(a.id)).map((a) => <IconButton key={a.id} icon={a.icon} label={a.tip} onClick={() => void act(g, a.id)} />)}
+            <IconButton icon="star" on={g.user.favorite} label={g.user.favorite ? "Take out of favourites" : "Add to favourites"} onClick={() => void setUser(g, { favorite: !g.user.favorite })} />
+            <IconButton icon="more" label="More" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); openMenu({ x: r.right - 220, y: r.bottom + 4 }, gameMenu(g)); }} />
+          </div>
+          <Facts g={g} />
+        </div>
       </div>
       <StatusStrip g={g} />
       <Tabs value={tab} onChange={setTab} tabs={[
@@ -106,7 +125,7 @@ function About({ g }: { g: Game }) {
   const lib = useLibrary();
   const owners = (lib?.accounts ?? []).filter((a) => g.owners.includes(a.id64));
   const tools = g.extras.filter((e) => e.kind === "tool");
-  const plays = g.extras.filter((e) => e.kind === "play");
+  const plays = g.extras.filter((e) => e.kind === "play" || e.kind === "launch");
   return (
     <div className="gp-grid">
       <Panel title="Details" icon="info">
@@ -116,14 +135,19 @@ function About({ g }: { g: Game }) {
           {g.exe && <><dt>Program</dt><dd className="mono">{g.exe.split(/[\\/]/).pop()}</dd></>}
           {g.steamApp && <><dt>Steam app</dt><dd className="mono">{g.steamApp}</dd></>}
           {g.user.collections.length > 0 && <><dt>Collections</dt><dd>{g.user.collections.join(", ")}</dd></>}
-          {g.user.trackedMinutes > 0 && g.source !== "steam" && <><dt>Seen by Lobby</dt><dd>{hours(g.user.trackedMinutes)}</dd></>}
+          {g.user.trackedMinutes > 0 && g.source !== "steam" && <><dt>Tracked here</dt><dd>{hours(g.user.trackedMinutes)}</dd></>}
         </dl>
       </Panel>
       {owners.length > 0 && (
         <Panel title="Steam accounts that own it" icon="user">
           <ul className="owner-list">
             {owners.map((a) => (
-              <li key={a.id64} className="owner">
+              <li key={a.id64} className="owner" onContextMenu={menuHandler(() => [
+                g.installed && { label: `Play as ${a.persona}`, icon: "play", onClick: () => void play(g, { account: a.id64 }) },
+                { label: "Play signs in to this one", checked: g.user.account === a.id64, onClick: () => void setUser(g, { account: g.user.account === a.id64 ? null : a.id64 }) },
+                "-",
+                ...accountMenu(a, (x) => void api.steamSwitch(x.id64).catch((e) => toast(errorText(e), true))),
+              ])}>
                 {a.hasAvatar ? <img src={artUrl("avatar", a.id64)} alt="" /> : <Icon name="user" />}
                 <span className="owner-n">{a.persona}</span>
                 {a.signedIn && <Badge tone="ok">Signed in</Badge>}
@@ -137,9 +161,9 @@ function About({ g }: { g: Game }) {
       {(g.gachamod || plays.length > 0 || tools.length > 0) && (
         <Panel title="Other ways to start" icon="zap">
           <ul className="extra-list">
-            {g.gachamod && <li><Icon name="mods" /><span>gachamod starts it with your mods on</span><Button size="sm" onClick={() => void api.play(g.id, { via: "mods" }).catch((e) => toast(errorText(e), true))}>Play with mods</Button></li>}
-            {plays.map((e) => <li key={e.id}><Icon name="zap" /><span>{e.label}</span><Button size="sm" onClick={() => void api.play(g.id, { via: e.id }).catch((x) => toast(errorText(x), true))}>Start</Button></li>)}
-            {tools.map((e) => <li key={e.id}><Icon name="tool" /><span>{e.label}</span><Button size="sm" onClick={() => void act(g, `extra:${e.id}`)}>Open</Button></li>)}
+            {g.gachamod && <li onContextMenu={menuHandler(() => extraMenu(g, "mods"))}><Icon name="mods" /><span>gachamod starts it with your mods on</span><Button size="sm" onClick={() => void play(g, { via: "mods" })}>Play with mods</Button></li>}
+            {plays.map((e) => <li key={e.id} onContextMenu={menuHandler(() => extraMenu(g, e.id))}><Icon name={e.kind === "launch" ? "play" : "zap"} /><span>{e.label}</span><Button size="sm" onClick={() => void play(g, { via: e.id })}>Start</Button></li>)}
+            {tools.map((e) => <li key={e.id} onContextMenu={menuHandler(() => extraMenu(g, e.id))}><Icon name="tool" /><span>{e.label}</span><Button size="sm" onClick={() => void act(g, `extra:${e.id}`)}>Open</Button></li>)}
           </ul>
         </Panel>
       )}
@@ -171,14 +195,14 @@ function Pages({ g }: { g: Game }) {
   return (
     <div className="gp-grid">
       <Panel title="Pages" icon="web" count={links.length} actions={links.length > 0 && <Button size="sm" icon="external" onClick={() => void act(g, "links")}>Open them now</Button>}>
-        <Row label="When the game starts" hint="Lobby's browser keeps them together in tabs, in a window of its own.">
+        <Row label="When the game starts" hint="The built-in browser keeps them together in tabs, in a window of its own.">
           <Segmented value={(g.user.linksOpen || "lobby") as "lobby" | "browser" | "off"} onChange={(v) => void setUser(g, { linksOpen: v })} size="sm"
-            options={[{ value: "lobby", label: "Lobby's browser" }, { value: "browser", label: "My browser" }, { value: "off", label: "Don't open" }]} />
+            options={[{ value: "lobby", label: "Built-in browser" }, { value: "browser", label: "My browser" }, { value: "off", label: "Don't open" }]} />
         </Row>
         {links.length === 0 ? <p className="hint">No pages yet. Add a build planner, an interactive map, or a wiki below, or bring in a bookmark folder.</p> : (
           <ul className="link-list">
             {links.map((l, i) => (
-              <li key={`${l.url}-${i}`} className="link-row">
+              <li key={`${l.url}-${i}`} className="link-row" onContextMenu={menuHandler(() => linkMenu(g, i))}>
                 <Icon name="link" />
                 <span className="link-t" title={l.url}>{l.title || l.url}<span className="link-u">{safeHost(l.url)}</span></span>
                 <IconButton size="sm" icon="up" label="Move up" disabled={i === 0} onClick={() => move(i, -1)} />
@@ -216,6 +240,12 @@ function Pages({ g }: { g: Game }) {
   );
 }
 
+/** What happens to the launch options typed here, and what the game or Steam adds of its own. */
+export function launchHint(g: Game) {
+  if (g.source !== "steam") return "Added after the program's own.";
+  return g.steamArgs ? <>Added to the ones set in Steam: <code>{g.steamArgs}</code></> : "Added to any you set in Steam.";
+}
+
 function safeHost(u: string) { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } }
 
 function Options({ g }: { g: Game }) {
@@ -226,6 +256,7 @@ function Options({ g }: { g: Game }) {
   const [pwArgs, setPwArgs] = useState(g.user.playWithArgs);
   useEffect(() => { setName(g.user.name ?? ""); setArgs(g.user.args); setNotes(g.user.notes); setPwArgs(g.user.playWithArgs); }, [g.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const accounts = lib?.accounts ?? [];
+  const ways = playWays(g);
   const toolChoices = (lib?.games ?? []).filter((x) => x.id !== g.id && x.installed && (x.kind === "app" || x.user.collections.includes("Tools")));
   const pickProgram = async () => {
     const f = await pickFile({ multiple: false, filters: [{ name: "Programs and shortcuts", extensions: ["exe", "lnk", "bat", "cmd", "url"] }] });
@@ -234,7 +265,7 @@ function Options({ g }: { g: Game }) {
   return (
     <div className="gp-grid">
       <Panel title="Starting" icon="play">
-        <Row label="Launch options" hint={g.source === "steam" ? "Added to the ones you set in Steam." : "Added after the program's own."}>
+        <Row label="Launch options" hint={launchHint(g)}>
           <TextField value={args} onChange={setArgs} onBlur={() => args !== g.user.args && void setUser(g, { args })} placeholder="-dx11 -skipintro" mono />
         </Row>
         {g.source === "steam" && accounts.length > 1 && (
@@ -243,9 +274,9 @@ function Options({ g }: { g: Game }) {
               options={[{ value: "", label: "An account that owns it" }, ...accounts.map((a) => ({ value: a.id64, label: `${a.persona}${g.owners.includes(a.id64) ? "" : " (may not own it)"}` }))]} />
           </Row>
         )}
-        {g.gachamod && (
-          <Row label="Play with mods" hint="Play starts it through gachamod. The arrow beside Play still has the other way.">
-            <Toggle checked={g.user.modsDefault} onChange={(v) => void setUser(g, { modsDefault: v })} />
+        {ways.length > 1 && (
+          <Row label="Play starts it" hint="The arrow beside Play still has the other ways.">
+            <Select value={defaultWay(g).id} onChange={(v) => void setUser(g, { playDefault: v })} options={ways.map((w) => ({ value: w.id, label: w.label }))} />
           </Row>
         )}
         <Row label="Start with another program" hint="For a mod loader or the game's own launcher. Play starts this instead.">
@@ -271,7 +302,7 @@ function Options({ g }: { g: Game }) {
         </Row>
       </Panel>
       <Panel title="In the library" icon="library">
-        <Row label="Name" hint={`Lobby found "${g.name}".`}>
+        <Row label="Name" hint={`Found as "${g.name}".`}>
           <TextField value={name} onChange={setName} onBlur={() => (name.trim() || null) !== g.user.name && void setUser(g, { name: name.trim() || null })} placeholder={g.name} />
         </Row>
         <Row label="Collections"><span className="row-inline"><span>{g.user.collections.join(", ") || "None"}</span><Button size="sm" icon="layers" onClick={() => editCollections(g)}>Change</Button></span></Row>

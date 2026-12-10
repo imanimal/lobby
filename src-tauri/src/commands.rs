@@ -137,7 +137,7 @@ fn action_now(app: &Arc<App>, id: &str, action: &str) -> Res<()> {
             None => Err("It has no launcher to open.".into()),
         },
         "folder" => {
-            let d = game.install_dir.ok_or("Lobby doesn't know its folder.")?;
+            let d = game.install_dir.ok_or("nogames doesn't know its folder.")?;
             win::reveal(Path::new(&d));
             Ok(())
         }
@@ -350,7 +350,7 @@ pub fn open_path(path: String) {
 pub fn open_url(url: String) -> Res<()> {
     let ok = ["http://", "https://", "steam://", "com.epicgames.launcher://", "gachamod://", "uplay://", "mailto:"].iter().any(|p| url.starts_with(p));
     if !ok {
-        return Err("Lobby only opens web and launcher links.".into());
+        return Err("nogames only opens web and launcher links.".into());
     }
     win::shell_start(&url, "", None).map(|_| ())
 }
@@ -363,7 +363,7 @@ pub fn open_program(app: St, target: String) -> Res<()> {
         lib.sources.iter().any(|s| s.exe.as_deref() == Some(target.as_str()))
     };
     if !known {
-        return Err("Lobby only opens the launchers it found.".into());
+        return Err("nogames only opens the launchers it found.".into());
     }
     win::shell_start(&target, "", None).map(|_| ())
 }
@@ -441,7 +441,7 @@ pub async fn update_check(handle: AppHandle) -> Res<Option<UpdateInfo>> {
 #[tauri::command]
 pub async fn update_install(handle: AppHandle) -> Res<()> {
     use tauri_plugin_updater::UpdaterExt;
-    let up = handle.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?.ok_or("Lobby is up to date.")?;
+    let up = handle.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?.ok_or("nogames is up to date.")?;
     up.download_and_install(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
     handle.restart();
 }

@@ -42,17 +42,32 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
         }
     }
 
-    let mods = how.via == "mods" || (how.via.is_empty() && user.mods_default && game.gachamod.is_some());
+    // the way asked for, else Play's default while the game still has that way
+    let has_way = |v: &str| (v == "mods" && game.gachamod.is_some()) || game.extras.iter().any(|e| e.id == v && (e.kind == "play" || e.kind == "launch"));
+    let via = if !how.via.is_empty() {
+        how.via.clone()
+    } else if has_way(&user.play_default) {
+        user.play_default.clone()
+    } else {
+        String::new()
+    };
+    let mods = via == "mods";
+    // one of Steam's launch choices (VR or desktop, safe mode)
+    let choice = via.strip_prefix("launch:").and_then(|k| found.choices.iter().find(|c| c.key == k)).cloned();
     let mut tracked_dir = found.dir.clone();
+    // gachamod and the other ways start the game themselves: follow it by its folder, unless Steam says when it runs
+    let mut by_folder = false;
     if mods {
         let g = game.gachamod.as_deref().ok_or("gachamod can't start this game.")?;
         win::shell_start(&format!("gachamod://play/{g}"), "", None)?;
-    } else if let Some(extra) = game.extras.iter().find(|e| e.id == how.via) {
+        by_folder = true;
+    } else if let Some(extra) = game.extras.iter().find(|e| e.id == via && e.kind == "play") {
         win::shell_start(&extra.target, &extra.args, None)?;
-    } else if let Some(target) = user.play_with.as_ref().filter(|t| !t.is_empty() && how.via != "plain") {
+        by_folder = !matches!(found.launch, Some(Launch::Steam(_)));
+    } else if let Some(target) = user.play_with.as_ref().filter(|t| !t.is_empty() && via != "plain" && choice.is_none()) {
         win::shell_start(target, &user.play_with_args, Path::new(target).parent())?;
     } else {
-        match found.launch.as_ref().ok_or("Lobby doesn't know how to start this one.")? {
+        match found.launch.as_ref().ok_or("nogames doesn't know how to start this one.")? {
             Launch::Steam(appid) => {
                 let root = app.scan.read().unwrap().steam_root.clone().ok_or("Steam isn't installed.")?;
                 let account = pick_account(app, &game.owners, how.account.as_deref().or(user.account.as_deref()));
@@ -71,7 +86,18 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
                     }
                 }
                 app.emit("launching", serde_json::json!({ "id": id, "step": "steam" }));
-                steam::launch(&root, *appid, &user.args)?;
+                if let Some(c) = &choice {
+                    // started straight from its folder, Steam's own launch options don't come along: add them here
+                    let dir = found.dir.clone().ok_or("nogames doesn't know where it's installed.")?;
+                    let args = [steam::own_args(&game.steam_args), user.args.clone()].into_iter().filter(|a| !a.trim().is_empty()).collect::<Vec<_>>().join(" ");
+                    if let Some(proc) = steam::launch_choice(&root, *appid, c, &dir, &args)? {
+                        let app2 = app.clone();
+                        let id2 = id.to_string();
+                        std::thread::spawn(move || follow(&app2, &id2, Some(&dir), Some(proc)));
+                    }
+                } else {
+                    steam::launch(&root, *appid, &user.args)?;
+                }
                 tracked_dir = None; // Steam says when its games run
             }
             Launch::Shell { target, args, dir } => {
@@ -85,8 +111,7 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
             }
         }
     }
-    if mods {
-        // gachamod starts the game itself; follow it by its folder
+    if by_folder {
         if let Some(d) = tracked_dir.take() {
             let app2 = app.clone();
             let id2 = id.to_string();

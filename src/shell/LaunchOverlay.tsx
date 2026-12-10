@@ -2,9 +2,10 @@
 // (signing Steam in to another account takes a few seconds). It goes once the launcher has the game.
 import { useEffect, useState } from "react";
 import { displayName } from "../lib/api";
-import { gameById, launching } from "../lib/store";
+import { gameById, go, launching } from "../lib/store";
 import { GameArt } from "../ui/GameArt";
 import { stepText } from "../ui/PlayButton";
+import { menuHandler } from "../ui/ContextMenu";
 
 export function LaunchOverlay() {
   const l = launching.use();
@@ -26,7 +27,11 @@ export function LaunchOverlay() {
   const g = shown ? gameById(shown.id) : null;
   if (!shown || !g) return null;
   return (
-    <div className={`launch${leaving ? " out" : ""}`} role="status" aria-live="polite" onClick={() => launching.set(null)}>
+    <div className={`launch${leaving ? " out" : ""}`} role="status" aria-live="polite" onClick={() => launching.set(null)}
+      onContextMenu={menuHandler(() => [
+        { label: "Hide this", icon: "hide", onClick: () => launching.set(null) },
+        { label: "Open its page", icon: "info", onClick: () => { launching.set(null); go({ view: "game", id: g.id }); } },
+      ])}>
       <div className="launch-art" aria-hidden="true"><GameArt g={g} kind="hero" /></div>
       <div className="launch-in">
         <div className="launch-logo"><GameArt g={g} kind="logo" /></div>

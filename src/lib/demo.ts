@@ -3,7 +3,7 @@
 import type { Game, GameUser, Library, Settings, Storage } from "./api";
 
 const user = (p: Partial<GameUser> = {}): GameUser => ({
-  name: null, favorite: false, hidden: false, collections: [], args: "", account: null, links: [], linksOpen: "lobby", tools: [], modsDefault: false,
+  name: null, favorite: false, hidden: false, collections: [], args: "", account: null, links: [], linksOpen: "lobby", tools: [], playDefault: "",
   playWith: null, playWithArgs: "", art: {}, trackedMinutes: 0, trackedLast: null, notes: "", artReset: 0, ...p,
 });
 const now = Math.floor(Date.now() / 1000);
@@ -12,22 +12,26 @@ let n = 0;
 const game = (name: string, source: string, p: Partial<Game> = {}): Game => ({
   id: `${source}:${++n}`, source, kind: "game", name, installed: true, installDir: `D:\\Games\\${name}`, exe: null, size: (n * 7 + 3) * 1e9, lastPlayed: now - n * day * 1.7,
   playtime: n * 140, owners: source === "steam" ? ["76561190000000001"] : [], detail: null, launcher: { steam: "Steam", epic: "Epic Games", hoyoplay: "HoYoPlay" }[source] ?? null,
-  gachamod: null, storeUrl: null, status: null, actions: ["play", "launcher", "folder", "store", "remove"], steamApp: source === "steam" ? 1000 + n : null, extras: [], user: user(), artRev: 0, ...p,
+  gachamod: null, storeUrl: null, status: null, actions: ["play", "launcher", "folder", "store", "remove"], steamApp: source === "steam" ? 1000 + n : null, extras: [], steamArgs: "", user: user(), artRev: 0, ...p,
 });
 
 const games: Game[] = [
   game("Baldur's Gate 3", "steam", { user: user({ favorite: true, links: [{ title: "bg3.wiki", url: "https://bg3.wiki" }, { title: "Build planner", url: "https://example.com/planner" }] }), detail: "Larian Studios" }),
-  game("Zenless Zone Zero", "hoyoplay", { gachamod: "zzz", user: user({ favorite: true, modsDefault: true }), extras: [{ id: "xxmi", label: "XXMI Launcher", target: "XXMI Launcher.exe", args: "", kind: "play" }] }),
+  game("Zenless Zone Zero", "hoyoplay", { gachamod: "zzz", user: user({ favorite: true, playDefault: "mods" }), extras: [{ id: "xxmi", label: "Play with XXMI", target: "XXMI Launcher.exe", args: "", kind: "play" }] }),
   game("Cyberpunk 2077", "steam", { status: { state: "update", done: null, total: null, note: null }, extras: [{ id: "vortex", label: "Vortex", target: "vortex.exe", args: "", kind: "tool" }] }),
-  game("Deadlock", "steam", { status: { state: "downloading", done: 6.2e9, total: 14.8e9, note: null } }),
+  game("Deadlock", "steam", { user: user({ playDefault: "grimoire" }), extras: [{ id: "grimoire", label: "Play modded in Grimoire", target: "Grimoire.exe", args: "", kind: "play" }] }),
+  game("VRChat", "steam", { steamArgs: "--no-vr-hint", user: user({ args: "--fps=144" }), extras: [{ id: "launch:0", label: "Launch in VR mode", target: "", args: "", kind: "launch", tag: "VR" }, { id: "launch:1", label: "Launch in Desktop mode", target: "VRChat.exe", args: "--no-vr", kind: "launch", tag: "Desktop" }] }),
   game("Honkai: Star Rail", "hoyoplay", { gachamod: "hsr" }),
   game("Fortnite", "epic"),
   game("Arknights: Endfield", "gryphline", { gachamod: "ef" }),
-  game("Minecraft 1.21 Fabric", "modrinth", { kind: "instance", detail: "Minecraft 1.21.4 · Fabric", launcher: "Modrinth App" }),
+  game("1.21.11", "modrinth", { kind: "instance", detail: "Minecraft 1.21.11 · Fabric", launcher: "Modrinth App" }),
+  game("Milk Chocolate", "modrinth", { kind: "instance", detail: "Minecraft 1.21.11 · Fabric", launcher: "Modrinth App" }),
+  game("Aged", "modrinth", { kind: "instance", detail: "Minecraft 1.20.1 · Fabric", launcher: "Modrinth App" }),
+  game("1.20.1", "modrinth", { kind: "instance", detail: "Minecraft 1.20.1 · Forge", launcher: "Modrinth App", lastPlayed: now - 200 * day }),
   game("Elden Ring", "steam", { installed: false, size: null, actions: ["install", "store", "community"], lastPlayed: null }),
   game("Hollow Knight", "steam", { status: { state: "queued", done: 0, total: 9e8, note: null } }),
   game("Valorant", "riot", { launcher: "Riot Client" }),
-  game("Beat Saber", "steam"),
+  game("Beat Saber", "steam", { status: { state: "downloading", done: 6.2e9, total: 14.8e9, note: null } }),
   game("Wuthering Waves", "manual", { gachamod: "ww" }),
   game("Hades II", "steam", { installed: false, size: null, actions: ["install", "store"], lastPlayed: null }),
   game("Wallpaper Engine", "steam", { kind: "app" }),
@@ -49,8 +53,9 @@ const library: Library = {
 };
 
 let settings: Settings = {
-  theme: "zzz", scheme: "dark", accent: "", startWithWindows: true, startHidden: true, closeToTray: true, onLaunch: "hide", summonKey: "Ctrl+Alt+G", steamApiKey: "",
+  theme: "dot", scheme: "dark", accent: "", startWithWindows: true, startHidden: true, closeToTray: true, onLaunch: "hide", summonKey: "Ctrl+Alt+G", steamApiKey: "",
   steamgriddbKey: "", autoUpdate: true, gameFolders: ["D:\\Games"], motion: "system", cardSize: "m", showApps: false, fetchArt: true, firstRunDone: true,
+  movingBackground: true, layout: 2,
 };
 
 const storage: Storage = {

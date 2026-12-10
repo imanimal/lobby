@@ -388,7 +388,7 @@ export function Waiting({ what, hold, className, children }: { what: string; hol
   const long = s * 1000 >= STUCK_MS;
   const fault = !hold && !running;
   const why = hold ?? (running ? t("It's waiting on this: {what}. {hold}", { what: running.what.toLowerCase(), hold: running.hold })
-    : t("Nothing is running in the background, so this may be a fault in Lobby. Go to another page and back, or send feedback."));
+    : t("Nothing is running in the background, so this may be a fault in nogames. Go to another page and back, or send feedback."));
   return (
     <div className={cx("waiting", className)} role="status" aria-live="polite" aria-busy="true">
       <p className="waiting-t"><Spinner /><span>{what}{s >= 3 ? ` (${seconds(s)})` : ""}</span></p>

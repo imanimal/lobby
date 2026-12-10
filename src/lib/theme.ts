@@ -3,8 +3,9 @@
 import type { Settings } from "./api";
 
 export const THEMES = [
-  { id: "zzz", name: "New Eridu", schemes: ["dark"], accents: ["", "lime", "cyan", "pink", "yellow"] },
   { id: "dot", name: "Dot Matrix", schemes: ["dark", "light", "system"], accents: ["", "amber", "cyan", "mono"] },
+  { id: "zzz", name: "New Eridu", schemes: ["dark"], accents: ["", "lime", "cyan", "pink", "yellow"] },
+  { id: "lobby", name: "Gradient", schemes: ["dark"], accents: [""] },
   { id: "pocket", name: "Pocket", schemes: ["dark", "light", "system"], accents: ["", "blue", "green", "pink", "gold"] },
 ] as const;
 

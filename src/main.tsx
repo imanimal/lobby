@@ -6,6 +6,7 @@ import "./styles/kit.css";
 import "./styles/shell.css";
 import "./styles/themes/default.css";
 import "./styles/lobby.css";
+import "./styles/themes/lobby.css";
 import "./styles/themes/zzz.css";
 import "./styles/themes/zzz-shell.css";
 import "./styles/themes/zzz-screens.css";

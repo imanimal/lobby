@@ -1,11 +1,5 @@
-// Decoration only: the drifting wall of ghost type behind the app, glyph strips and small device labels. Themes decide
-// whether any of it shows (New Eridu uses it for idle motion). Everything here is aria-hidden and ignores the pointer.
+// Decoration only: the drifting wall of ghost type behind New Eridu. It's aria-hidden and ignores the pointer.
 import { memo } from "react";
-
-/** A strip of made-up glyphs (a CSS mask in the theme draws them). `run` makes it scroll. */
-export function Glyphs({ run, className }: { run?: boolean; className?: string }) {
-  return <span className={`glyphs${run ? " run" : ""}${className ? ` ${className}` : ""}`} aria-hidden="true" />;
-}
 
 const BLOCKS = ["dots", "hatch", "ring", "bars", "plain"] as const;
 
@@ -37,14 +31,3 @@ export const Backdrop = memo(function Backdrop({ names }: { names: string[] }) {
     </div>
   );
 });
-
-/** The label plate that fills the spare room in the sidebar. */
-export function SideDeco({ label }: { label: string }) {
-  return (
-    <div className="side-deco" aria-hidden="true">
-      <Glyphs run />
-      <span className="side-deco-m">{label}</span>
-      <Glyphs run className="rev" />
-    </div>
-  );
-}

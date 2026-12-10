@@ -1,0 +1,117 @@
+/* themes/lobby.css: the Lobby theme, the default. Owner: THEME area.
+
+   The window sits on a slow moving gradient in the colours of the game in front (ui/Stage.tsx sets --g-base,
+   --g-vivid, and --g-soft from its cover), with film grain over it. Warm near-black glass for everything that floats,
+   Geist for text, Science Gothic for the big titles, and one warm white for Play and the main actions. The game's
+   colour shows only in small things: progress, the tab you're on, the focus ring. */
+
+@property --g-base { syntax: "<color>"; inherits: true; initial-value: #121013; }
+@property --g-vivid { syntax: "<color>"; inherits: true; initial-value: #6f665f; }
+@property --g-soft { syntax: "<color>"; inherits: true; initial-value: #2f2a33; }
+
+[data-theme="lobby"] {
+  --bg: #121013; --bg-2: #0b0a0c;
+  --surface: #1b181b; --surface-2: #242024; --surface-3: #2e292e; --raised: #2e292e;
+  --line: rgb(255 240 230 / .09); --line-2: rgb(255 240 230 / .16); --line-3: rgb(255 240 230 / .28);
+  --text: #f5f0ea; --text-2: #cbc2b9; --text-3: #978e86;
+  --accent: #f4efe8; --on-accent: #151214;
+  --accent-soft: rgb(255 255 255 / .1); --accent-ink: #fff; --accent-2: #b9b0a8;
+  /* the game's colour, lifted so it reads on the dark glass */
+  --tint: color-mix(in oklab, var(--g-vivid) 72%, #fff);
+  --ok: #67dba2; --warn: #ffbe5c; --bad: #ff7c70; --info: #7cc0ff;
+  --on-ok: #0c0e10; --on-warn: #1a1206; --on-bad: #1a0807; --on-info: #06121c;
+  --ring: var(--tint); --hover: rgb(255 255 255 / .075);
+  --radius: 14px; --radius-sm: 10px; --radius-lg: 20px; --radius-xs: 7px;
+  --card-r: 14px;
+  --shadow: 0 1px 2px rgb(0 0 0 / .3);
+  --shadow-lg: 0 30px 70px -24px rgb(0 0 0 / .8), 0 0 0 1px rgb(255 240 230 / .08);
+  --scrim: rgb(10 8 9 / .5);
+  --img-bg: #211d21;
+  --font: "Geist", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Science Gothic", "Geist", "Segoe UI Variable Display", system-ui, sans-serif;
+  --font-num: "Geist", "Segoe UI", sans-serif;
+  --ease: cubic-bezier(.2, .7, .2, 1); --ease-out: cubic-bezier(.16, 1, .3, 1); --ease-spring: cubic-bezier(.34, 1.4, .5, 1);
+  --dur: 170ms; --dur-fast: 100ms; --dur-slow: 260ms;
+  /* glass */
+  --glass: rgb(22 18 20 / .62);
+  --glass-solid: rgb(24 20 22 / .86);
+  --blur: blur(22px) saturate(1.5);
+  --top-glass: rgb(18 15 17 / .55);
+  --find-bg: rgb(255 255 255 / .07); --find-on: rgb(255 255 255 / .11);
+  --play-bg: #f4efe8; --play-ink: #151214;
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  font-weight: 450;
+  color-scheme: dark;
+
+  /* ── the stage: still colours under the moving ones, a shade so text reads, and grain on top ── */
+  .app { background: var(--g-base); }
+  .stage { overflow: hidden; background: var(--g-base); }
+  .stage-still { position: absolute; inset: -12%;
+    background: radial-gradient(58% 64% at 74% 30%, var(--g-vivid) 0%, transparent 72%),
+      radial-gradient(52% 58% at 22% 82%, var(--g-soft) 0%, transparent 74%), var(--g-base);
+    transition: --g-base 1.4s var(--ease), --g-vivid 1.4s var(--ease), --g-soft 1.4s var(--ease); }
+  .stage-gl { position: absolute; inset: 0; width: 100%; height: 100%; animation: fadeIn 1.6s var(--ease) both; }
+  .stage-shade { position: absolute; inset: 0; transition: opacity .8s var(--ease);
+    background: linear-gradient(90deg, rgb(12 10 11 / .62) 0%, rgb(12 10 11 / .22) 48%, rgb(12 10 11 / .05) 78%),
+      linear-gradient(0deg, rgb(12 10 11 / .55) 0%, transparent 50%); }
+  /* down in the library the backdrop steps back, so the covers lead */
+  .stage-shade::after { content: ""; position: absolute; inset: 0; background: rgb(12 10 11 / .5); opacity: 0; transition: opacity .8s var(--ease); }
+  &[data-deep] .stage-shade::after, &:has(.view-game) .stage-shade::after { opacity: 1; }
+  .stage-grain { position: absolute; inset: 0; background-image: var(--grain); background-size: 200px; opacity: .9; mix-blend-mode: overlay; }
+
+  /* ── type ── */
+  .art-logo-t { font-family: var(--font-display); font-weight: 680; font-stretch: 84%; letter-spacing: -.02em; color: #fff; text-shadow: 0 2px 30px rgb(0 0 0 / .35); }
+  .art-stand { background: linear-gradient(165deg, hsl(var(--hue) 30% 30%), hsl(calc(var(--hue) + 40) 28% 12%)); }
+  .art-stand-t { font-family: var(--font-display); font-weight: 650; font-stretch: 84%; letter-spacing: -.01em; font-size: clamp(.85rem, 15cqi, 1.3rem); }
+  .dialog-h h2, .drawer-h h2 { font-weight: 650; font-stretch: 88%; font-size: 1.3rem; letter-spacing: -.01em; }
+  .panel-t { font-family: var(--font); font-weight: 650; }
+  .drive-t { font-weight: 650; font-stretch: 86%; }
+  .sec-h { color: var(--text-2); }
+
+  /* ── controls ── */
+  .btn-primary { box-shadow: 0 6px 18px -8px rgb(0 0 0 / .6); }
+  .btn-primary:hover:not(:disabled) { background: #fff; }
+  .btn-secondary, .glass-btn { color: var(--text); background: rgb(255 255 255 / .08); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .16); }
+  .btn-secondary:hover:not(:disabled) { background: rgb(255 255 255 / .13); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .26); }
+  .ibtn.on { background: color-mix(in srgb, var(--tint) 18%, transparent); color: var(--tint); }
+  .field input, .field textarea, .select select { background: rgb(0 0 0 / .28); }
+  .tab::after { background: var(--tint); }
+  .tab.on .i { color: var(--tint); }
+  .progress-bar { background-color: var(--tone, var(--tint)); }
+  .drive-g, .drive-k .k-g { background: var(--tint); }
+  .lib-tab.on { background: var(--accent); color: var(--on-accent); }
+
+  /* Play: a warm white pill, the one thing on screen that's that bright */
+  .play-btn.btn-primary { border-radius: var(--radius-pill); box-shadow: 0 10px 30px -10px rgb(0 0 0 / .7); }
+  .play:has(.play-more) .play-btn.btn { border-radius: var(--radius-pill) 6px 6px var(--radius-pill); }
+  .play .ibtn.play-more { border-radius: 6px var(--radius-pill) var(--radius-pill) 6px; }
+  .play-btn.btn-primary:hover:not(:disabled) { transform: translateY(-1px); }
+  .play.running .play-btn { color: var(--ok); background: rgb(12 30 20 / .55); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 45%, transparent); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+  .play.running .play-more { background: rgb(255 255 255 / .08); }
+
+  /* the quiet button beside Play: glass with a sheen that runs across on hover */
+  .glass-btn { position: relative; overflow: hidden; display: inline-flex; align-items: center; height: 3.6rem; padding: 0 1.6rem; border-radius: var(--radius-pill);
+    font-weight: 600; font-size: 1.02rem; -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); transition: background-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), transform .4s var(--ease-spring); }
+  .glass-btn::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 50%; pointer-events: none;
+    background: linear-gradient(100deg, transparent, rgb(255 255 255 / .28), transparent); transform: translateX(-130%) skewX(-18deg); transition: transform .8s var(--ease-out); }
+  .glass-btn:hover { background: rgb(255 255 255 / .13); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .3); }
+  .glass-btn:hover::before { transform: translateX(260%) skewX(-18deg); }
+  .glass-btn:active { transform: scale(.97); transition-duration: 80ms; }
+
+  /* ── what floats: glass ── */
+  .popover, .toast { background: var(--glass-solid); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: var(--shadow-lg), inset 0 0 0 1px var(--line-2); }
+  .dialog { background: var(--glass-solid); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+  .drawer { background: rgb(20 17 19 / .9); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); box-shadow: -30px 0 80px -30px rgb(0 0 0 / .8), inset 1px 0 0 var(--line-2); }
+  .overlay { background: rgb(10 8 9 / .35); }
+  .menu-i.on, .ctx .menu-i.on { background: rgb(255 255 255 / .09); }
+  /* panels on the backdrop: dark glass without a blur (the gradient is soft already, so a blur adds nothing but work) */
+  .panel { background: rgb(20 17 19 / .66); box-shadow: inset 0 0 0 1px var(--line); }
+  .gp-status { background: rgb(20 17 19 / .66); }
+
+  /* ── home ── */
+  .spot-k { color: color-mix(in oklab, var(--tint) 60%, var(--text)); }
+  .card-t { color: var(--text); }
+  .lib-bar .select select { background: rgb(255 255 255 / .06); box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--radius-pill); padding: 0 2rem 0 .9rem; height: 2.15rem; line-height: normal; }
+  .theme-pick { background: rgb(255 255 255 / .05); }
+  .theme-pick.on { box-shadow: inset 0 0 0 2px var(--tint); }
+}

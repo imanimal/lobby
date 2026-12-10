@@ -1,11 +1,10 @@
-/* themes/dot-shell.css: Dot Matrix, part 2: the window (backdrop, title bar, sidebar, Play, page header, decoration).
-   Tokens are in dot-kit.css; the rules are in docs/theme-dot.md. Owner: THEME area.
+/* themes/dot-shell.css: Dot Matrix, part 2: the window (the ground, the top bar, home, Play). Tokens are in
+   dot-kit.css; the rules are in docs/theme-dot.md. Owner: THEME area.
 
-   The window is one perforated black panel: the dot grid runs behind the title bar, the sidebar and the view, lined
-   up so it reads as one sheet (the view's grid starts at the view's corner, and so does the backdrop's). The sidebar
-   is a stack of slabs on that ground: account, game, views, profiles, a small display plate, and Play as the one
-   white pill. Page titles are dot matrix with a dotted rule under them. Red marks what is live: the open view, the
-   active profile, the running game, a running count. */
+   The window is one perforated black panel: the dot grid runs behind everything, with rings of dots in the corner.
+   The game in front is its name in dot matrix with a mono caps readout under it, and Play is the one white pill.
+   Section heads are mono caps with a dotted rule out to the edge. Red marks what is live: the running game, its pill
+   in the top bar, the card it's on. */
 
 [data-theme="dot"] {
   /* a hovered row, and the hairline a hovered card gets */
@@ -14,10 +13,11 @@
   /* light strip segments: short rounded dashes as a mask (6x3 for small strips, 12x4 for Play) */
   --ds-seg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 3' preserveAspectRatio='none'%3E%3Crect width='4' height='3' rx='1.5'/%3E%3C/svg%3E");
   --ds-seg-lg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 4' preserveAspectRatio='none'%3E%3Crect x='1' width='10' height='4' rx='2'/%3E%3C/svg%3E");
-  /* Play's triangle drawn in dots, seven rows like the letters beside it */
-  --ds-tri: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7'%3E%3Ccircle cx='2.6' cy='0.5' r='0.4'/%3E%3Ccircle cx='2.6' cy='1.5' r='0.4'/%3E%3Ccircle cx='3.6' cy='1.5' r='0.4'/%3E%3Ccircle cx='2.6' cy='2.5' r='0.4'/%3E%3Ccircle cx='3.6' cy='2.5' r='0.4'/%3E%3Ccircle cx='4.6' cy='2.5' r='0.4'/%3E%3Ccircle cx='2.6' cy='3.5' r='0.4'/%3E%3Ccircle cx='3.6' cy='3.5' r='0.4'/%3E%3Ccircle cx='4.6' cy='3.5' r='0.4'/%3E%3Ccircle cx='5.6' cy='3.5' r='0.4'/%3E%3Ccircle cx='2.6' cy='4.5' r='0.4'/%3E%3Ccircle cx='3.6' cy='4.5' r='0.4'/%3E%3Ccircle cx='4.6' cy='4.5' r='0.4'/%3E%3Ccircle cx='2.6' cy='5.5' r='0.4'/%3E%3Ccircle cx='3.6' cy='5.5' r='0.4'/%3E%3Ccircle cx='2.6' cy='6.5' r='0.4'/%3E%3C/svg%3E");
+  /* Play's triangle drawn in dots, seven rows like the letters beside it. The dots' middle sits a hair right of the box's
+     middle, which is where a triangle looks centred */
+  --ds-tri: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7'%3E%3Ccircle cx='2.3' cy='0.5' r='0.4'/%3E%3Ccircle cx='2.3' cy='1.5' r='0.4'/%3E%3Ccircle cx='3.3' cy='1.5' r='0.4'/%3E%3Ccircle cx='2.3' cy='2.5' r='0.4'/%3E%3Ccircle cx='3.3' cy='2.5' r='0.4'/%3E%3Ccircle cx='4.3' cy='2.5' r='0.4'/%3E%3Ccircle cx='2.3' cy='3.5' r='0.4'/%3E%3Ccircle cx='3.3' cy='3.5' r='0.4'/%3E%3Ccircle cx='4.3' cy='3.5' r='0.4'/%3E%3Ccircle cx='5.3' cy='3.5' r='0.4'/%3E%3Ccircle cx='2.3' cy='4.5' r='0.4'/%3E%3Ccircle cx='3.3' cy='4.5' r='0.4'/%3E%3Ccircle cx='4.3' cy='4.5' r='0.4'/%3E%3Ccircle cx='2.3' cy='5.5' r='0.4'/%3E%3Ccircle cx='3.3' cy='5.5' r='0.4'/%3E%3Ccircle cx='2.3' cy='6.5' r='0.4'/%3E%3C/svg%3E");
   /* the logo as a 5 by 5 dot panel: the top half unlit, the bottom half lit, a dot in the corner the signal colours */
-  --ds-brand: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cg fill-opacity='.34'%3E%3Ccircle cx='6' cy='6' r='1.55'/%3E%3Ccircle cx='10' cy='6' r='1.55'/%3E%3Ccircle cx='14' cy='6' r='1.55'/%3E%3Ccircle cx='6' cy='10' r='1.55'/%3E%3Ccircle cx='14' cy='10' r='1.55'/%3E%3Ccircle cx='6' cy='14' r='1.55'/%3E%3Ccircle cx='10' cy='14' r='1.55'/%3E%3Ccircle cx='14' cy='14' r='1.55'/%3E%3Ccircle cx='6' cy='18' r='1.55'/%3E%3Ccircle cx='10' cy='18' r='1.55'/%3E%3Ccircle cx='14' cy='18' r='1.55'/%3E%3C/g%3E%3Ccircle cx='6' cy='2' r='1.55'/%3E%3Ccircle cx='10' cy='2' r='1.55'/%3E%3Ccircle cx='14' cy='2' r='1.55'/%3E%3Ccircle cx='2' cy='6' r='1.55'/%3E%3Ccircle cx='18' cy='6' r='1.55'/%3E%3Ccircle cx='2' cy='10' r='1.55'/%3E%3Ccircle cx='18' cy='10' r='1.55'/%3E%3Ccircle cx='2' cy='14' r='1.55'/%3E%3Ccircle cx='18' cy='14' r='1.55'/%3E%3Ccircle cx='2' cy='18' r='1.55'/%3E%3Ccircle cx='18' cy='18' r='1.55'/%3E%3Ccircle cx='10' cy='10' r='1.55'/%3E%3C/svg%3E");
+  --ds-brand: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='5.2' cy='4.1' r='1.6'/%3E%3Ccircle cx='5.2' cy='8.7' r='1.6'/%3E%3Ccircle cx='5.2' cy='13.3' r='1.6'/%3E%3Ccircle cx='5.2' cy='17.9' r='1.6'/%3E%3Ccircle cx='9.2' cy='6.4' r='1.6'/%3E%3Ccircle cx='9.2' cy='11' r='1.6'/%3E%3Ccircle cx='9.2' cy='15.6' r='1.6'/%3E%3Ccircle cx='13.2' cy='8.7' r='1.6'/%3E%3Ccircle cx='13.2' cy='13.3' r='1.6'/%3E%3Ccircle cx='17.2' cy='11' r='1.6'/%3E%3Ccircle cx='18' cy='2' r='1.6'/%3E%3C/svg%3E");
   /* the ticker plate: a level trace (columns lit one, three or five dots tall, unlit dots at 20%) and the dot screen
      it shows through */
   --ds-meter: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='10'%3E%3Crect width='96' height='10' fill-opacity='.2'/%3E%3Cpath d='M0 4h2v2h-2zM2 2h2v6h-2zM4 0h2v10h-2zM6 2h2v6h-2zM8 4h2v2h-2zM10 4h2v2h-2zM12 2h2v6h-2zM14 2h2v6h-2zM16 0h2v10h-2zM18 0h2v10h-2zM20 2h2v6h-2zM22 4h2v2h-2zM24 4h2v2h-2zM26 2h2v6h-2zM28 4h2v2h-2zM30 2h2v6h-2zM32 0h2v10h-2zM34 2h2v6h-2zM36 2h2v6h-2zM38 4h2v2h-2zM40 4h2v2h-2zM42 4h2v2h-2zM44 2h2v6h-2zM46 0h2v10h-2zM48 0h2v10h-2zM50 2h2v6h-2zM52 4h2v2h-2zM54 2h2v6h-2zM56 2h2v6h-2zM58 4h2v2h-2zM60 4h2v2h-2zM62 2h2v6h-2zM64 0h2v10h-2zM66 2h2v6h-2zM68 4h2v2h-2zM70 4h2v2h-2zM72 2h2v6h-2zM74 0h2v10h-2zM76 0h2v10h-2zM78 2h2v6h-2zM80 2h2v6h-2zM82 4h2v2h-2zM84 4h2v2h-2zM86 2h2v6h-2zM88 4h2v2h-2zM90 4h2v2h-2zM92 2h2v6h-2zM94 2h2v6h-2z'/%3E%3C/svg%3E");
@@ -25,179 +25,116 @@
   /* rings of dots seen through the panel, like a part inside the device */
   --ds-ring: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-dasharray='0 4.6'%3E%3Ccircle cx='100' cy='100' r='98'/%3E%3Ccircle cx='100' cy='100' r='66'/%3E%3Ccircle cx='100' cy='100' r='34' stroke-dasharray='0 3.4'/%3E%3C/svg%3E");
 
-  /* ── the ground: one dot grid behind the whole window, lined up with the view's corner ── */
-  .app { background: var(--k0); }
-  .backdrop { display: block; position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; contain: strict;
-    background: var(--grid), var(--k0); background-position: var(--side-w) var(--title-h); }
-  .app[data-side="rail"] > .backdrop { background-position: var(--side-rail) var(--title-h); }
-  &[data-sidebar="right"] .app > .backdrop { background-position: 0 var(--title-h); }
-  .backdrop-wall { display: none; }
-  .backdrop::after { --ds-ring-s: min(34rem, 72vh); content: ""; position: absolute; right: calc(-.3 * var(--ds-ring-s)); bottom: calc(-.32 * var(--ds-ring-s));
-    width: var(--ds-ring-s); height: var(--ds-ring-s); background: color-mix(in srgb, var(--w0) 5%, transparent);
+  /* ── the ground: one dot grid behind the whole window, and rings of dots in the top corner like a part inside the
+     device ── */
+  .app { background: var(--grid), var(--k0); }
+  .app::before { --ds-ring-s: min(44rem, 86vh); content: ""; position: absolute; z-index: 0; right: calc(-.28 * var(--ds-ring-s)); top: calc(-.3 * var(--ds-ring-s));
+    width: var(--ds-ring-s); height: var(--ds-ring-s); pointer-events: none; background: color-mix(in srgb, var(--w0) 7%, transparent);
     -webkit-mask: var(--ds-ring) center / contain no-repeat; mask: var(--ds-ring) center / contain no-repeat; }
-  /* the rings stay on the view's side */
-  &[data-sidebar="right"] .backdrop::after { right: auto; left: calc(-.3 * var(--ds-ring-s)); }
 
-  /* ── title bar: on the grid, a hairline under it ── */
-  .titlebar { background: none; }
-  .tb-l { padding-left: .85rem; }
-  .brand { margin-right: .35rem; }
-  .brand-mark { width: 18px; height: 18px; background: radial-gradient(circle at 90% 10%, var(--sig) 0 2.3px, var(--text) 2.6px);
+  /* ── top bar: on the grid; once the page scrolls under it, black with a dotted rule ── */
+  .top::before { background: var(--k0); border-bottom: 0; -webkit-backdrop-filter: none; backdrop-filter: none; transition: opacity var(--dur) steps(2, jump-start); }
+  .top::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; color: var(--line-2); background: var(--rule); opacity: 0; pointer-events: none; }
+  &[data-scrolled] .top::after { opacity: 1; }
+  .top-mark { width: 20px; height: 20px; background: radial-gradient(circle at 90% 10%, var(--sig) 0 2.5px, var(--text) 2.9px);
     -webkit-mask: var(--ds-brand) center / contain no-repeat; mask: var(--ds-brand) center / contain no-repeat; }
-  .tb-k { border-radius: 50%; color: var(--text-2); }
-  .tb-k:hover:not(:disabled) { background: var(--k3); color: var(--text); }
-  .tb-k:active:not(:disabled) { background: var(--k4); }
-  .tb-k:disabled { opacity: .35; }
-  /* the breadcrumb: small mono caps, a dot between the parts */
-  .crumb { margin-left: .35rem; font-family: var(--f-label); font-size: .68rem; font-weight: 400; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
-  .crumb-b { height: 1.75rem; padding: 0 .55rem; border-radius: 999px; color: var(--text-2); }
-  .crumb-b:hover { background: var(--k3); color: var(--text); }
-  .crumb-game, .crumb-view { color: var(--text); font-weight: 700; }
-  .crumb-dd { width: .7rem; height: .7rem; color: var(--text-3); }
-  .crumb-sep:not(.crumb-sep-b) { width: .7rem; height: .7rem; opacity: 1; background: radial-gradient(circle, var(--line-3) 1.4px, transparent 1.9px); }
-  .crumb-sep:not(.crumb-sep-b) > * { display: none; }
-  .crumb-sep-b { width: 1.75rem; height: 1.75rem; border-radius: 50%; color: var(--text-3); }
-  .crumb-sep-b:hover { background: var(--k3); color: var(--text); }
-  /* the search box that opens the palette: a slab pill with a mono caps prompt */
-  .tb-search { height: 1.95rem; padding: 0 .3rem 0 .8rem; border-radius: 999px; background: var(--k2); color: var(--text-3); box-shadow: inset 0 0 0 1px var(--line); }
-  .tb-search:hover { color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line-3); }
-  .tb-search .i { width: .9rem; height: .9rem; }
-  .tb-search-t { font-family: var(--f-label); font-size: .66rem; letter-spacing: .08em; text-transform: uppercase; }
-  /* what the app waits on: a hairline pill in mono caps, its progress a light strip along the bottom */
-  .tb-act { height: 1.75rem; padding: 0 .75rem; gap: .45rem; border-radius: 999px; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line);
-    font-family: var(--f-label); font-size: .64rem; letter-spacing: .07em; text-transform: uppercase; }
-  .tb-act:hover { background: var(--k3); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2); }
-  .tb-act .i { width: .85rem; height: .85rem; }
-  .tb-act .spin { width: .75rem; height: .75rem; }
-  .tb-act-s, .tb-act-n { color: var(--text-3); font-variant-numeric: tabular-nums; }
-  .tb-act.is-long { color: var(--text); }
-  .tb-act.is-long :is(.spin, .tb-act-s) { color: var(--warn); }
-  .act-head b { font-weight: 600; }
-  .act-s { font-family: var(--f-label); font-size: .72rem; }
-  /* the window keys; close is the one red fill */
-  .wk { width: 44px; color: var(--text-2); }
+  .top-k { color: var(--text-2); }
+  .top-k:hover { background: var(--k3); color: var(--text); }
+  .top-find { height: 2.2rem; background: var(--k2); color: var(--text-3); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .top-find:hover { box-shadow: inset 0 0 0 1px var(--line-3); }
+  .top-find:focus-within, .top-find.has { background: var(--k0); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--text); }
+  .top-find input::placeholder { font-family: var(--f-label); font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; }
+  .top-find-x:hover { background: var(--k3); }
+  /* what's going on: hairline pills in mono caps; a game running blinks the red signal */
+  .top-pill { height: 1.9rem; gap: .5rem; padding: 0 .8rem 0 .7rem; background: none; color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2);
+    font-family: var(--f-label); font-size: .64rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .top-pill:hover { background: var(--k3); box-shadow: inset 0 0 0 1px var(--line-3); }
+  .top-pill .i { width: .9rem; height: .9rem; color: var(--text-2); }
+  .live-dot { width: 6px; height: 6px; background: var(--sig); animation: dsBlink 1.2s step-end infinite; }
+  .ring-fg { stroke: var(--text); stroke-linecap: butt; }
+  .top-acct:hover { background: var(--k3); }
+  .top-av { background: var(--k3); color: var(--text-3); box-shadow: 0 0 0 1px var(--line-2); }
+  .wk { color: var(--text-2); }
   .wk:hover { background: var(--k3); color: var(--text); }
   .wk-x:hover { background: #d71921; color: #fff; }
 
-  /* light strips for the waits inside these parts: unlit segments, lit ones filling from the start */
-  :is(.tb-act, .act-row, .side-p) > .wait-fill { inset: auto .75rem 2px; height: 2px; border-radius: 0; background: var(--seg-off);
-    -webkit-mask: var(--ds-seg) 0 0 / 6px 2px repeat-x; mask: var(--ds-seg) 0 0 / 6px 2px repeat-x; }
-  :is(.tb-act, .act-row, .side-p) > .wait-fill > .wait-fill-bar { background: var(--seg-on); }
-  .side-p > .wait-fill { inset: auto .9rem 3px; }
+  /* ── home: the game in front is its name in dot matrix on the grid, its facts a mono readout, Play the white pill ── */
+  .sec-h { display: flex; align-items: center; gap: .7rem; font-family: var(--f-label); font-size: .66rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--text-3); }
+  .sec-h::after { content: ""; flex: 1; height: 2px; color: var(--line-2); background: var(--rule); }
+  .spot-k { display: inline-flex; align-items: center; gap: .55rem; font-family: var(--f-label); font-size: .68rem; font-weight: 700; letter-spacing: .12em; color: var(--text-2); }
+  .spot-k::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--line-3); }
+  .spot:has(.play.running) .spot-k::before { background: var(--sig); animation: dsBlink 1.2s step-end infinite; }
+  .spot-logo .art-logo-t { font-size: clamp(2.8rem, 7vw, 6.4rem); font-weight: 800; line-height: .95; letter-spacing: .01em; text-transform: uppercase; text-wrap: balance; }
+  .spot-logo img { filter: none; }
+  .spot-meta { font-family: var(--f-label); font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+  .spot-meta span + span::before { content: ""; display: inline-block; width: 4px; height: 4px; margin: 0 .75rem; border-radius: 50%; background: var(--line-3); vertical-align: .15em; opacity: 1; }
+  :is(.spot-logo, .spot-meta, .spot-acts, .spot-cover) { animation: dscOn .3s steps(3, jump-start) both; }
+  .spot-meta { animation-delay: 60ms; } .spot-acts { animation-delay: 120ms; } .spot-cover { animation-delay: 180ms; }
+  /* the cover stands flat in a slab, like a card */
+  .spot-cover, .spot-cover:hover, .spot-cover:focus-visible { transform: none; padding: 0; border-radius: var(--radius-lg); background: var(--k2); box-shadow: none; }
+  .spot-cover:hover, .spot-cover:focus-visible { box-shadow: inset 0 0 0 1px var(--ds-hair); }
+  .spot-cover-art { inset: 7px; width: auto; height: auto; border-radius: 21px; overflow: hidden; }
+  /* the quiet button beside Play: a dark pill with a hairline, its label in mono caps */
+  .glass-btn { height: 3.6rem; padding: 0 1.6rem; border-radius: 999px; color: var(--text); background: var(--k2); box-shadow: inset 0 0 0 1px var(--line-2);
+    font-family: var(--f-label); font-size: .74rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+  .glass-btn:hover { background: var(--k3); box-shadow: inset 0 0 0 1px var(--line-3); }
 
-  /* ── sidebar: slabs on the grid ── */
-  .side { background: none; }
-  .side-h { font-family: var(--f-label); font-size: .62rem; font-weight: 400; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+  /* played lately: framed pictures, a soft shade at the foot for the logo; when, on a black plate */
+  .ltile { animation: dscOn .3s steps(3, jump-start) both; }
+  .tile-b { border-radius: var(--radius); background: var(--k1); box-shadow: inset 0 0 0 1px var(--line); }
+  .ltile:hover .tile-b { transform: none; box-shadow: 0 0 0 1px var(--ds-hair); }
+  .ltile:hover .tile-art img { transform: none; }
+  .tile-b::after { background: linear-gradient(0deg, rgb(0 0 0 / .62), rgb(0 0 0 / .08) 48%, transparent 70%); }
+  .tile-logo img { filter: none; }
+  .tile-logo .art-logo-t { font-size: clamp(1.05rem, 9.5cqi, 1.7rem); text-transform: uppercase; color: #f2f2f2; }
+  .tile-when { display: inline-flex; align-items: center; gap: .4rem; height: 1.4rem; padding: 0 .55rem; color: #fff; background: var(--dsc-plate);
+    box-shadow: inset 0 0 0 1px var(--dsc-plate-edge); -webkit-backdrop-filter: none; backdrop-filter: none;
+    font-family: var(--f-label); font-size: .58rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .ltile.running .tile-when::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--sig); animation: dsBlink 1.2s step-end infinite; }
+  .ltile.running .tile-b { box-shadow: 0 0 0 1.5px var(--text); }
 
-  /* the account */
-  .side-top .player-card { padding: 6px .6rem 6px 6px; column-gap: .6rem; border: 0; border-radius: var(--radius); background: var(--k2); box-shadow: none;
-    transition: box-shadow var(--dur-fast) var(--ease); }
-  .side-top .player-card:hover { background: var(--k2); box-shadow: inset 0 0 0 1px var(--ds-hair); }
-  .side-top .player-banner { display: none; }
-  .side-top .player-card .player-av { outline: 0; background: var(--k4); color: var(--text-2); box-shadow: 0 0 0 1px var(--line-2); }
-  .side-top .player-name { font-size: .93rem; font-weight: 600; color: var(--text); }
-  .side-top .player-title { margin-top: 1px; font-family: var(--f-label); font-size: .6rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
-  .side-fold { border-radius: 50%; color: var(--text-3); }
-  .side-fold:hover { background: var(--k3); color: var(--text); }
-  .side-me { background: var(--k3); color: var(--text-3); box-shadow: 0 0 0 2px var(--k0), 0 0 0 3px var(--line-3); }
+  /* the arrows either side of played lately: white keys like Play; at the end of the row, an unlit key */
+  .lately-arrow { color: var(--inv-ink); background: var(--inv); box-shadow: none; transition: background-color var(--dur-fast) var(--ease); }
+  .lately-arrow:hover:not(:disabled) { background: var(--inv-hover); }
+  .lately-arrow:active:not(:disabled) { background: var(--inv-press); }
+  .lately-arrow:disabled { opacity: 1; color: var(--text-3); background: var(--k2); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .lately-track { transition-timing-function: cubic-bezier(.3, .7, .2, 1); }
 
-  /* the current game: a slab, the icon's corners running parallel to the card's */
-  .side-game-cur { padding: 6px .65rem 6px 6px; gap: .65rem; border-radius: var(--radius); background: var(--k2); box-shadow: none; }
-  .side-game-cur:hover { background: var(--k2); box-shadow: inset 0 0 0 1px var(--ds-hair); }
-  .side-game-cur .gbadge { border-radius: 12px; }
-  .side-game-t { font-size: .95rem; font-weight: 600; }
-  .side-game-s { margin-top: 2px; font-family: var(--f-label); font-size: .6rem; letter-spacing: .07em; text-transform: uppercase; color: var(--text-3); }
-  /* a game running: the line under its name gets the signal dot */
-  .side:has(> .side-foot .play.running) .side-game-s::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: .4rem; border-radius: 50%;
-    background: var(--sig); vertical-align: .08em; }
-  .side-game-dd { color: var(--text-3); }
-  .side-game-add { border-radius: var(--radius); color: var(--text-2); font-weight: 600; box-shadow: none; border: 1.5px dotted var(--line-3); }
-  .side-game-add:hover { background: var(--k2); color: var(--text); box-shadow: none; border-color: var(--text-2); }
-  /* other games: a hairline pill with a mono caps label */
-  .side-games { padding: .3rem .4rem .3rem .75rem; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--line); }
-  .side-games-h { font-family: var(--f-label); font-size: .6rem; font-weight: 400; letter-spacing: .08em; text-transform: uppercase; }
-  .side-g.running::after { background: var(--sig); border-color: var(--k0); }
-  .side-g-more { border-radius: 50%; background: var(--k3); color: var(--text-2); font-family: var(--f-label); font-size: .62rem; font-weight: 700; }
-  .side-g-more:hover { background: var(--k4); color: var(--text); }
+  /* Back in the top bar: a hairline pill in mono caps */
+  .top-back { height: 2.2rem; padding: 0 1rem 0 .7rem; color: var(--text); background: var(--k2); box-shadow: inset 0 0 0 1px var(--line-2);
+    font-family: var(--f-label); font-size: .68rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+  .top-back:hover { background: var(--k3); box-shadow: inset 0 0 0 1px var(--line-3); }
 
-  /* the views: rows in one slab. The open one is raised, white, and has the signal dot at its start */
-  .side-nav { gap: 2px; padding: 4px; border-radius: var(--radius); background: var(--k2); }
-  .nv { gap: .7rem; padding: 0 var(--s-2) 0 1.05rem; border-radius: 14px; color: var(--text-2); font-weight: 500; }
-  .nv .i { color: var(--text-3); }
-  .nv:hover:not(:disabled) { background: var(--ds-row); color: var(--text); }
-  .nv:hover:not(:disabled) .i { color: var(--text-2); }
-  .nv:active:not(:disabled) { background: var(--k3); }
-  .nv.on, .nv.on:hover:not(:disabled) { background: var(--k4); color: var(--text); font-weight: 600; box-shadow: none; }
-  .nv.on .i, .nv.on:hover:not(:disabled) .i { color: var(--text); }
-  .nv.on::before { content: ""; position: absolute; left: .42rem; top: calc(50% - 2.5px); width: 5px; height: 5px; border-radius: 50%; background: var(--sig);
-    animation: dsOn .28s step-end; }
-  .nv:disabled { opacity: .35; }
-  /* counts are tiny readouts: mono digits in a black window; a tone shows as a dot beside them */
-  .nv-b { --ds-tone: var(--text-3); display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 1.5rem; height: 1.15rem; padding: 0 .38rem;
-    border-radius: 999px; background: var(--k0); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2);
-    font-family: var(--f-label); font-size: .64rem; font-weight: 700; letter-spacing: .02em; animation: none; }
-  .nv-b.t-bad { --ds-tone: var(--bad); }
-  .nv-b.t-warn { --ds-tone: var(--warn); }
-  .nv-b.t-ok { --ds-tone: var(--ok); }
-  .nv-b.t-run { --ds-tone: var(--sig); }
-  .nv-b:is(.t-bad, .t-warn, .t-ok, .t-run)::before { content: ""; flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--ds-tone); }
-  .nv-b.t-run::before { animation: dsBlink 1.2s step-end infinite; }
-  /* no number: the badge is the dot itself */
-  .nv-b:empty { min-width: 0; width: 7px; height: 7px; padding: 0; background: var(--ds-tone); box-shadow: 0 0 0 2px var(--k2); }
-  .nv-b:empty::before { display: none; }
-  .nv-b.t-run:empty { width: 7px; height: 7px; animation: dsBlink 1.2s step-end infinite; }
-  .nv.on .nv-b:empty { box-shadow: 0 0 0 2px var(--k4); }
-  /* the grid: each view its own slab */
-  &[data-nav="grid"] .side-nav { gap: var(--s-1); padding: 0; border-radius: 0; background: none; }
-  &[data-nav="grid"] .nv { padding: 0 .75rem; border-radius: 16px; background: var(--k2); box-shadow: none; }
-  &[data-nav="grid"] .nv:hover:not(:disabled, .on) { background: var(--k2); box-shadow: inset 0 0 0 1px var(--ds-hair); }
-  &[data-nav="grid"] .nv.on, &[data-nav="grid"] .nv.on:hover:not(:disabled) { background: var(--k4); color: var(--text); box-shadow: none; }
-  /* the icon fills the tile's corner, so there the dot leads the name */
-  &[data-nav="grid"] .nv.on::before { display: none; }
-  &[data-nav="grid"] .nv.on .nv-t::before { content: ""; display: inline-block; width: 5px; height: 5px; margin-right: .4rem; border-radius: 50%;
-    background: var(--sig); vertical-align: .12em; animation: dsOn .28s step-end; }
+  /* the sidebar: on the grid behind a dotted rule. Rows are pills, the open page or game inverts like a tab, and the
+     headings are mono caps with a dotted rule after them */
+  .side { padding-right: var(--s-3); animation: dscOn .3s steps(3, jump-start) both; }
+  .side::after { content: ""; position: absolute; top: var(--s-2); bottom: var(--s-2); right: 0; width: 2px; background: var(--dsc-vrule); pointer-events: none; }
+  .nv, .side-fold, .ql-b { border-radius: 999px; }
+  .nv { font-family: var(--f-label); font-size: .76rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+  .nv:hover, .side-fold:hover, .ql-b:hover, .ql:focus-within .ql-b { background: var(--ds-row); }
+  :is(.nv.on, .ql.on .ql-b), :is(.nv.on, .ql.on .ql-b):hover { color: var(--inv-ink); background: var(--inv); }
+  .nv-b { font-family: var(--f-label); font-size: .62rem; color: var(--sig-on); background: var(--sig-fill); }
+  .nv.on .nv-b { box-shadow: 0 0 0 2px var(--inv); }
+  .side-h { font-family: var(--f-label); font-size: .6rem; font-weight: 700; letter-spacing: .1em; }
+  .side-h::after { height: 2px; color: var(--line-2); background: var(--rule); }
+  .ql-art { border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line-2); }
+  .ql-play { color: var(--inv-ink); background: var(--inv); box-shadow: 0 0 0 1px var(--line-2); }
+  .ql.on .ql-play { color: var(--text); background: var(--k2); }
+  .side-fold { font-family: var(--f-label); font-size: .6rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
 
-  /* profiles: a mono caps head with a dotted rule out to its key, then rows in one slab */
-  .side-prof-h { padding: 0 .1rem 0 .4rem; }
-  .side-prof-h .side-h { display: flex; align-items: center; gap: .55rem; }
-  .side-prof-h .side-h::after { content: ""; flex: 1; height: 2px; background: var(--rule); color: var(--line-2); }
-  .side-hk { border-radius: 50%; color: var(--text-3); }
-  .side-hk:hover { background: var(--k3); color: var(--text); }
-  .side-prof-list { gap: 2px; padding: 4px; border-radius: var(--radius); background: var(--k2); box-shadow: none; }
-  .side-prof-wait { border-radius: 14px; background: var(--k3); }
-  .side-p { position: relative; border-radius: 14px; color: var(--text-2); font-weight: 500; }
-  .side-p:hover { background: var(--ds-row); color: var(--text); }
-  .side-p.on { background: var(--k4); color: var(--text); font-weight: 600; box-shadow: none; }
-  .side-p .pthumb-mini { border-radius: 50%; }
-  /* the active one: the check becomes the signal dot */
-  .side-p-on { width: 6px; height: 6px; margin: 0 .35rem 0 .2rem; border-radius: 50%; background: var(--sig); animation: dsOn .28s step-end; }
-  .side-p-on > * { display: none; }
-  .side-p-k { color: inherit; }
-  .side-p-add { color: var(--text-3); font-weight: 500; }
-  .side-p-add .side-p-plus { border-radius: 50%; box-shadow: none; border: 1.5px dotted var(--line-3); }
-  .side-p-add:hover .side-p-plus { border-color: var(--text-2); }
-  .side-p-more { border-radius: 12px; color: var(--text-3); }
-  .side-p-more:hover { background: var(--ds-row); color: var(--text); }
-
-  /* folded to a rail: the views stay one tall slab of round keys; the open one's dot sits under its icon */
-  .side[data-collapsed] .side-nav { padding: 4px; border-radius: 1.4rem; background: var(--k2); }
-  .side[data-collapsed] .nv { border-radius: 50%; }
-  .side[data-collapsed] .nv.on::before { display: block; left: calc(50% - 2px); top: auto; bottom: 2px; width: 4px; height: 4px; }
-  .side[data-collapsed] .nv-b:empty { min-width: 0; height: 7px; padding: 0; top: .4rem; right: .4rem; }
-  .side[data-collapsed] .side-p.on .pthumb { box-shadow: 0 0 0 2px var(--k0), 0 0 0 3px var(--w1); }
-  .side[data-collapsed] .side-p.on .side-p-on { display: block; position: absolute; top: 1px; right: 1px; margin: 0; box-shadow: 0 0 0 2px var(--k0); }
-
-  /* ── the plate above Play: a small dot display, a level trace ticking along over a mono caps line ── */
-  .glyphs { height: 10px; min-width: 2rem; background: currentColor;
-    -webkit-mask: var(--ds-screen), var(--ds-meter) 0 0 / 96px 10px repeat-x; mask: var(--ds-screen), var(--ds-meter) 0 0 / 96px 10px repeat-x;
-    -webkit-mask-composite: source-in; mask-composite: intersect; }
-  .side-deco { display: flex; flex-direction: column; justify-content: center; gap: 4px; margin-top: auto; padding: 6px .8rem; border-radius: 14px;
-    background: var(--k0); color: var(--line-3); box-shadow: inset 0 0 0 1px var(--line); }
-  .side-deco .glyphs.run { display: block; flex: none; animation: dsTick 9.6s steps(48) infinite; }
-  .side-deco .glyphs.rev { display: none; }
-  .side-deco-m { font-family: var(--f-label); font-size: .6rem; line-height: 1.2; letter-spacing: .1em; text-transform: uppercase; color: var(--text-3);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .side-deco + .side-foot { margin-top: 0; }
+  /* the library's bar: tabs are mono caps pills, the open one inverts */
+  .lib-tab { height: 2rem; padding: 0 .85rem; gap: .5rem; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line-2);
+    font-family: var(--f-label); font-size: .66rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .lib-tab:hover { background: var(--k3); color: var(--text); }
+  .lib-tab.on, .lib-tab.on:hover { background: var(--inv); color: var(--inv-ink); box-shadow: none; }
+  .lib-tab-n { font-size: 1em; opacity: .55; }
+  .lib-bar .select select { height: 2rem; padding: 0 2.1rem 0 .85rem; line-height: normal; color: var(--text-2); background: none; box-shadow: inset 0 0 0 1px var(--line-2);
+    font-family: var(--f-label); font-size: .66rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .lib-bar .select select:hover { background: var(--k3); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .lib-bar .select select:focus-visible { box-shadow: inset 0 0 0 1.5px var(--text); }
+  .lib-bar .select .i { right: .7rem; width: .8rem; height: .8rem; }
+  .lib-more { color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .lib-more:hover { background: var(--k3); color: var(--text); }
 
   /* ── Play: a white pill with its label in dot matrix; More is the other half of the same pill ── */
   .play { gap: 3px; }
@@ -248,65 +185,22 @@
   .play-big.running .play-btn.btn { padding: 0 1.1rem 0 2.1rem; }
   .play-big.running .play-btn.btn > .i:first-child { left: 1.05rem; top: calc(50% - .33rem); width: .66rem; height: .66rem; }
   .play-big.running .play-btn.btn .btn-t { font-size: 1.4rem; }
-  /* the rail: Play alone, a round pill; running is the dot, starting the strip across the middle */
-  .side[data-collapsed] .play:has(.play-more) .play-btn.btn, .side[data-collapsed] .play .play-btn.btn { border-radius: 999px; }
-  .side[data-collapsed] .play.running .play-btn.btn { padding: 0; }
-  .side[data-collapsed] .play.running .play-btn.btn > .i:first-child { position: static; }
-  .side[data-collapsed] .play.starting .play-btn.btn { padding: 0; }
-  .side[data-collapsed] .play.starting .play-btn.btn::after { left: .6rem; right: .6rem; top: calc(50% - 2px); bottom: auto; }
-
-  /* ── the view: no frame of its own, the grid shows through; a new screen blinks on ── */
-  .view { background: none; animation: dsView .15s steps(3, jump-start); scroll-padding-top: 6.5rem; }
-  .page:has(> .page-h) { padding-top: 0; }
-  .nogame h1 { font-family: var(--f-dot); font-variation-settings: var(--dot-var); font-size: 2rem; font-weight: 700; line-height: 1.1; letter-spacing: .02em; text-transform: uppercase; }
-
-  /* ── page header: a black strip of the same grid (it starts at the view's corner, so the dots line up), a dot-matrix
-     title, mono caps under it, a dotted rule along the bottom and the title again as huge faint dots behind ── */
-  .page-h { position: sticky; top: 0; z-index: 6; margin: 0 calc(-1 * var(--inset-page)); padding: var(--s-5) var(--inset-page) var(--s-4); gap: var(--s-3);
-    background: var(--grid), var(--k0); }
-  .page-h::after { content: ""; position: absolute; left: var(--inset-page); right: var(--inset-page); bottom: 0; height: 2px; color: var(--line-2); background: var(--rule);
-    pointer-events: none; }
-  .page-h.is-stuck { padding-block: var(--s-2) var(--s-3); }
-  .page-h-row { align-items: flex-end; gap: var(--s-3) var(--s-4); }
-  .page-h h1 { gap: .7rem; font-family: var(--f-dot); font-variation-settings: var(--dot-var); font-size: 2.15rem; font-weight: 700; line-height: 1; letter-spacing: .02em;
-    text-transform: uppercase; }
-  .page-h h1 > span { min-width: 0; overflow-wrap: anywhere; }
-  .page-h h1 .i { box-sizing: content-box; width: 1.05rem; height: 1.05rem; padding: .55rem; border-radius: 50%; color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line-2); }
-  .page-h-sub { margin-top: .6rem; font-family: var(--f-label); font-size: .68rem; line-height: 1.5; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
-  .page-h-a, .page-h-more { gap: .5rem; }
-  .page-h-ghost { display: flex; align-items: center; position: absolute; top: 0; bottom: 0; right: var(--inset-page); z-index: -1; max-width: calc(100% - 2 * var(--inset-page));
-    overflow: hidden; pointer-events: none; white-space: nowrap; color: color-mix(in srgb, var(--w0) 6%, transparent);
-    font-family: var(--f-dot); font-variation-settings: var(--dot-var); font-size: 6.2rem; font-weight: 900; line-height: 1; letter-spacing: .02em; text-transform: uppercase; }
+  /* the way Play starts it (Mods, XXMI, Grimoire): a hairline tag in mono caps after the word */
+  .play-btn.btn .play-via { margin-left: .75rem; padding: .25rem .55rem; border-radius: 999px; font-family: var(--f-label); font-variation-settings: normal; font-size: .58rem;
+    font-weight: 700; letter-spacing: .1em; line-height: 1.2; vertical-align: .35em; background: none; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 40%, transparent); }
 }
 
-/* short windows: with the names hidden, the open view's dot sits under its icon */
-@container app (max-height: 40rem) {
-  [data-theme="dot"] .side:not([data-collapsed]) .nv.on::before { display: block; left: calc(50% - 2px); top: auto; bottom: 2px; width: 4px; height: 4px; }
-}
-
-/* a narrow window shrinks the search box to its icon (shell.css); keep that icon in the middle */
-@container app (max-width: 50rem) {
-  [data-theme="dot"] .tb-search { padding: 0; }
-}
-
-/* nobody looking (lib/idle.ts: the window is in the background or a game runs): the ticker holds still, and the
-   blinking dots stay lit */
-[data-theme="dot"][data-idle] .glyphs.run { animation-play-state: paused; }
-[data-theme="dot"][data-idle] :is(.play.running .play-btn > .i:first-child, .nv-b.t-run) { animation: none; }
-[data-theme="dot"][data-idle] .nv-b.t-run::before { animation: none; }
 /* interface animations off: Starting's strip is a loading indicator, so it keeps filling like the kit's spinners */
 html[data-theme="dot"]:is([data-motion="reduced"], [data-motion="0"]) .play.starting .play-btn::after { animation-duration: 1.56s !important; animation-iteration-count: infinite !important; }
 
 @keyframes dsBlink { 50% { opacity: 0; } }
 /* a dot that turns on blinks twice, like a lamp, instead of fading in */
 @keyframes dsOn { 0% { opacity: 0; } 25% { opacity: 1; } 50% { opacity: 0; } 75% { opacity: 1; } }
-@keyframes dsTick { to { -webkit-mask-position: 0 0, -96px 0; mask-position: 0 0, -96px 0; } }
 @keyframes dsFill { from { background-size: 0% 100%; } to { background-size: 100% 100%; } }
-@keyframes dsView { from { opacity: 0; } }
 
-/* ── light: the same device in white. Running and Starting turn to a white slab; the plate is white too ── */
+/* ── light: the same device in white. Running and Starting turn to a white slab ── */
 [data-theme="dot"][data-scheme="light"] {
   --ds-row: var(--k3);
   .play.running .play-btn.btn, .play.starting .play-btn.btn, .play:is(.running, .starting) .ibtn.play-more { background: var(--k2); }
-  .side-deco { background: var(--k2); box-shadow: inset 0 0 0 1px var(--line-2); }
+  .app::before { background: color-mix(in srgb, var(--k0) 8%, transparent); }
 }

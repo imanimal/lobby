@@ -2,6 +2,7 @@
 import type { CSSProperties } from "react";
 import { artUrl, displayName, type Game } from "../lib/api";
 import { LazyImg } from "./LazyImg";
+import { Icon } from "./Icon";
 
 /** A colour for a game with no art yet, the same every time for the same name. */
 export function nameHue(name: string): number {
@@ -25,4 +26,9 @@ export function GameArt({ g, kind, className }: { g: Game; kind: "cover" | "hero
     <LazyImg key={`${g.id}-${kind}-${g.artRev}`} className={className} src={artUrl(kind, g.id, g.artRev)} alt=""
       fallback={kind === "logo" ? <span className="art-logo-t">{displayName(g)}</span> : <Stand g={g} kind={kind} />} />
   );
+}
+
+/** The note over a picture while another one is held over it. */
+export function DropNote({ on, word }: { on: boolean; word: string }) {
+  return <span className={`drop-note${on ? " on" : ""}`} aria-hidden="true"><Icon name="image" /><span>Drop for a new {word}</span></span>;
 }

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { api, displayName, errorText, sourceName, type ExtraData, type Storage as StorageData } from "../lib/api";
 import { act, go, useLibrary } from "../lib/store";
-import { Button, Chip, Confirm, IconButton, PageHeader, Panel, Spinner, formatBytes } from "../ui/kit";
+import { Button, Chip, Confirm, IconButton, Panel, Spinner, formatBytes } from "../ui/kit";
 import { GameArt } from "../ui/GameArt";
 import { openMenu } from "../ui/ContextMenu";
 import { toast } from "../ui/toast";
@@ -35,8 +35,10 @@ export function Storage() {
   };
   return (
     <div className="page">
-      <PageHeader title="Storage" icon="database" sub="Where your games sit and what they take."
-        actions={<Button icon="refresh" busy={busy} onClick={() => void load()}>{busy ? "Measuring" : "Measure again"}</Button>} />
+      <div className="page-sub page-sub-row">
+        <p>Where your games sit and what they take.</p>
+        <Button icon="refresh" busy={busy} onClick={() => void load()}>{busy ? "Measuring" : "Measure again"}</Button>
+      </div>
       {!data ? <div className="center-wait"><Spinner /> Measuring drives, game folders, and caches</div> : (
         <>
           <div className="drives">

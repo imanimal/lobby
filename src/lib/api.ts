@@ -5,7 +5,9 @@ import type { ApiError } from "./api/types";
 
 export type { ApiError };
 
-export interface Extra { id: string; label: string; target: string; args: string; kind: "play" | "tool" | string }
+/** Another way to start a game ("play"), one of Steam's launch choices ("launch": VR, desktop, safe mode), or a
+ * program that belongs to it ("tool"). `tag` names a launch choice on the Play button. */
+export interface Extra { id: string; label: string; target: string; args: string; kind: "play" | "launch" | "tool" | string; tag?: string }
 export interface Status { state: "downloading" | "installing" | "update" | "queued" | "paused" | "verifying" | "uninstalling" | "broken" | string; done?: number | null; total?: number | null; note?: string | null }
 export interface Link { title: string; url: string }
 export interface GameUser {
@@ -18,7 +20,8 @@ export interface GameUser {
   links: Link[];
   linksOpen: "lobby" | "browser" | "off" | "";
   tools: string[];
-  modsDefault: boolean;
+  /** How Play starts it: "" the usual way, "mods" (gachamod), or the id of a play extra. */
+  playDefault: string;
   playWith: string | null;
   playWithArgs: string;
   art: Record<string, string>;
@@ -48,6 +51,8 @@ export interface Game {
   actions: string[];
   steamApp: number | null;
   extras: Extra[];
+  /** Launch options set in Steam itself (Properties), for the account that usually starts it. */
+  steamArgs: string;
   user: GameUser;
   artRev: number;
 }
@@ -58,7 +63,7 @@ export interface Running { id: string; since: number }
 export interface Candidate { id: string; name: string; target: string; args: string; dir: string; icon: string; from: string; kind: string; suggested: boolean }
 export interface BookmarkFolder { browser: string; path: string; links: Link[] }
 export interface Settings {
-  theme: "zzz" | "dot" | "pocket" | string;
+  theme: "lobby" | "zzz" | "dot" | "pocket" | string;
   scheme: "dark" | "light" | "system" | string;
   accent: string;
   startWithWindows: boolean;
@@ -75,6 +80,9 @@ export interface Settings {
   showApps: boolean;
   fetchArt: boolean;
   firstRunDone: boolean;
+  /** The Lobby theme's moving background; off, the same colours stand still. */
+  movingBackground: boolean;
+  layout: number;
 }
 export interface DriveUse { root: string; label: string; total: number; free: number; removable: boolean; games: number; gameIds: string[] }
 export interface ExtraData { id: string; label: string; group: string; path: string; bytes: number; game: string | null; clearable: boolean }

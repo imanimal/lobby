@@ -1,0 +1,42 @@
+// Opening a game grows its cover into the game's page: the picture flies to its place there while the rest fades
+// across (the browser's view transitions). Going back flies it home to its card. With motion off it just switches.
+import { flushSync } from "react-dom";
+import { back, currentRoute, go, previousRoute } from "../lib/store";
+
+type Transition = { finished: Promise<void> };
+const doc = document as Document & { startViewTransition?: (update: () => void) => Transition };
+const calm = () => document.documentElement.getAttribute("data-motion") === "reduced";
+
+function morph(update: () => void, from: Element | null | undefined, to: () => Element | null | undefined) {
+  if (!doc.startViewTransition || calm()) { update(); return; }
+  const a = from as HTMLElement | null | undefined;
+  if (a) a.style.viewTransitionName = "cover";
+  let b: HTMLElement | null = null;
+  const t = doc.startViewTransition(() => {
+    if (a) a.style.viewTransitionName = "";
+    flushSync(update);
+    b = (to() as HTMLElement | null | undefined) ?? null;
+    if (b) b.style.viewTransitionName = "cover";
+  });
+  void t.finished.finally(() => { if (b) b.style.viewTransitionName = ""; });
+}
+
+/** Opens a game's page (or a group's); `from` is the picture that grows into it. */
+export function openGame(g: { id: string }, from?: Element | null) {
+  morph(() => go({ view: "game", id: g.id }), from, () => document.querySelector(".gp-cover-art"));
+}
+
+/** Back a step; from a game's page its cover flies back to the card it came from. */
+export function goBack() {
+  const r = currentRoute();
+  if (r.view !== "game" || !r.id) { back(); return; }
+  const id = CSS.escape(r.id);
+  morph(back, document.querySelector(".gp-cover-art"),
+    () => document.querySelector(`.spot[data-id="${id}"] .spot-cover-art`) ?? document.querySelector(`.gcard[data-id="${id}"] .card-art`));
+}
+
+/** Back to the library: a step back when that's where the page came from, so the cover flies home to its card. */
+export function goHome() {
+  if (previousRoute()?.view === "library") goBack();
+  else go("library");
+}

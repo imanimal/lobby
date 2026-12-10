@@ -1,8 +1,8 @@
-# Lobby
+# nogames
 
-Lobby puts every game on this PC in one window, whichever launcher or Steam account it belongs to. Press Play and it signs Steam in to an account that owns the game, opens the right launcher, or runs the game's own program.
+nogames puts every game on this PC in one window, whichever launcher or Steam account it belongs to. Press Play and it signs Steam in to an account that owns the game, opens the right launcher, or runs the game's own program.
 
-**[Download the latest version](https://github.com/imanimal/lobby/releases/latest)** for Windows 10 or 11. The installer isn't code-signed, so Windows may say it protected your PC: click More info, then Run anyway. Lobby updates itself after that.
+**[Download the latest version](https://github.com/imanimal/lobby/releases/latest)** for Windows 10 or 11. The installer isn't code-signed, so Windows may say it protected your PC: click More info, then Run anyway. nogames updates itself after that.
 
 ## What it finds
 
@@ -18,7 +18,9 @@ Lobby puts every game on this PC in one window, whichever launcher or Steam acco
 - Downloads and updates from every launcher show in one list. Steam downloads one game at a time, but different launchers download side by side.
 - The Storage page shows what each game, shader cache, and Workshop folder takes on each drive.
 - It sits in the tray, starts with Windows, and Ctrl+Alt+G brings it up over a game.
-- Three looks: New Eridu, Dot Matrix, and Pocket.
+- Right-click Play to pick how a game starts: Steam's own choices like VR or desktop mode, with or without mods, or as another Steam account. Launch options are set there too, and the ones you set in Steam still apply.
+- Four looks: Dot Matrix (the default), Gradient (a slow moving background in the colours of the game you point at), New Eridu, and Pocket.
+- Drop a picture on a game (a file, or one dragged out of a web page) to make it the cover or banner. Ctrl+V does the same with a copied one.
 
 ## Limits
 

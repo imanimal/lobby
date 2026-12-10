@@ -2,8 +2,9 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { open as pickFile } from "@tauri-apps/plugin-dialog";
 import { api, artUrl, displayName, errorText, type Candidate, type Game } from "../lib/api";
-import { cell, library, setUser } from "../lib/store";
-import { Button, Checkbox, Confirm, Dialog, Empty, Segmented, Spinner, TextField, useBusy } from "../ui/kit";
+import { cell, library, play, setUser } from "../lib/store";
+import { defaultWay, playWays } from "../lib/games";
+import { Button, Checkbox, Confirm, Dialog, Empty, Row, Segmented, Select, Spinner, TextField, useBusy } from "../ui/kit";
 import { Icon } from "../ui/Icon";
 import { LazyImg } from "../ui/LazyImg";
 import { toast } from "../ui/toast";
@@ -16,13 +17,14 @@ export function askRemove(g: Game) {
   shown.set(
     <Confirm title={`Remove ${displayName(g)}?`} danger yes="Remove" onClose={closeDialog}
       onYes={async () => { try { await api.removeGame(g.id); } catch (e) { toast(errorText(e), true); } }}>
-      <p>It comes off Lobby's list. The game itself stays where it is, and Look for games again won't bring it back.</p>
+      <p>It comes off the list. The game itself stays where it is, and Look for games again won't bring it back.</p>
     </Confirm>,
   );
 }
 
 export const editArt = (g: Game) => shown.set(<ArtDialog id={g.id} />);
 export const editCollections = (g: Game) => shown.set(<CollectionsDialog id={g.id} />);
+export const editLaunch = (g: Game) => shown.set(<LaunchDialog id={g.id} />);
 export const addGames = () => shown.set(<AddGamesDialog />);
 
 const KINDS = [
@@ -54,7 +56,7 @@ function ArtDialog({ id }: { id: string }) {
         <div className={`art-edit-pic art-${kind}`}>
           <LazyImg key={`${kind}-${g.artRev}`} src={artUrl(kind, g.id, g.artRev)} alt="" fallback={<span className="art-edit-none">No {info.label.toLowerCase()} yet</span>} />
         </div>
-        <p className="hint">{info.hint}. {custom ? "This one is yours." : "Lobby found this one by itself."}</p>
+        <p className="hint">{info.hint}. {custom ? "This one is yours." : "nogames found this one by itself."}</p>
         <div className="art-edit-row">
           <Button icon="folder" busy={busy} onClick={() => void fromFile()}>Pick a file</Button>
           <form className="art-edit-url" onSubmit={(e) => { e.preventDefault(); if (url.trim()) void set(url.trim()); }}>
@@ -64,7 +66,7 @@ function ArtDialog({ id }: { id: string }) {
         </div>
         <div className="art-edit-row">
           <Button variant="ghost" icon="undo" disabled={!custom || busy} onClick={() => void run(() => api.resetArt(g.id, kind))}
-            title="Goes back to the picture Lobby finds by itself">Use Lobby's {info.label.toLowerCase()}</Button>
+            title="Goes back to the picture nogames finds by itself">Use the one it found</Button>
           <Button variant="ghost" icon="refresh" disabled={busy} onClick={() => void run(() => api.resetArt(g.id))}
             title="Forgets every picture for this game, yours too, and looks for them again">Look for all of them again</Button>
         </div>
@@ -89,6 +91,40 @@ function CollectionsDialog({ id }: { id: string }) {
           <TextField value={name} onChange={setName} placeholder="New collection" />
           <Button type="submit" icon="plus" disabled={!name.trim()}>Add</Button>
         </form>
+      </div>
+    </Dialog>
+  );
+}
+
+/** Which way Play starts a game (VR or desktop, with or without mods) and the launch options it gets. Done keeps
+ * them; Play keeps them and starts it. */
+function LaunchDialog({ id }: { id: string }) {
+  const lib = library.use();
+  const g = lib?.games.find((x) => x.id === id);
+  const [args, setArgs] = useState(g?.user.args ?? "");
+  if (!g) return null;
+  const ways = playWays(g);
+  const way = defaultWay(g);
+  const vr = g.extras.find((e) => e.id === way.id)?.tag === "VR";
+  const save = () => (args.trim() !== g.user.args ? setUser(g, { args: args.trim() }) : Promise.resolve());
+  const done = () => { void save(); closeDialog(); };
+  const start = async () => { await save(); closeDialog(); void play(g); };
+  const hint = g.source === "steam"
+    ? g.steamArgs ? <>Steam adds its own first: <code>{g.steamArgs}</code></> : "Added to any you set in Steam."
+    : "Added after the program's own.";
+  return (
+    <Dialog title={`Start ${displayName(g)}`} icon="sliders" onClose={done} size="sm" footer={<>
+      <Button variant="ghost" onClick={done}>Done</Button>
+      {g.installed && <Button variant="primary" icon="play" onClick={() => void start()}>Play</Button>}
+    </>}>
+      <div className="stack">
+        {ways.length > 1 && (
+          <Row label="Play starts it">
+            <Select value={way.id} onChange={(v) => void setUser(g, { playDefault: v })} options={ways.map((w) => ({ value: w.id, label: w.label }))} />
+          </Row>
+        )}
+        <TextField label="Launch options" value={args} onChange={setArgs} placeholder="-dx11 -skipintro" mono autoFocus
+          hint={!vr ? hint : g.steamArgs ? <>Steam's VR mode only takes the ones set in Steam: <code>{g.steamArgs}</code></> : "Steam's VR mode only takes options set in Steam."} />
       </div>
     </Dialog>
   );
@@ -125,7 +161,7 @@ function AddGamesDialog() {
       <Button variant="primary" busy={busy} disabled={!list} onClick={() => void save()}>{picked.size ? `Add ${picked.size}` : "Save"}</Button>
     </>}>
       {list === null ? <div className="center-wait"><Spinner /> Reading your desktop, Start menu, and game folders</div>
-        : list.length === 0 ? <Empty icon="check" title="Nothing new">Every game shortcut Lobby found is in the library. Add a program by hand, or add a folder of games in Settings.</Empty>
+        : list.length === 0 ? <Empty icon="check" title="Nothing new">Every game shortcut nogames found is in the library. Add a program by hand, or add a folder of games in Settings.</Empty>
         : (
           <div className="cand-list">
             <p className="hint">Ticked ones go in the library. The rest won't be offered again (you can still add them by hand).</p>
@@ -154,14 +190,14 @@ export function Welcome({ onDone }: { onDone: () => void }) {
   const n = lib?.games.length ?? 0;
   const found = lib?.sources.filter((s) => s.found && s.games > 0) ?? [];
   return (
-    <Dialog title="Lobby" icon="controller" onClose={onDone} size="md" footer={<>
+    <Dialog title="nogames" icon="controller" onClose={onDone} size="md" footer={<>
       <Button variant="ghost" onClick={() => { onDone(); addGames(); }}>Check the shortcuts it found</Button>
       <Button variant="primary" onClick={onDone}>Go to the library</Button>
     </>}>
       {n === 0 ? <div className="center-wait"><Spinner /> Looking through Steam, Epic, HoYoPlay, and the rest</div> : (
         <div className="stack">
           <p>Found {n} games and apps{found.length ? ` in ${found.map((s) => s.name).join(", ")}` : ""}.</p>
-          <p className="hint">Lobby stays in the tray and starts with Windows. Press Ctrl+Alt+G anywhere to bring it up. All of that can change in Settings.</p>
+          <p className="hint">nogames stays in the tray and starts with Windows. Press Ctrl+Alt+G anywhere to bring it up. All of that can change in Settings.</p>
         </div>
       )}
     </Dialog>

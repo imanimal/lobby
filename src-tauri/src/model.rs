@@ -39,6 +39,8 @@ pub struct Game {
     pub steam_app: Option<u32>,
     /// Other ways to start it: a mod loader, a mod manager.
     pub extras: Vec<Extra>,
+    /// Launch options set in Steam itself, for the account that usually starts it.
+    pub steam_args: String,
     pub user: GameUser,
     /// Changes when the art changes, so image addresses change too.
     pub art_rev: u32,
@@ -52,8 +54,11 @@ pub struct Extra {
     pub label: String,
     pub target: String,
     pub args: String,
-    /// "play" starts the game another way (XXMI); "tool" opens a program for it (a mod manager).
+    /// "play" starts the game another way (XXMI); "launch" is one of Steam's launch choices (VR, desktop, safe mode);
+    /// "tool" opens a program for it (a mod manager).
     pub kind: String,
+    /// A short name for the Play button when this is how Play starts it ("VR", "Desktop"). Launch choices only.
+    pub tag: String,
 }
 
 /// Download, update or install state.
@@ -92,7 +97,11 @@ pub struct GameUser {
     pub links_open: String,
     /// Library ids of programs to start along with the game (a recorder, a mod manager).
     pub tools: Vec<String>,
-    /// Play starts it with mods through gachamod.
+    /// How Play starts it: "" the usual way, "mods" through gachamod, or the id of another way in `extras` (XXMI,
+    /// Grimoire, a mod loader).
+    pub play_default: String,
+    /// Older saves had only "Play with mods"; it moves to `play_default` on load.
+    #[serde(skip_serializing)]
     pub mods_default: bool,
     /// A program to start instead of the game (its own launcher, a mod loader). Shell target plus arguments.
     pub play_with: Option<String>,
@@ -161,12 +170,20 @@ pub struct Settings {
     pub show_apps: bool,
     pub fetch_art: bool,
     pub first_run_done: bool,
+    /// The Lobby theme's moving background (a WebGL canvas). Off, it shows the same colours standing still.
+    pub moving_background: bool,
+    /// The layout these settings were saved under. Older ones move to Dot Matrix once.
+    #[serde(default)]
+    pub layout: u32,
 }
+
+/// The game-first layout in Dot Matrix. Settings saved before it get that theme once (store.rs).
+pub const LAYOUT: u32 = 3;
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            theme: "zzz".into(),
+            theme: "dot".into(),
             scheme: "dark".into(),
             accent: String::new(),
             start_with_windows: true,
@@ -183,6 +200,8 @@ impl Default for Settings {
             show_apps: false,
             fetch_art: true,
             first_run_done: false,
+            moving_background: true,
+            layout: LAYOUT,
         }
     }
 }

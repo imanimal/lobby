@@ -41,6 +41,8 @@ pub struct Found {
     pub store_url: Option<String>,
     pub steam_app: Option<u32>,
     pub owners: Vec<String>,
+    /// The launch choices Steam offers for it (VR or desktop, safe mode), when it has more than one.
+    pub choices: Vec<crate::steam::LaunchCfg>,
 }
 
 impl Found {
@@ -66,6 +68,7 @@ impl Found {
             store_url: None,
             steam_app: None,
             owners: Vec::new(),
+            choices: Vec::new(),
         }
     }
 }
@@ -139,6 +142,7 @@ pub fn programs() -> Vec<Program> {
 pub fn epic() -> Vec<Found> {
     let dir = program_data().join(r"Epic\EpicGamesLauncher\Data\Manifests");
     let Ok(rd) = std::fs::read_dir(&dir) else { return Vec::new() };
+    let catalog = epic_catalog();
     let mut out = Vec::new();
     for e in rd.flatten() {
         let p = e.path();
@@ -161,6 +165,20 @@ pub fn epic() -> Vec<Found> {
         f.size = j.get("InstallSize").and_then(|v| v.as_u64());
         f.launcher = Some("Epic Games".into());
         let (ns, item) = (s("CatalogNamespace"), s("CatalogItemId"));
+        // the launcher's own pictures of it: tall box art, the wide key art, the logo
+        if let Some(images) = catalog.get(&item) {
+            let pick = |types: &[&str]| types.iter().find_map(|t| images.iter().find(|(ty, _)| ty == t).map(|(_, u)| u.clone()));
+            for (kind, types) in [
+                ("cover", &["DieselGameBoxTall", "OfferImageTall", "Thumbnail"][..]),
+                ("hero", &["DieselGameBox", "OfferImageWide"][..]),
+                ("header", &["DieselGameBox", "OfferImageWide"][..]),
+                ("logo", &["DieselGameBoxLogo"][..]),
+            ] {
+                if let Some(u) = pick(types) {
+                    f.art_urls.insert(kind.into(), u);
+                }
+            }
+        }
         f.launch = Some(shell(&format!("com.epicgames.launcher://apps/{ns}%3A{item}%3A{app}?action=launch&silent=true")));
         f.open_in = Some(shell("com.epicgames.launcher://library"));
         if j.get("bIsIncompleteInstall").and_then(|v| v.as_bool()) == Some(true) {
@@ -170,6 +188,27 @@ pub fn epic() -> Vec<Found> {
         out.push(f);
     }
     out
+}
+
+/// Epic's catalog as the launcher keeps it on disk (base64 JSON): each item's pictures by type, by catalog item id.
+fn epic_catalog() -> HashMap<String, Vec<(String, String)>> {
+    use base64::Engine;
+    let p = program_data().join(r"Epic\EpicGamesLauncher\Data\Catalog\catcache.bin");
+    let Some(items) = std::fs::read(&p)
+        .ok()
+        .and_then(|b| base64::engine::general_purpose::STANDARD.decode(b.trim_ascii()).ok())
+        .and_then(|j| serde_json::from_slice::<Vec<serde_json::Value>>(&j).ok())
+    else {
+        return HashMap::new();
+    };
+    items
+        .iter()
+        .filter_map(|it| {
+            let id = it.get("id")?.as_str()?.to_string();
+            let images = it.get("keyImages")?.as_array()?.iter().filter_map(|k| Some((k.get("type")?.as_str()?.to_string(), k.get("url")?.as_str()?.to_string()))).collect();
+            Some((id, images))
+        })
+        .collect()
 }
 
 fn shell(target: &str) -> Launch {
@@ -744,6 +783,10 @@ pub fn hash(s: &str) -> u64 {
     }
     h
 }
+
+/// Mod managers that start a game with its mods, by Steam app id: a way to play the game (it can be Play's default).
+/// Grimoire can't be told to start Deadlock, so this opens it on its Launch Modded button.
+pub const GAME_MOD_STARTERS: &[(u32, &str, &str, &str)] = &[(1422450, "grimoire.exe", "grimoire", "Play modded in Grimoire")];
 
 /// Mod managers and tools that belong to a game, by Steam app id: shown as "Open <tool>" on the game.
 pub const GAME_TOOLS: &[(u32, &str)] = &[

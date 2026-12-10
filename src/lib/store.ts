@@ -57,6 +57,7 @@ export interface Route { view: View; id?: string; tab?: string }
 const hist = cell<{ stack: Route[]; at: number }>({ stack: [{ view: "library" }], at: 0 });
 export const useRoute = () => { const h = hist.use(); return h.stack[h.at]; };
 export const currentRoute = () => { const h = hist.get(); return h.stack[h.at]; };
+export const previousRoute = (): Route | undefined => { const h = hist.get(); return h.stack[h.at - 1]; };
 export const useNav = () => { const h = hist.use(); return { back: h.at > 0, forward: h.at < h.stack.length - 1 }; };
 const same = (a: Route, b: Route) => a.view === b.view && a.id === b.id && a.tab === b.tab;
 
@@ -73,6 +74,25 @@ export function setTab(tab: string) {
   hist.set((h) => ({ ...h, stack: h.stack.map((r, i) => (i === h.at ? { ...r, tab } : r)) }));
 }
 export const back = () => hist.set((h) => (h.at > 0 ? { ...h, at: h.at - 1 } : h));
+
+/** Home and game pages sit under everything else; Downloads, Storage, Accounts, and Settings open over them. */
+export const isBase = (r: Route) => r.view === "library" || r.view === "game";
+const baseOf = (h: { stack: Route[]; at: number }): Route => {
+  for (let i = h.at; i >= 0; i--) if (isBase(h.stack[i]!)) return h.stack[i]!;
+  return { view: "library" };
+};
+/** The page under whatever is open over it. */
+export const useBase = () => baseOf(hist.use());
+/** Closes the page that's open over home or a game: back a step when that's where it came from. */
+export function closeLayer() {
+  hist.set((h) => {
+    if (isBase(h.stack[h.at]!)) return h;
+    const prev = h.stack[h.at - 1];
+    if (prev && isBase(prev)) return { ...h, at: h.at - 1 };
+    const stack = [...h.stack.slice(0, h.at + 1), baseOf(h)].slice(-60);
+    return { stack, at: stack.length - 1 };
+  });
+}
 export const forward = () => hist.set((h) => (h.at < h.stack.length - 1 ? { ...h, at: h.at + 1 } : h));
 
 // ── actions everyone uses ──

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Lobby",
+  "productName": "nogames",
   "version": "0.1.0",
   "identifier": "app.lobby.desktop",
   "build": {
@@ -14,7 +14,7 @@
       {
         "label": "main",
         "create": false,
-        "title": "Lobby",
+        "title": "nogames",
         "width": 1360,
         "height": 860,
         "minWidth": 760,

@@ -31,8 +31,27 @@ impl Store {
     pub fn load(dir: &Path) -> Self {
         let _ = std::fs::create_dir_all(dir);
         let path = dir.join("lobby.json");
-        let data = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
-        Self { path, data: Mutex::new(data) }
+        let mut data: Saved = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
+        // settings from before the game-first layout pick up Dot Matrix once
+        let mut moved = data.settings.layout < crate::model::LAYOUT;
+        if moved {
+            data.settings.theme = "dot".into();
+            data.settings.accent = String::new();
+            data.settings.layout = crate::model::LAYOUT;
+        }
+        // "Play with mods" from older saves becomes Play's default way
+        for u in data.games.values_mut().filter(|u| u.mods_default) {
+            u.mods_default = false;
+            if u.play_default.is_empty() {
+                u.play_default = "mods".into();
+            }
+            moved = true;
+        }
+        let store = Self { path, data: Mutex::new(data) };
+        if moved {
+            store.edit(|_| ());
+        }
+        store
     }
 
     pub fn read<R>(&self, f: impl FnOnce(&Saved) -> R) -> R {

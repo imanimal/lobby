@@ -1,7 +1,7 @@
 [package]
 name = "lobby"
 version = "0.1.0"
-description = "Lobby, one launcher for every game on the PC"
+description = "nogames, one launcher for every game on the PC"
 edition = "2021"
 license = "MIT"
 rust-version = "1.80"
@@ -28,6 +28,7 @@ notify = { version = "8", default-features = false }
 rusqlite = { version = "0.32", features = ["bundled"] }
 png = "0.18"
 url = "2"
+base64 = "0.22"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"

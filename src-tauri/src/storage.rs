@@ -142,7 +142,7 @@ pub fn scan(app: &Arc<App>) -> Storage {
         }
     }
     caches.push(("HoYoPlay cache".into(), crate::sources::app_data().join(r"Cognosphere\HYP\1_0\cache")));
-    caches.push(("Lobby's art cache".into(), app.cache_dir.join("art")));
+    caches.push(("Art cache".into(), app.cache_dir.join("art")));
     for (label, p) in caches {
         let bytes = win::dir_size(&p);
         if bytes > 0 {
@@ -161,7 +161,7 @@ static LAST: std::sync::Mutex<Option<Storage>> = std::sync::Mutex::new(None);
 pub fn clear(path: &str) -> Result<u64, String> {
     let ok = LAST.lock().unwrap().as_ref().is_some_and(|s| s.extras.iter().any(|e| e.clearable && e.path == path));
     if !ok {
-        return Err("That folder isn't one Lobby can clear.".into());
+        return Err("That folder isn't one nogames can clear.".into());
     }
     let p = Path::new(path);
     let before = win::dir_size(p);

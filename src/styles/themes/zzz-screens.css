@@ -98,7 +98,7 @@
   .gcard-play .i { --i-solid: 1; margin-left: 3px; }
 
   /* ── game page: the banner in the same frame, and a grey plate under it that holds Play ── */
-  .gp { gap: .8rem; }
+  .gp { gap: .8rem; padding: 0 var(--inset-home) var(--s-8); }
   .gp-hero { margin: calc(.8rem + 3px) 3px 0; }
   .gp-hero::after { border-radius: 14px; box-shadow: inset 0 0 0 2px var(--ink), inset 0 4px 12px rgb(0 0 0 / .5);
     background: linear-gradient(0deg, rgb(0 0 0 / .8), rgb(0 0 0 / .2) 45%, transparent 70%), var(--dots); }
