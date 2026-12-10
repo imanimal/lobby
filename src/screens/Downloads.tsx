@@ -2,7 +2,7 @@
 // downloads on its own, so games from different launchers download at the same time.
 import { useState } from "react";
 import { api, displayName, errorText, sourceName, type Game } from "../lib/api";
-import { act, go, useLibrary } from "../lib/store";
+import { act, epicManages, go, useEpic, useLibrary } from "../lib/store";
 import { Button, Empty, Panel, Progress, formatBytes } from "../ui/kit";
 import { GameArt } from "../ui/GameArt";
 import { openMenu } from "../ui/ContextMenu";
@@ -26,18 +26,25 @@ export function Downloads() {
   const updates = games.filter((g) => g.status?.state === "update");
   const broken = games.filter((g) => g.status?.state === "broken");
   const [busy, setBusy] = useState(false);
-  // Steam's games update in the background with no Steam window; every other launcher opens once, however many of its
-  // games wait
+  const epic = useEpic();
+  const managed = (g: Game) => epicManages(g, epic);
+  // Steam's games update in the background with no Steam window, and Epic's through legendary when you're signed in
+  // to Epic here; every other launcher opens once, however many of its games wait
   const updateAll = async () => {
     const seen = new Set<string>();
     for (const g of updates) {
       const key = g.launcher ?? g.id;
-      if (g.source === "steam" || seen.has(key)) continue;
+      if (g.source === "steam" || managed(g) || seen.has(key)) continue;
       seen.add(key);
       void act(g, "update");
     }
-    await steamUpdate(updates.filter((g) => g.source === "steam"), setBusy);
+    await Promise.all([epicUpdate(updates.filter(managed)), steamUpdate(updates.filter((g) => g.source === "steam"), setBusy)]);
   };
+  const how = [
+    updates.some((g) => g.source === "steam") && "Steam restarts in the tray, with no window, and updates its games as soon as it starts.",
+    updates.some(managed) && "Epic games update here through legendary, one at a time.",
+    !epic?.signedIn && updates.some((g) => g.source === "epic") && "Sign in to Epic on the Accounts page to update Epic games without the Epic launcher.",
+  ].filter(Boolean).join(" ");
   const nothing = !active.length && !waiting.length && !updates.length && !broken.length;
   return (
     <div className="page">
@@ -47,9 +54,9 @@ export function Downloads() {
       {updates.length > 0 && (
         <Panel title="Updates ready" icon="update" count={updates.length}
           actions={<Button variant="primary" size="sm" icon="update" busy={busy} onClick={() => void updateAll()}
-            title="Steam restarts in the tray and updates its games with no window. Other launchers open to update theirs.">Update all</Button>}>
+            title="Steam and Epic games update with no launcher window. Other launchers open to update theirs.">Update all</Button>}>
           <List games={updates} />
-          <p className="hint">Updating restarts Steam in the tray, with no window, and sets these games to update as soon as it starts.</p>
+          {how && <p className="hint">{how}</p>}
         </Panel>
       )}
       {waiting.length > 0 && <Panel title="Waiting" icon="clock" count={waiting.length}><List games={waiting} /></Panel>}
@@ -65,8 +72,15 @@ async function steamUpdate(games: Game[], setBusy: (b: boolean) => void) {
   setBusy(false);
 }
 
+/** Queues Epic games for legendary; their rows then show the download as it runs. */
+async function epicUpdate(games: Game[]) {
+  if (!games.length) return;
+  try { toast(await api.epicUpdate(games.map((g) => g.id)), "info"); } catch (e) { toast(errorText(e), true); }
+}
+
 function List({ games }: { games: Game[] }) {
   const [busy, setBusy] = useState("");
+  const epic = useEpic();
   return (
     <ul className="dl-list">
       {games.map((g) => {
@@ -88,9 +102,13 @@ function List({ games }: { games: Game[] }) {
             </div>
             {st.state === "update" && g.source === "steam"
               ? <Button size="sm" icon="update" busy={busy === g.id} onClick={() => void steamUpdate([g], (b) => setBusy(b ? g.id : ""))}>Update now</Button>
-              : <Button size="sm" icon={fix ? "check" : "external"} onClick={() => void act(g, fix ? "verify" : "update")}>
-                {fix ? "Verify files" : `Open in ${g.launcher ?? "launcher"}`}
-              </Button>}
+              : st.state === "update" && epicManages(g, epic)
+                ? <Button size="sm" icon="update" busy={busy === g.id} onClick={() => { setBusy(g.id); void epicUpdate([g]).finally(() => setBusy("")); }}>Update now</Button>
+                // legendary runs this one: there's no launcher to open for it
+                : epicManages(g, epic) && !fix ? null
+                  : <Button size="sm" icon={fix ? "check" : "external"} onClick={() => void act(g, fix ? "verify" : "update")}>
+                    {fix ? "Verify files" : `Open in ${g.launcher ?? "launcher"}`}
+                  </Button>}
           </li>
         );
       })}

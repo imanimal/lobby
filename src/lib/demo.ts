@@ -1,6 +1,6 @@
 // Sample data for working on the look in a plain browser (npm run dev, then localhost:1430). Only the dev server
 // loads this; the app itself always talks to the backend.
-import type { Game, GameUser, Library, Settings, Storage } from "./api";
+import type { EpicAccount, Game, GameUser, Library, Settings, Storage } from "./api";
 
 const user = (p: Partial<GameUser> = {}): GameUser => ({
   name: null, favorite: false, hidden: false, collections: [], args: "", account: null, links: [], linksOpen: "lobby", tools: [], playDefault: "",
@@ -22,7 +22,7 @@ const games: Game[] = [
   game("Deadlock", "steam", { user: user({ playDefault: "grimoire" }), extras: [{ id: "grimoire", label: "Play modded in Grimoire", target: "Grimoire.exe", args: "", kind: "play" }] }),
   game("VRChat", "steam", { steamArgs: "--no-vr-hint", user: user({ args: "--fps=144" }), extras: [{ id: "launch:0", label: "Launch in VR mode", target: "", args: "", kind: "launch", tag: "VR" }, { id: "launch:1", label: "Launch in Desktop mode", target: "VRChat.exe", args: "--no-vr", kind: "launch", tag: "Desktop" }] }),
   game("Honkai: Star Rail", "hoyoplay", { gachamod: "hsr" }),
-  game("Fortnite", "epic"),
+  game("Fortnite", "epic", { status: { state: "update", done: null, total: null, note: null } }),
   game("Arknights: Endfield", "gryphline", { gachamod: "ef" }),
   game("1.21.11", "modrinth", { kind: "instance", detail: "Minecraft 1.21.11 · Fabric", launcher: "Modrinth App" }),
   game("Milk Chocolate", "modrinth", { kind: "instance", detail: "Minecraft 1.21.11 · Fabric", launcher: "Modrinth App" }),
@@ -58,6 +58,8 @@ let settings: Settings = {
   movingBackground: true, layout: 2,
 };
 
+let epicAccount: EpicAccount = { signedIn: true, name: "Player", busy: null, games: [games[6]!.id], version: "0.21.1" };
+
 const storage: Storage = {
   drives: [
     { root: "C:\\", label: "Windows", total: 1e12, free: 1.8e11, removable: false, games: 2.4e11, gameIds: games.slice(0, 5).map((g) => g.id) },
@@ -86,6 +88,11 @@ export async function demoCall(cmd: string, args?: Record<string, unknown>): Pro
     case "app_info": return { version: "0.1.0", dataDir: "C:\\data", startedHidden: false };
     case "browser_state": return { game: games[0]!.id, gameName: games[0]!.name, tabs: [{ label: "t1", url: "https://bg3.wiki", title: "bg3.wiki", loading: false }], active: 0 };
     case "update_check": return null;
+    case "epic_account": return epicAccount;
+    case "epic_sign_in_import": epicAccount = { ...epicAccount, signedIn: true, name: "Player", games: [games[6]!.id] }; return epicAccount;
+    case "epic_sign_out": epicAccount = { ...epicAccount, signedIn: false, name: null, games: [] }; return epicAccount;
+    case "epic_check": return "Your Epic games are up to date.";
+    case "epic_update": return "Updating 1 Epic game through legendary.";
     default: return null;
   }
 }

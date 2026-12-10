@@ -1,10 +1,10 @@
-// Accounts: Steam accounts saved on this PC (switch with one click; Play switches by itself), and the launchers Lobby
-// reads games from.
+// Accounts: Steam accounts saved on this PC (switch with one click; Play switches by itself), the Epic account
+// legendary updates and starts Epic games with, and the launchers Lobby reads games from.
 import { useState } from "react";
 import { api, artUrl, errorText, openUrl, type SourceInfo } from "../lib/api";
 import { menuHandler } from "../ui/ContextMenu";
-import { accountMenu, copyItem } from "./menus";
-import { rescan, saveSettings, useLibrary, useSettings } from "../lib/store";
+import { accountMenu, copyItem, epicMenu, epicSignInMenu } from "./menus";
+import { epic, rescan, saveSettings, useEpic, useLibrary, useSettings } from "../lib/store";
 import { Badge, Button, Empty, Panel, TextField, timeAgo } from "../ui/kit";
 import { Icon } from "../ui/Icon";
 import { toast } from "../ui/toast";
@@ -52,6 +52,7 @@ export function Accounts() {
         )}
         <p className="hint">Play signs in to an account that owns the game by itself. Switching restarts Steam, which takes a few seconds.</p>
       </Panel>
+      <Epic />
       <Panel title="Games you own but haven't installed" icon="library">
         <p className="hint">Steam keeps no list of these on your PC. A Steam web API key lets nogames read them for every account above. The key stays on this PC.</p>
         <form className="row-form" onSubmit={(e) => { e.preventDefault(); void fetchOwned(); }}>
@@ -66,6 +67,73 @@ export function Accounts() {
         </ul>
       </Panel>
     </div>
+  );
+}
+
+const EPIC_BUSY: Record<string, string> = {
+  download: "Downloading legendary from GitHub…",
+  web: "Sign in on Epic's page, in the window that opened.",
+  signin: "Signing in…",
+  adopt: "Taking in the games the Epic launcher installed…",
+  check: "Looking for updates…",
+};
+
+/** The Epic account: two ways to sign in, or who's signed in. */
+function Epic() {
+  const e = useEpic();
+  const [doing, setDoing] = useState<string | null>(null);
+  const job = async (what: string, f: () => Promise<unknown>) => {
+    setDoing(what);
+    try { await f(); } catch (x) { toast(errorText(x), true); }
+    setDoing(null);
+  };
+  const web = () => void job("web", () => api.epicSignInWeb());
+  const launcher = () => void job("launcher", async () => epic.set(await api.epicSignInImport()));
+  const signOut = () => void job("out", async () => epic.set(await api.epicSignOut()));
+  const check = () => void job("check", async () => toast(await api.epicCheck(), "info"));
+  const busy = e?.busy ? EPIC_BUSY[e.busy] ?? null : null;
+  const waiting = !!doing || (!!e?.busy && e.busy !== "web");
+  if (e?.signedIn) {
+    return (
+      <Panel title="Epic Games" icon="gamepad"
+        actions={<Button size="sm" icon="refresh" busy={doing === "check" || e.busy === "check"} disabled={waiting} onClick={check}>Look for updates</Button>}>
+        <div className="acct-grid">
+          <div className="acct on" onContextMenu={menuHandler(() => epicMenu(e, signOut, check))}>
+            <span className="acct-av"><Icon name="user" /></span>
+            <span className="acct-text">
+              <span className="acct-t">{e.name}</span>
+              <span className="acct-s">{busy ?? `${e.games.length} ${e.games.length === 1 ? "game" : "games"} · updated and started by legendary`}</span>
+            </span>
+            <Button size="sm" busy={doing === "out"} disabled={waiting} onClick={signOut} title="legendary forgets the account. Your games stay installed">Sign out</Button>
+          </div>
+        </div>
+        <p className="hint">Updates and Play go through legendary, with no Epic launcher window. You still buy and install games in the Epic launcher.</p>
+      </Panel>
+    );
+  }
+  const menu = menuHandler(() => epicSignInMenu(web, launcher));
+  return (
+    <Panel title="Epic Games" icon="gamepad">
+      <div className="acct-grid">
+        <div className="acct" onContextMenu={menu}>
+          <span className="acct-av"><Icon name="web" /></span>
+          <span className="acct-text">
+            <span className="acct-t">Sign in to Epic</span>
+            <span className="acct-s acct-wrap">Epic's own sign-in page opens in a window, and you type your password there.</span>
+          </span>
+          <Button size="sm" variant="primary" busy={doing === "web"} disabled={waiting} onClick={web}>{e?.busy === "web" ? "Show it" : "Sign in"}</Button>
+        </div>
+        <div className="acct" onContextMenu={menu}>
+          <span className="acct-av"><Icon name="key" /></span>
+          <span className="acct-text">
+            <span className="acct-t" title="Use the Epic launcher's sign-in">Use the Epic launcher's sign-in</span>
+            <span className="acct-s acct-wrap">There's nothing to type, but the Epic launcher is signed out afterwards.</span>
+          </span>
+          <Button size="sm" busy={doing === "launcher"} disabled={waiting || e?.busy === "web"} onClick={launcher}>Use it</Button>
+        </div>
+      </div>
+      <p className="hint">{busy ?? "Once you sign in, legendary updates and starts your Epic games, and you only need the Epic launcher to buy and install them. The first sign-in downloads legendary (GPL-3.0) from its GitHub page."}</p>
+    </Panel>
   );
 }
 

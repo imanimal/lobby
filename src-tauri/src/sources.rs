@@ -139,9 +139,13 @@ pub fn programs() -> Vec<Program> {
 
 // ── Epic Games ──
 
+/// Where the Epic launcher keeps a manifest (.item) for each game it installed.
+pub fn epic_manifests() -> PathBuf {
+    program_data().join(r"Epic\EpicGamesLauncher\Data\Manifests")
+}
+
 pub fn epic() -> Vec<Found> {
-    let dir = program_data().join(r"Epic\EpicGamesLauncher\Data\Manifests");
-    let Ok(rd) = std::fs::read_dir(&dir) else { return Vec::new() };
+    let Ok(rd) = std::fs::read_dir(epic_manifests()) else { return Vec::new() };
     let catalog = epic_catalog();
     let mut out = Vec::new();
     for e in rd.flatten() {

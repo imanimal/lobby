@@ -1,7 +1,7 @@
 // The menus a game has wherever it shows (a card, the sidebar, the title bar, the game's page), the ways to start it,
 // and the menus of the other things that show in more than one place (a group of versions, a Steam account, a page).
 import type { MenuEntry, MenuItem } from "../ui/ContextMenu";
-import { api, artUrl, displayName, errorText, openUrl, type Game, type Link, type SteamAccount } from "../lib/api";
+import { api, artUrl, displayName, errorText, LEGENDARY_URL, openUrl, type EpicAccount, type Game, type Link, type SteamAccount } from "../lib/api";
 import { act, go, library, play, rescan, setUser } from "../lib/store";
 import { defaultWay, playWays, type GameGroup } from "../lib/games";
 import { toast } from "../ui/toast";
@@ -129,6 +129,29 @@ export function accountMenu(a: SteamAccount, switchTo: (a: SteamAccount) => void
     "-",
     copyItem("Copy account name", a.accountName),
     copyItem("Copy Steam ID", a.id64),
+  ];
+}
+
+/** The Epic account legendary signed in to: look for updates, the Epic launcher for buying, its name, sign out.
+ * `signOut` and `check` are the screen's own, so their busy state shows. */
+export function epicMenu(e: EpicAccount, signOut: () => void, check: () => void): MenuEntry[] {
+  return [
+    { label: "Look for updates now", icon: "refresh", disabled: !!e.busy, onClick: check },
+    { label: "Open the Epic launcher", icon: "external", title: "To buy or install games", onClick: () => void openUrl("com.epicgames.launcher://store") },
+    { label: "About legendary", icon: "web", title: LEGENDARY_URL, onClick: () => void openUrl(LEGENDARY_URL) },
+    !!e.name && copyItem("Copy account name", e.name),
+    "-",
+    { label: "Sign out", icon: "power", danger: true, title: "legendary forgets the account. Your games stay installed", onClick: signOut },
+  ];
+}
+
+/** The two ways to sign in to Epic, before there's an account. */
+export function epicSignInMenu(web: () => void, launcher: () => void): MenuEntry[] {
+  return [
+    { label: "Sign in to Epic", icon: "web", title: "Epic's own sign-in page opens in a window", onClick: web },
+    { label: "Use the Epic launcher's sign-in", icon: "key", title: "Nothing to type, but the Epic launcher is signed out afterwards", onClick: launcher },
+    "-",
+    { label: "About legendary", icon: "external", title: LEGENDARY_URL, onClick: () => void openUrl(LEGENDARY_URL) },
   ];
 }
 

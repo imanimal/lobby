@@ -40,6 +40,8 @@ pub struct App {
     pub games: RwLock<Vec<Game>>,
     pub running: Mutex<HashMap<String, i64>>,
     pub scanning: Mutex<bool>,
+    /// The Epic account legendary signed in to, its games, and their updates.
+    pub epic: Mutex<crate::legendary::State>,
 }
 
 impl App {
@@ -54,6 +56,7 @@ impl App {
             games: RwLock::new(Vec::new()),
             running: Mutex::new(HashMap::new()),
             scanning: Mutex::new(false),
+            epic: Mutex::new(Default::default()),
         }
     }
 
@@ -250,6 +253,7 @@ impl App {
         }
         all.extend(scan.steam_shortcuts.iter().cloned());
         all.extend(scan.others.iter().cloned());
+        crate::legendary::overlay(self, &mut all);
         let (added, users, sizes) = self.store.read(|d| (d.added.clone(), d.games.clone(), d.sizes.clone()));
         // one card per program, and one per game: a second shortcut with the game's name (a mod's .bat beside its
         // exe) becomes another way to start it

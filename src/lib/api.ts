@@ -92,9 +92,17 @@ export interface BrowserState { game: string; gameName: string; tabs: BrowserTab
 export interface AppInfo { version: string; dataDir: string; startedHidden: boolean }
 export interface UpdateInfo { version: string; notes: string | null }
 export interface PlayHow { via?: string; account?: string | null }
-export interface Launching { id: string; step: "start" | "switch" | "steam" | "done"; account?: string }
+export interface Launching { id: string; step: "start" | "switch" | "steam" | "epic" | "done"; account?: string }
+/** The Epic account legendary signed in to. `busy`: "download" (getting legendary), "web" (Epic's sign-in window is
+ * open), "signin", "adopt" (taking in the Epic launcher's games), "check" (looking for updates). `games`: library ids
+ * of the Epic games legendary updates and starts. */
+export interface EpicAccount { signedIn: boolean; name: string | null; busy: string | null; games: string[]; version: string }
+/** One game's new download or update state (the "status" event). */
+export interface StatusChange { id: string; status: Status | null }
 
 export const errorText = (e: unknown) => (e as ApiError)?.brief ?? String(e);
+/** legendary, which updates and starts Epic games once you sign in to Epic in nogames. */
+export const LEGENDARY_URL = "https://github.com/legendary-gl/legendary";
 
 export const api = {
   library: () => call<Library>("library_get"),
@@ -118,6 +126,16 @@ export const api = {
   clearStorage: (path: string) => call<number>("storage_clear", { path }),
   /** Restarts Steam in the tray with these games set to update right away. Says what it did. */
   steamUpdate: (ids: string[]) => call<string>("steam_update", { ids }),
+  epicAccount: () => call<EpicAccount>("epic_account"),
+  /** Takes over the Epic launcher's sign-in, which signs the launcher out. */
+  epicSignInImport: () => call<EpicAccount>("epic_sign_in_import"),
+  /** Opens Epic's sign-in page; the account arrives in an "epic" event. */
+  epicSignInWeb: () => call<void>("epic_sign_in_web"),
+  epicSignOut: () => call<EpicAccount>("epic_sign_out"),
+  /** Takes in new installs and looks for updates. Says what it found. */
+  epicCheck: () => call<string>("epic_check"),
+  /** Updates Epic games through legendary, one at a time. Says what it did. */
+  epicUpdate: (ids: string[]) => call<string>("epic_update", { ids }),
   openPath: (path: string) => call<void>("open_path", { path }),
   openProgram: (target: string) => call<void>("open_program", { target }),
   bookmarks: () => call<BookmarkFolder[]>("bookmarks_get"),

@@ -4,7 +4,7 @@ use crate::launch::PlayHow;
 use crate::library::App;
 use crate::model::{Added, BookmarkFolder, Candidate, Game, Library, Settings};
 use crate::sources::Launch;
-use crate::{art, browser, launch, steam, storage, win};
+use crate::{art, browser, launch, legendary, steam, storage, win};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri::{AppHandle, Manager, State};
@@ -129,6 +129,7 @@ fn action_now(app: &Arc<App>, id: &str, action: &str) -> Res<()> {
         "verify" => steam::open_url(&format!("steam://validate/{}", appid.ok_or("Only Steam games verify from here.")?)),
         "update" => match appid {
             Some(_) => steam::open_url("steam://open/downloads"),
+            None if legendary::manages(app, id).is_some() => legendary::update(app, &[id.to_string()]).map(|_| ()),
             None => action_now(app, id, "launcher"),
         },
         "launcher" => match &found.open_in {
@@ -205,6 +206,50 @@ fn steam_update_now(app: &App, ids: &[String]) -> Res<String> {
         say.push_str(&format!(" {} more belong to other Steam accounts and update while one of those is signed in.", count(left)));
     }
     Ok(say)
+}
+
+#[tauri::command]
+pub fn epic_account(app: St) -> legendary::Account {
+    legendary::account(&app)
+}
+
+/// Signs legendary in with the Epic launcher's saved sign-in, which signs the launcher out.
+#[tauri::command]
+pub async fn epic_sign_in_import(app: St<'_>) -> Res<legendary::Account> {
+    legendary::sign_in_import(app.inner().clone()).await
+}
+
+/// Opens Epic's sign-in page. The account arrives in an "epic" event once the user signs in there.
+#[tauri::command]
+pub async fn epic_sign_in_web(app: St<'_>) -> Res<()> {
+    legendary::sign_in_web(app.inner().clone()).await
+}
+
+#[tauri::command]
+pub async fn epic_sign_out(app: St<'_>) -> Res<legendary::Account> {
+    let a = app.inner().clone();
+    blocking(move || legendary::sign_out(&a)).await
+}
+
+/// Takes in games the Epic launcher installed since, and looks for updates. Says what it found.
+#[tauri::command]
+pub async fn epic_check(app: St<'_>) -> Res<String> {
+    let a = app.inner().clone();
+    blocking(move || {
+        Ok(match legendary::refresh(&a)? {
+            None => "nogames is already looking for Epic updates.".into(),
+            Some(0) => "Your Epic games are up to date.".into(),
+            Some(1) => "1 Epic game has an update.".into(),
+            Some(n) => format!("{n} Epic games have updates."),
+        })
+    })
+    .await
+}
+
+/// Updates Epic games through legendary, one at a time, with their progress in "status" events. Says what it did.
+#[tauri::command]
+pub fn epic_update(app: St, ids: Vec<String>) -> Res<String> {
+    legendary::update(&app, &ids)
 }
 
 /// Signs Steam in to an account that owns the game, when the signed-in one doesn't.

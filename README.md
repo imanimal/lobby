@@ -16,6 +16,7 @@ nogames puts every game on this PC in one window, whichever launcher or Steam ac
 
 - Each game can have its own pages (a wiki, a bookmark folder of builds from Firefox) that open in a small browser beside the game.
 - Downloads and updates from every launcher show in one list. Steam downloads one game at a time, but different launchers download side by side.
+- Epic games sign in, update, and start through legendary (GPL-3.0), which nogames downloads from its GitHub releases the first time you sign in.
 - The Storage page shows each drive's space, every game by size or by when you last played it, and the caches you can clear in one go.
 - It sits in the tray, starts with Windows, and Ctrl+Alt+G brings it up over a game.
 - Right-click Play to pick how a game starts: Steam's own choices like VR or desktop mode, with or without mods, or as another Steam account. Launch options are set there too, and the ones you set in Steam still apply.
@@ -25,7 +26,9 @@ nogames puts every game on this PC in one window, whichever launcher or Steam ac
 ## Limits
 
 - Steam games only run while Steam is signed in, so nogames keeps Steam in the tray. Update all restarts it there with no window and the waiting games set to update right away (Steam's high priority setting). An account whose saved sign-in has run out still has to sign in to Steam once.
-- Epic and the other launchers still open to update their own games.
+- Signed in to Epic, nogames updates and starts Epic games without the Epic launcher, but you still buy and install them there. Signed out, the Epic launcher opens as before. The other launchers still open to update their own games.
+- After nogames updates an Epic game, the Epic launcher still lists the old version, so if you open it, it may update that game again.
+- Saves that the Epic launcher syncs to Epic's cloud aren't synced when nogames starts the game. Saves a game syncs by itself are fine.
 - A Modrinth instance opens in the Modrinth App, which can't be told to start one instance.
 
 ## Building

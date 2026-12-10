@@ -1,7 +1,7 @@
 // The window's state: the library, what runs, settings, the page you're on and its history. Each piece is a cell
 // that components read with its `use()`; the backend's events keep them current (no polling).
 import { useSyncExternalStore } from "react";
-import { api, displayName, errorText, on, type Game, type Launching, type Library, type Running, type Settings, type UpdateInfo } from "./api";
+import { api, displayName, errorText, on, type EpicAccount, type Game, type Launching, type Library, type Running, type Settings, type StatusChange, type UpdateInfo } from "./api";
 import { applyTheme } from "./theme";
 import { toast } from "../ui/toast";
 
@@ -38,8 +38,12 @@ export const launching = cell<Launching | null>(null);
 export const update = cell<UpdateInfo | null>(null);
 /** A full scan the user asked for is running. */
 export const rescanning = cell(false);
+export const epic = cell<EpicAccount | null>(null);
 
 export const useLibrary = library.use;
+export const useEpic = epic.use;
+/** legendary updates and starts this game (signed in to Epic, and legendary has it). */
+export const epicManages = (g: Game, e = epic.get()) => g.source === "epic" && !!e?.signedIn && e.games.includes(g.id);
 export const useRunning = running.use;
 export const useSettings = settings.use;
 
@@ -153,6 +157,15 @@ export function start() {
   });
   on<string>("notice", (text) => toast(text, true));
   on<UpdateInfo>("update", (u) => update.set(u));
+  on<EpicAccount>("epic", (e) => {
+    if (e.signedIn && epic.get()?.signedIn === false) toast(`Signed in to Epic as ${e.name}.`, "info");
+    epic.set(e);
+  });
+  // one game's download or update moved on (legendary's progress), without the whole library again
+  on<StatusChange>("status", ({ id, status }) => {
+    library.set((lib) => lib && { ...lib, games: lib.games.map((g) => (g.id === id ? { ...g, status } : g)) });
+  });
+  void api.epicAccount().then((e) => epic.set(e)).catch(() => {});
   void api.settings().then((s) => { settings.set(s); applyTheme(s); }).catch((e) => toast(errorText(e), true));
   void api.library().then((l) => { if (!library.get() || l.games.length) library.set(l); }).catch((e) => toast(errorText(e), true));
   void api.running().then((r) => running.set(r)).catch(() => {});

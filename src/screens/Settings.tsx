@@ -1,8 +1,8 @@
 // Settings: the look, starting with Windows and the tray, where Lobby looks for games, pictures, and updates.
 import { useEffect, useState, type CSSProperties } from "react";
 import { open as pickFile } from "@tauri-apps/plugin-dialog";
-import { api, errorText, openUrl, type AppInfo, type UpdateInfo } from "../lib/api";
-import { saveSettings, update, useSettings } from "../lib/store";
+import { api, errorText, LEGENDARY_URL, openUrl, type AppInfo, type UpdateInfo } from "../lib/api";
+import { saveSettings, update, useEpic, useSettings } from "../lib/store";
 import { THEMES } from "../lib/theme";
 import { Button, IconButton, Panel, Row, Segmented, TextField, Toggle } from "../ui/kit";
 import { Icon } from "../ui/Icon";
@@ -33,6 +33,7 @@ function keyName(e: KeyboardEvent): string | null {
 export function Settings() {
   const s = useSettings();
   const up = update.use();
+  const epic = useEpic();
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [recording, setRecording] = useState(false);
   const [checking, setChecking] = useState(false);
@@ -174,6 +175,10 @@ export function Settings() {
             <Button size="sm" variant="ghost" icon="external" onClick={() => void openUrl("https://github.com/imanimal/lobby")}>GitHub</Button>
             <Button size="sm" variant="ghost" icon="bug" onClick={() => void openUrl("https://github.com/imanimal/lobby/issues/new")}>Report a problem</Button>
           </span>
+        </Row>
+        <Row label="Epic games" hint={`Signing in to Epic, updates, and Play for Epic games go through legendary${epic ? ` ${epic.version}` : ""} (GPL-3.0). nogames downloads it from its GitHub releases the first time you sign in.`}>
+          <Button size="sm" variant="ghost" icon="external" onClick={() => void openUrl(LEGENDARY_URL)}
+            onContextMenu={menuHandler(() => [{ label: "Open legendary on GitHub", icon: "external", onClick: () => void openUrl(LEGENDARY_URL) }, copyItem("Copy address", LEGENDARY_URL)])}>legendary</Button>
         </Row>
         <Row label="Quit nogames" hint="Closes it completely, tray icon included.">
           <Button size="sm" variant="danger" icon="power" onClick={() => void api.quit()}>Quit</Button>

@@ -66,6 +66,14 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
         by_folder = !matches!(found.launch, Some(Launch::Steam(_)));
     } else if let Some(target) = user.play_with.as_ref().filter(|t| !t.is_empty() && via != "plain" && choice.is_none()) {
         win::shell_start(target, &user.play_with_args, Path::new(target).parent())?;
+    } else if let Some(name) = crate::legendary::manages(app, id) {
+        // signed in to Epic in nogames: legendary signs the game in, with no Epic launcher window
+        app.emit("launching", serde_json::json!({ "id": id, "step": "epic" }));
+        let (dir, proc) = crate::legendary::launch(app, &name, &user.args)?;
+        let app2 = app.clone();
+        let id2 = id.to_string();
+        std::thread::spawn(move || follow(&app2, &id2, Some(&dir), proc));
+        tracked_dir = None;
     } else {
         match found.launch.as_ref().ok_or("nogames doesn't know how to start this one.")? {
             Launch::Steam(appid) => {
@@ -295,8 +303,7 @@ pub fn watch_files(app: Arc<App>) {
     for l in &libs {
         let _ = watcher.watch(&l.join("steamapps"), RecursiveMode::NonRecursive);
     }
-    let epic = crate::sources::program_data().join(r"Epic\EpicGamesLauncher\Data\Manifests");
-    let _ = watcher.watch(&epic, RecursiveMode::NonRecursive);
+    let _ = watcher.watch(&crate::sources::epic_manifests(), RecursiveMode::NonRecursive);
     std::thread::spawn(move || {
         let _keep = watcher;
         while let Ok(p) = rx.recv() {

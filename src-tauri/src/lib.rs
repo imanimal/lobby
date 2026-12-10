@@ -4,6 +4,7 @@ mod art;
 mod browser;
 mod commands;
 mod launch;
+mod legendary;
 mod library;
 mod model;
 mod sources;
@@ -209,9 +210,11 @@ pub fn run() {
             // read the library, then follow Steam and the launchers' files for changes
             let a = app.clone();
             std::thread::spawn(move || {
+                legendary::load(&a);
                 a.full_scan();
                 launch::watch_steam(a.clone());
                 launch::watch_files(a.clone());
+                legendary::start(a.clone());
                 if let Some(id) = PENDING_PLAY.lock().unwrap().take() {
                     let a2 = a.clone();
                     std::thread::spawn(move || {
@@ -250,6 +253,12 @@ pub fn run() {
             commands::game_play,
             commands::game_action,
             commands::steam_update,
+            commands::epic_account,
+            commands::epic_sign_in_import,
+            commands::epic_sign_in_web,
+            commands::epic_sign_out,
+            commands::epic_check,
+            commands::epic_update,
             commands::game_set,
             commands::collections_set,
             commands::game_art_set,
