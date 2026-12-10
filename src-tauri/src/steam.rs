@@ -702,7 +702,24 @@ pub fn switch_to(root: &Path, acct: &Account) -> Result<(), String> {
 
 /// Starts Steam in the tray with no window. A sign-in that has run out still shows Steam's sign-in box.
 pub fn start_hidden(root: &Path) -> Result<(), String> {
+    if !steam_running() {
+        skip_chooser(root);
+    }
     Command::new(exe(root)).arg("-silent").spawn().map(|_| ()).map_err(|e| format!("Couldn't start Steam: {e}"))
+}
+
+/// Turns off Steam's "Ask which account to use each time Steam starts". With it on, every start shows an account
+/// picker and ignores the account nogames chose. Steam rewrites config.vdf as it closes, so this runs while it's closed.
+/// It edits the one line, leaving the rest of the file as Steam wrote it.
+fn skip_chooser(root: &Path) {
+    let path = root.join("config").join("config.vdf");
+    let Ok(text) = std::fs::read_to_string(&path) else { return };
+    let Some(at) = text.find("\"AlwaysShowUserChooser\"") else { return };
+    let end = text[at..].find('\n').map_or(text.len(), |n| at + n);
+    let line = &text[at..end];
+    if line.contains("\"1\"") {
+        let _ = std::fs::write(&path, format!("{}{}{}", &text[..at], line.replacen("\"1\"", "\"0\"", 1), &text[end..]));
+    }
 }
 
 /// Sets games to update as soon as Steam starts (Steam's "High priority" update setting), so their updates skip
