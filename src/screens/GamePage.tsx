@@ -2,8 +2,9 @@
 // pages that open with it, and its own settings.
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 import { open as pickFile } from "@tauri-apps/plugin-dialog";
-import { api, artUrl, displayName, errorText, sourceName, type BookmarkFolder, type Game, type Link } from "../lib/api";
-import { act, play, setTab, setUser, updateGames, updatesHere, useGame, useLibrary, useRunning } from "../lib/store";
+import { api, artUrl, displayName, sourceName, type BookmarkFolder, type Game, type Link } from "../lib/api";
+import { act, fail, play, setTab, setUser, updateGames, updatesHere, useActing, useEpic, useGame, useLibrary, useRunning, useUpdating } from "../lib/store";
+import { amountText, fraction, pendingText, statusText } from "../lib/status";
 import { Badge, Button, Checkbox, Empty, IconButton, Panel, Progress, Row, Segmented, Select, Spinner, Tabs, TextField, Toggle, formatBytes, timeAgo } from "../ui/kit";
 import { Icon, type IconName } from "../ui/Icon";
 import { DropNote, GameArt } from "../ui/GameArt";
@@ -73,9 +74,9 @@ function Page({ g, tab, scroller }: { g: Game; tab: "about" | "pages" | "options
           <div className="gp-bar">
             <PlayButton g={g} big autoFocus />
             {g.launcher && g.actions.includes("launcher") && (
-              <Button icon="external" onClick={() => void act(g, "launcher")} title={`Open ${displayName(g)} in ${g.launcher}`}>{g.launcher}</Button>
+              <ActButton g={g} action="launcher" icon="external" title={`Open ${displayName(g)} in ${g.launcher}`}>{g.launcher}</ActButton>
             )}
-            {ACTIONS.filter((a) => g.actions.includes(a.id)).map((a) => <IconButton key={a.id} icon={a.icon} label={a.tip} onClick={() => void act(g, a.id)} />)}
+            {ACTIONS.filter((a) => g.actions.includes(a.id)).map((a) => <ActIcon key={a.id} g={g} action={a.id} icon={a.icon} label={a.tip} />)}
             <IconButton icon="star" on={g.user.favorite} label={g.user.favorite ? "Take out of favourites" : "Add to favourites"}
               onClick={(e) => {
                 const on = !g.user.favorite;
@@ -102,6 +103,16 @@ function Page({ g, tab, scroller }: { g: Game; tab: "about" | "pages" | "options
   );
 }
 
+/** A button that runs one of the game's actions and stays busy until it went through (lib/store.ts `act`). */
+function ActButton({ g, action, ...rest }: Omit<Parameters<typeof Button>[0], "onClick" | "busy"> & { g: Game; action: string }) {
+  const busy = useActing(g.id, action);
+  return <Button {...rest} busy={busy} onClick={() => void act(g, action)} />;
+}
+function ActIcon({ g, action, icon, label }: { g: Game; action: string; icon: IconName; label: string }) {
+  const busy = useActing(g.id, action);
+  return <IconButton icon={icon} label={label} busy={busy} onClick={() => void act(g, action)} />;
+}
+
 function Facts({ g }: { g: Game }) {
   const run = useRunning().find((r) => r.id === g.id);
   return (
@@ -115,23 +126,27 @@ function Facts({ g }: { g: Game }) {
 }
 
 function StatusStrip({ g }: { g: Game }) {
+  const epic = useEpic();
+  const pending = useUpdating().has(g.id);
   const st = g.status;
+  const fix = st?.state === "broken" && g.actions.includes("verify");
+  const action = fix ? "verify" : st?.state === "update" ? "update" : "launcher";
+  const acting = useActing(g.id, action);
   if (!st) return null;
-  const pct = st.total ? (st.done ?? 0) / st.total : st.part ?? null;
-  const words: Record<string, string> = {
-    downloading: "Downloading", installing: "Installing", update: "An update is waiting", queued: "Queued in Steam", paused: "Paused in Steam",
-    verifying: "Steam is checking the files", uninstalling: "Uninstalling", broken: "Needs repair",
-  };
+  const pct = fraction(st);
+  const n = amountText(st);
+  const working = pending || ["downloading", "installing", "verifying", "uninstalling"].includes(st.state);
+  const launcher = g.launcher && g.actions.includes("launcher");
   return (
-    <div className={`gp-status st-${st.state}`}>
+    <div className={`gp-status st-${st.state}`} role="status">
       <Icon name={st.state === "broken" ? "warn" : st.state === "update" ? "update" : "downloads"} />
-      <span className="gp-status-t">{words[st.state] ?? st.state}{st.total ? ` · ${formatBytes(st.done ?? 0)} of ${formatBytes(st.total)}` : ""}{st.note ? `. ${st.note}` : ""}</span>
-      {pct !== null && <Progress value={pct} />}
-      {st.state === "update" && updatesHere(g)
-        ? <Button size="sm" icon="update" onClick={() => void updateGames([g])}>Update now</Button>
-        : st.state === "broken" || st.state === "update"
-          ? <Button size="sm" onClick={() => void act(g, st.state === "broken" ? "verify" : "update")}>{st.state === "broken" ? "Verify files" : `Open ${g.launcher ?? "the launcher"}`}</Button>
-          : !updatesHere(g) && g.launcher ? <Button size="sm" onClick={() => void act(g, "launcher")}>Open {g.launcher}</Button> : null}
+      <span className="gp-status-t">{pending ? pendingText(g, epic) : statusText(g, epic)}{n && !pending ? ` ${n}.` : ""}</span>
+      {pct !== null && !pending ? <Progress value={pct} label={n} /> : working ? <Progress value={null} /> : null}
+      {st.state === "update" && updatesHere(g, epic)
+        ? <Button size="sm" icon="update" busy={pending} onClick={() => void updateGames([g])}>{pending ? "Updating" : "Update now"}</Button>
+        : fix || (launcher && (["update", "broken", "paused", "queued"].includes(st.state) || !updatesHere(g, epic)))
+          ? <Button size="sm" icon={fix ? "check" : "external"} busy={acting} onClick={() => void act(g, action)}>{fix ? "Verify files" : `Open ${g.launcher}`}</Button>
+          : null}
     </div>
   );
 }
@@ -178,7 +193,7 @@ function About({ g }: { g: Game }) {
           <ul className="extra-list">
             {g.gachamod && <li onContextMenu={menuHandler(() => extraMenu(g, "mods"))}><Icon name="mods" /><span>gachamod starts it with your mods on</span><Button size="sm" onClick={() => void play(g, { via: "mods" })}>Play with mods</Button></li>}
             {plays.map((e) => <li key={e.id} onContextMenu={menuHandler(() => extraMenu(g, e.id))}><Icon name={e.kind === "launch" ? "play" : "zap"} /><span>{e.label}</span><Button size="sm" onClick={() => void play(g, { via: e.id })}>Start</Button></li>)}
-            {tools.map((e) => <li key={e.id} onContextMenu={menuHandler(() => extraMenu(g, e.id))}><Icon name="tool" /><span>{e.label}</span><Button size="sm" onClick={() => void act(g, `extra:${e.id}`)}>Open</Button></li>)}
+            {tools.map((e) => <li key={e.id} onContextMenu={menuHandler(() => extraMenu(g, e.id))}><Icon name="tool" /><span>{e.label}</span><ActButton size="sm" g={g} action={`extra:${e.id}`}>Open</ActButton></li>)}
           </ul>
         </Panel>
       )}
@@ -203,13 +218,13 @@ function Pages({ g }: { g: Game }) {
   };
   const loadFolders = async () => {
     setLoading(true);
-    try { setFolders(await api.bookmarks()); } catch (e) { toast(errorText(e), true); }
+    try { setFolders(await api.bookmarks()); } catch (e) { fail("nogames couldn't read your browsers' bookmarks.", e, "Close the browser and try again, since some lock their bookmarks while open."); }
     setLoading(false);
   };
   const move = (i: number, d: number) => { const n = [...links]; const [x] = n.splice(i, 1); n.splice(i + d, 0, x!); save(n); };
   return (
     <div className="gp-grid">
-      <Panel title="Pages" icon="web" count={links.length} actions={links.length > 0 && <Button size="sm" icon="external" onClick={() => void act(g, "links")}>Open them now</Button>}>
+      <Panel title="Pages" icon="web" count={links.length} actions={links.length > 0 && <ActButton size="sm" icon="external" g={g} action="links">Open them now</ActButton>}>
         <Row label="When the game starts" hint="The built-in browser keeps them together in tabs, in a window of its own.">
           <Segmented value={(g.user.linksOpen || "lobby") as "lobby" | "browser" | "off"} onChange={(v) => void setUser(g, { linksOpen: v })} size="sm"
             options={[{ value: "lobby", label: "Built-in browser" }, { value: "browser", label: "My browser" }, { value: "off", label: "Don't open" }]} />
@@ -245,7 +260,13 @@ function Pages({ g }: { g: Game }) {
               <li key={`${f.browser}/${f.path}`} className="bm-row">
                 <Icon name="folder" />
                 <span className="bm-t">{f.path}<span className="bm-s">{f.browser} · {f.links.length} links</span></span>
-                <Button size="sm" onClick={() => { const have = new Set(links.map((l) => l.url)); save([...links, ...f.links.filter((l) => !have.has(l.url))]); toast(`Added ${f.links.filter((l) => !have.has(l.url)).length} pages.`, "info"); }}>Add all</Button>
+                <Button size="sm" onClick={() => {
+                  const have = new Set(links.map((l) => l.url));
+                  const fresh = f.links.filter((l) => !have.has(l.url));
+                  if (!fresh.length) { toast(`Every page in ${f.path} is already here.`, "info"); return; }
+                  save([...links, ...fresh]);
+                  toast(fresh.length === 1 ? "Added 1 page." : `Added ${fresh.length} pages.`, "info");
+                }}>Add all</Button>
               </li>
             ))}
           </ul>

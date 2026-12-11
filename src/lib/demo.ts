@@ -44,26 +44,26 @@ const games: Game[] = [
   game("Honkai: Star Rail", "hoyoplay", { gachamod: "hsr" }),
   game("Fortnite", "epic", { status: { state: "update", done: null, total: null, note: null }, storeUrl: "https://store.epicgames.com/p/fortnite" }, ["uninstall"]),
   game("Arknights: Endfield", "gryphline", { gachamod: "ef" }, ["uninstall"]),
-  game("Petit Planet", "hoyoplay", { size: 15e9, lastPlayed: now - 3 * day }, ["uninstall"]),
+  game("Petit Planet", "hoyoplay", { size: 15e9, lastPlayed: now - 3 * day, status: { state: "update", done: null, total: null, note: "HoYoPlay has version 1.4 ready, a 3.1 GB download." } }, ["uninstall", "update"]),
   game("1.21.11", "modrinth", { kind: "instance", detail: "Minecraft 1.21.11 · Fabric", launcher: "Modrinth App" }),
   game("Milk Chocolate", "modrinth", { kind: "instance", detail: "Minecraft 1.21.11 · Fabric", launcher: "Modrinth App" }),
   game("Aged", "modrinth", { kind: "instance", detail: "Minecraft 1.20.1 · Fabric", launcher: "Modrinth App" }),
   game("1.20.1", "modrinth", { kind: "instance", detail: "Minecraft 1.20.1 · Forge", launcher: "Modrinth App", lastPlayed: now - 200 * day }),
   game("Elden Ring", "steam", { installed: false, size: null, actions: ["install", "store", "community"], lastPlayed: null }),
-  game("Hollow Knight", "steam", { status: { state: "queued", done: 0, total: 9e8, note: null } }),
+  game("Hollow Knight", "steam", { status: { state: "queued", done: 0, total: 9e8, note: "Steam starts this update once Beat Saber finishes downloading." } }),
   game("Valorant", "riot", {}, ["uninstall"]),
   game("Overwatch 2", "battlenet", { size: 48e9 }, ["uninstall"]),
   game("Grand Theft Auto V", "steam", { user: user({ collections: ["Co-op"] }) }),
   game("MechWarrior 4: Mercenaries", "manual", { lastPlayed: null, playtime: null }),
   game("The Legend of Zelda: Breath of the Wild", "shortcut", { detail: "Cemu", lastPlayed: now - 40 * day }),
-  game("Final Fantasy XIV Online", "steam", { lastPlayed: now - 90 * day }),
+  game("Final Fantasy XIV Online", "steam", { lastPlayed: now - 90 * day, status: { state: "paused", done: 2.1e9, total: 5.4e9, note: null } }),
   game("Genshin Impact", "hoyoplay", { user: user({ hidden: true }), gachamod: "gi" }, ["uninstall"]),
   game("Beat Saber", "steam", { status: { state: "downloading", done: 6.2e9, total: 14.8e9, note: null } }),
   game("Wuthering Waves", "manual", { gachamod: "ww" }),
   game("Celeste", "epic", { installed: false, size: null, lastPlayed: null, storeUrl: "https://store.epicgames.com/p/celeste" }),
   game("Hades II", "steam", { installed: false, size: null, actions: ["install", "store"], lastPlayed: null }),
   game("Wallpaper Engine", "steam", { kind: "app" }),
-  game("Stardew Valley", "gog", { storeUrl: "https://www.gog.com/game/stardew_valley", status: { state: "broken", done: null, total: null, note: "Files are missing or damaged. Verify the files to fix it." } }),
+  game("Stardew Valley", "gog", { storeUrl: "https://www.gog.com/game/stardew_valley", status: { state: "broken", done: null, total: null, note: "GOG Galaxy found missing or damaged files. Repair it in GOG Galaxy." } }),
   game("Slime Rancher", "epic", { installed: false, size: null, actions: ["install"], lastPlayed: null }),
 ];
 
@@ -101,22 +101,54 @@ const storage: Storage = {
   ],
 };
 
+/** What the backend's "status" events would do: a game's state changes, then its download creeps along. */
+function moveStatus(id: string, states: NonNullable<Game["status"]>[]) {
+  void import("./store").then(({ library }) => {
+    const set = (status: Game["status"]) => library.set((lib) => lib && { ...lib, games: lib.games.map((g) => (g.id === id ? { ...g, status } : g)) });
+    states.forEach((s, i) => window.setTimeout(() => set(s), 400 + i * 1200));
+    const last = states[states.length - 1];
+    if (last?.total) {
+      let done = 0;
+      const t = window.setInterval(() => {
+        done = Math.min(last.total!, done + last.total! / 12);
+        set({ ...last, done });
+        if (done >= last.total!) { window.clearInterval(t); set(null); }
+      }, 1000);
+    }
+  });
+}
+
 export async function demoCall(cmd: string, args?: Record<string, unknown>): Promise<unknown> {
   await new Promise((r) => setTimeout(r, 120));
   switch (cmd) {
     case "library_get": return library;
     case "running_get": return [{ id: games[1]!.id, since: now - 1800 }];
     case "game_play": {
-      // the launcher takes it, then the game runs, as the app's events would say
+      // the launcher takes it, then the game runs, as the app's events would say. A launcher game starts its launcher
+      // first, and the launcher gets stuck once, so nogames restarts it
       const id = args?.id as string;
+      const steps: Array<"steam" | "launcher" | "retry"> = games.find((g) => g.id === id)?.source === "steam" ? ["steam"] : ["launcher", "retry"];
       void import("./store").then(({ launching, running }) => {
-        window.setTimeout(() => { if (launching.get()?.id === id) launching.set({ id, step: "steam" }); }, 700);
+        steps.forEach((step, i) => window.setTimeout(() => { if (launching.get()?.id === id) launching.set({ id, step }); }, 700 + i * 1600));
         window.setTimeout(() => {
           if (launching.get()?.id === id) launching.set(null);
           running.set((r) => [...r.filter((x) => x.id !== id), { id, since: Math.floor(Date.now() / 1000) }]);
-        }, 2200);
+        }, 2200 + (steps.length - 1) * 1600);
       });
       return null;
+    }
+    case "game_action": {
+      // Battle.net's launcher is gone in the sample, so opening it fails with Windows' own words
+      const g = games.find((x) => x.id === args?.id);
+      if (g?.source === "battlenet" && args?.action === "launcher") throw { brief: "The system cannot find the file specified. (os error 2)" };
+      if (args?.action === "update" && g) moveStatus(g.id, [{ state: "downloading", done: 0, total: 3.1e9, note: "HoYoPlay is downloading version 1.4 in the background." }]);
+      return null;
+    }
+    case "steam_update": {
+      const ids = (args?.ids as string[]) ?? [];
+      await new Promise((r) => setTimeout(r, 1800));
+      ids.forEach((id) => moveStatus(id, [{ state: "downloading", done: 0, total: 4.2e9, note: "Steam is downloading the update in the tray." }]));
+      return `Steam restarted in the tray and is updating ${ids.length === 1 ? games.find((g) => g.id === ids[0])?.name ?? "it" : `${ids.length} games`}.`;
     }
     case "settings_get": return settings;
     case "settings_set": settings = { ...settings, ...(args?.patch as Partial<Settings>) }; return settings;
@@ -135,7 +167,11 @@ export async function demoCall(cmd: string, args?: Record<string, unknown>): Pro
     case "epic_check": return "Your Epic games are up to date.";
     case "steam_switch": return true;
     case "steam_password_save": return "nogames saved the password for Alt.";
-    case "epic_update": return "Updating 1 Epic game through legendary.";
+    case "epic_update": {
+      const ids = (args?.ids as string[]) ?? [];
+      ids.forEach((id) => moveStatus(id, [{ state: "queued", note: "legendary is asking Epic for the update." }, { state: "downloading", done: 0, total: 1.6e9, note: "legendary is downloading the update." }]));
+      return `legendary is updating ${ids.length === 1 ? "1 Epic game" : `${ids.length} Epic games`}.`;
+    }
     case "epic_install_info": return { dir: "D:\\Epic Games", download: 2_400_000_000, disk: 5_100_000_000 };
     case "epic_install": return "Installing it in D:\\Epic Games.";
     case "disk_free": return 412_000_000_000;

@@ -1,8 +1,8 @@
 // Settings: the look, starting with Windows and the tray, where Lobby looks for games, pictures, and updates.
 import { useEffect, useState, type CSSProperties } from "react";
 import { open as pickFile } from "@tauri-apps/plugin-dialog";
-import { api, errorText, LEGENDARY_URL, openUrl, type AppInfo, type UpdateInfo } from "../lib/api";
-import { saveSettings, update, useEpic, useSettings } from "../lib/store";
+import { api, LEGENDARY_URL, openUrl, type AppInfo, type UpdateInfo } from "../lib/api";
+import { fail, saveSettings, update, useEpic, useSettings } from "../lib/store";
 import { THEMES } from "../lib/theme";
 import { Button, IconButton, Panel, Row, Segmented, TextField, Toggle } from "../ui/kit";
 import { Icon } from "../ui/Icon";
@@ -55,13 +55,16 @@ export function Settings() {
   const theme = THEMES.find((t) => t.id === s.theme) ?? THEMES[0];
   const check = async () => {
     setChecking(true);
-    try { const u: UpdateInfo | null = await api.updateCheck(); update.set(u); if (!u) toast("nogames is up to date.", "info"); } catch (e) { toast(errorText(e), true); }
+    try { const u: UpdateInfo | null = await api.updateCheck(); update.set(u); if (!u) toast("nogames is up to date.", "info"); } catch (e) { fail("nogames couldn't check for a new version.", e, "Check the internet connection and try again."); }
     setChecking(false);
   };
   const addFolder = async () => {
     const f = await pickFile({ directory: true, multiple: false });
-    if (typeof f === "string" && !s.gameFolders.includes(f)) void saveSettings({ gameFolders: [...s.gameFolders, f] });
+    if (typeof f !== "string") return;
+    if (s.gameFolders.includes(f)) { toast("That folder is already on the list.", "info"); return; }
+    void saveSettings({ gameFolders: [...s.gameFolders, f] });
   };
+  const openFolder = (p: string) => void api.openPath(p).then(() => toast("Opened the folder.", "info"), (e) => fail("That folder didn't open.", e));
   return (
     <div className="page settings">
       <Panel title="Look" icon="palette">
@@ -131,7 +134,7 @@ export function Settings() {
           <div className="stack-sm">
             {s.gameFolders.map((f) => (
               <span key={f} className="row-inline" onContextMenu={menuHandler(() => [
-                { label: "Open the folder", icon: "folder", onClick: () => void api.openPath(f).catch((e) => toast(errorText(e), true)) },
+                { label: "Open the folder", icon: "folder", onClick: () => openFolder(f) },
                 { label: "Add games from it", icon: "plus", title: "Add games lists what nogames found in your folders", onClick: addGames },
                 copyItem("Copy its path", f),
                 "-",
@@ -161,14 +164,14 @@ export function Settings() {
           <Toggle checked={s.autoUpdate} onChange={(v) => void saveSettings({ autoUpdate: v })} />
         </Row>
         <Row label={up ? `nogames ${up.version} is ready` : `nogames ${info?.version ?? ""}`}>
-          {up ? <Button variant="primary" icon="update" busy={installing} onClick={() => { setInstalling(true); void api.updateInstall().catch((e) => { setInstalling(false); toast(errorText(e), true); }); }}>Install and restart</Button>
+          {up ? <Button variant="primary" icon="update" busy={installing} onClick={() => { setInstalling(true); void api.updateInstall().catch((e) => { setInstalling(false); fail(`nogames ${up.version} didn't install, so this version keeps running.`, e); }); }}>{installing ? "Installing the update" : "Install and restart"}</Button>
             : <Button icon="refresh" busy={checking} onClick={() => void check()}>Check now</Button>}
         </Row>
       </Panel>
 
       <Panel title="About" icon="info">
         <Row label="App files" hint="Your settings, art you picked, and the art cache.">
-          {info && <Button size="sm" icon="folder" onClick={() => void api.openPath(info.dataDir)}>Open the folder</Button>}
+          {info && <Button size="sm" icon="folder" onClick={() => openFolder(info.dataDir)}>Open the folder</Button>}
         </Row>
         <Row label="Source and problems">
           <span className="row-inline">

@@ -1,10 +1,10 @@
 // Downloads: what every launcher is downloading, updating or checking, live from their own files. Each launcher
 // downloads on its own, so games from different launchers download at the same time.
-import { useState } from "react";
 import { displayName, sourceName, type Game } from "../lib/api";
-import { act, epicManages, updateGames, updatesHere, useEpic, useLibrary } from "../lib/store";
+import { act, epicManages, updateGames, updatesHere, useActing, useEpic, useLibrary, useUpdating } from "../lib/store";
+import { amountText, fraction, pendingText, statusText } from "../lib/status";
 import { openGame } from "../ui/transition";
-import { Button, Empty, Panel, Progress, formatBytes } from "../ui/kit";
+import { Button, Empty, Panel, Progress } from "../ui/kit";
 import { GameArt } from "../ui/GameArt";
 import { openMenu } from "../ui/ContextMenu";
 import { gameMenu } from "./menus";
@@ -13,11 +13,6 @@ const ACTIVE = ["downloading", "installing", "verifying", "uninstalling"];
 const WAITING = ["queued", "paused"];
 export const activeDownloads = (games: Game[]) => games.filter((g) => g.status && ACTIVE.includes(g.status.state));
 
-const WORDS: Record<string, string> = {
-  downloading: "Downloading", installing: "Installing", verifying: "Checking files", uninstalling: "Uninstalling", queued: "Queued", paused: "Paused",
-  update: "Update ready", broken: "Files missing or damaged",
-};
-
 export function Downloads() {
   const lib = useLibrary();
   const games = lib?.games ?? [];
@@ -25,13 +20,10 @@ export function Downloads() {
   const waiting = games.filter((g) => g.status && WAITING.includes(g.status.state));
   const updates = games.filter((g) => g.status?.state === "update");
   const broken = games.filter((g) => g.status?.state === "broken");
-  const [busy, setBusy] = useState(false);
   const epic = useEpic();
-  const updateAll = async () => {
-    setBusy(true);
-    await updateGames(updates);
-    setBusy(false);
-  };
+  const pending = useUpdating();
+  const left = updates.filter((g) => !pending.has(g.id));
+  const busy = updates.length > 0 && left.length === 0;
   const away = [...new Set(updates.filter((g) => !updatesHere(g, epic)).map((g) => g.launcher ?? sourceName(g.source)))];
   const how = [
     updates.some((g) => g.source === "steam") && "Steam restarts in the tray, with no window, and updates its games as soon as it starts.",
@@ -46,50 +38,57 @@ export function Downloads() {
       {active.length > 0 && <Panel title="Now" icon="downloads" count={active.length}><List games={active} /></Panel>}
       {updates.length > 0 && (
         <Panel title="Updates ready" icon="update" count={updates.length}
-          actions={<Button variant="primary" size="sm" icon="update" busy={busy} onClick={() => void updateAll()}
-            title="Every game updates in the background, with no launcher window">Update all</Button>}>
+          actions={<Button variant="primary" size="sm" icon="update" busy={busy} onClick={() => void updateGames(left)}
+            title={busy ? "Every update here has started. Each row says where it is" : away.length ? `Updates in the background where nogames can, and opens ${away.join(" and ")} for the rest` : "Every game updates in the background, with no launcher window"}>
+            {busy ? "Updating" : left.length < updates.length ? `Update the other ${left.length}` : "Update all"}</Button>}>
           <List games={updates} />
           {how && <p className="hint">{how}</p>}
         </Panel>
       )}
-      {waiting.length > 0 && <Panel title="Waiting" icon="clock" count={waiting.length}><List games={waiting} /></Panel>}
+      {waiting.length > 0 && <Panel title="Paused or next in line" icon="clock" count={waiting.length}><List games={waiting} /></Panel>}
       {broken.length > 0 && <Panel title="Needs repair" icon="warn" count={broken.length}><List games={broken} /></Panel>}
     </div>
   );
 }
 
 function List({ games }: { games: Game[] }) {
-  const [busy, setBusy] = useState("");
+  return <ul className="dl-list">{games.map((g) => <Row key={g.id} g={g} />)}</ul>;
+}
+
+function Row({ g }: { g: Game }) {
   const epic = useEpic();
+  const pending = useUpdating().has(g.id);
+  const st = g.status!;
+  // Steam's verify runs from here; other launchers repair in their own window
+  const fix = st.state === "broken" && g.actions.includes("verify");
+  // the button this row has, and the action it runs
+  const here = st.state === "update" && updatesHere(g, epic);
+  const action = fix ? "verify" : st.state === "update" ? "update" : "launcher";
+  const acting = useActing(g.id, action);
+  const pct = fraction(st);
+  const n = amountText(st);
+  const line = pending ? pendingText(g, epic) : statusText(g, epic);
+  const working = pending || ACTIVE.includes(st.state);
   return (
-    <ul className="dl-list">
-      {games.map((g) => {
-        const st = g.status!;
-        const pct = st.total ? (st.done ?? 0) / st.total : st.part ?? null;
-        const fix = st.state === "broken";
-        return (
-          <li key={g.id} className={`dl-row st-${st.state}`} onContextMenu={(e) => { e.preventDefault(); openMenu({ x: e.clientX, y: e.clientY }, gameMenu(g)); }}>
-            <button type="button" className="dl-art" onClick={() => openGame(g)} title={`Open ${displayName(g)}`}><GameArt g={g} kind="header" /></button>
-            <div className="dl-main">
-              <div className="dl-top">
-                <span className="dl-t">{displayName(g)}</span>
-                <span className="dl-s">{WORDS[st.state] ?? st.state} · {sourceName(g.source)}</span>
-                {pct !== null && <span className="dl-n">{st.total ? `${formatBytes(st.done ?? 0)} of ${formatBytes(st.total)} · ` : ""}{Math.floor(pct * 100)}%</span>}
-              </div>
-              {pct !== null ? <Progress value={pct} label={st.total ? `${formatBytes(st.done ?? 0)} of ${formatBytes(st.total)}` : `${Math.floor(pct * 100)}%`} />
-                : ACTIVE.includes(st.state) ? <Progress value={null} /> : null}
-              {st.note && <span className="hint">{st.note}</span>}
-            </div>
-            {st.state === "update" && updatesHere(g, epic)
-              ? <Button size="sm" icon="update" busy={busy === g.id} onClick={() => { setBusy(g.id); void updateGames([g]).finally(() => setBusy("")); }}>Update now</Button>
-              // nogames runs this one: there's no launcher to open for it
-              : (epicManages(g, epic) || g.actions.includes("update")) && !fix ? null
-                  : <Button size="sm" icon={fix ? "check" : "external"} onClick={() => void act(g, fix ? "verify" : st.state === "update" ? "update" : "launcher")}>
-                    {fix ? "Verify files" : `Open in ${g.launcher ?? "launcher"}`}
-                  </Button>}
-          </li>
-        );
-      })}
-    </ul>
+    <li className={`dl-row st-${st.state}`} onContextMenu={(e) => { e.preventDefault(); openMenu({ x: e.clientX, y: e.clientY }, gameMenu(g)); }}>
+      <button type="button" className="dl-art" onClick={() => openGame(g)} title={`Open ${displayName(g)}`}><GameArt g={g} kind="header" /></button>
+      <div className="dl-main">
+        <div className="dl-top">
+          <span className="dl-t">{displayName(g)}</span>
+          <span className="dl-s">{sourceName(g.source)}</span>
+          {n && <span className="dl-n">{n}</span>}
+        </div>
+        {pct !== null && !pending ? <Progress value={pct} label={n} /> : working ? <Progress value={null} label={line} /> : null}
+        <span className="hint" role="status">{line}</span>
+      </div>
+      {here
+        ? <Button size="sm" icon="update" busy={pending} onClick={() => void updateGames([g])}>{pending ? "Updating" : "Update now"}</Button>
+        // nogames runs this one: there's no launcher to open for it
+        : ((epicManages(g, epic) || g.actions.includes("update")) && st.state !== "broken") || (!fix && !g.actions.includes("launcher")) ? null
+          : <Button size="sm" icon={fix ? "check" : "external"} busy={acting} onClick={() => void act(g, action)}
+            title={fix ? "Steam checks the files and downloads any that are missing or damaged" : `${g.launcher ?? "Its launcher"} opens on this game`}>
+            {fix ? "Verify files" : `Open in ${g.launcher ?? "launcher"}`}
+          </Button>}
+    </li>
   );
 }

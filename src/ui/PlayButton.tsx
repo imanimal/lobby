@@ -6,20 +6,36 @@
 // starts on the click itself; nothing waits for the show. While nogames starts it, the button says what it's doing
 // with a moving strip; while the game runs it reads Playing with the time so far.
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
-import { displayName, type Game } from "../lib/api";
-import { act, go, install, launching, play, useRunning } from "../lib/store";
+import { displayName, type Game, type Launching } from "../lib/api";
+import { act, go, install, launching, play, updater, useActing, useRunning } from "../lib/store";
+import { amountText, statusTitle, statusText } from "../lib/status";
 import { playButtonMenu } from "../screens/menus";
 import { defaultWay } from "../lib/games";
 import { menuHandler, openMenu } from "./ContextMenu";
 import { Button, IconButton } from "./kit";
 import { burst, spring } from "./fx";
 
-export function stepText(step: string | undefined, account?: string) {
-  if (step === "switch") return account ? `Signing in as ${account}` : "Switching Steam account";
-  if (step === "steam") return "Starting through Steam";
-  if (step === "epic") return "Signing in to Epic";
-  if (step === "update") return "Updating first, then it starts";
-  return "Starting";
+/** What starting a game is doing now (the backend's "launching" steps). `long` is a sentence that names the game and
+ *  who is at work, for the overlay and the button's tooltip; the short one fits on the button. */
+export function stepText(l: Pick<Launching, "step" | "account"> | null | undefined, g: Game, long = false) {
+  const name = displayName(g);
+  const launcher = g.launcher ?? "Its launcher";
+  const n = g.status ? amountText(g.status) : "";
+  switch (l?.step) {
+    case "switch": {
+      const who = l.account ?? "another account";
+      return long ? `Steam is signing in as ${who}. ${name} starts as soon as it's in.` : `Signing in as ${who}`;
+    }
+    case "steam": return long ? `Steam is starting ${name}.` : "Steam is starting it";
+    case "epic": return long ? `legendary is signing ${name} in to Epic and starting it.` : "legendary is starting it";
+    case "update": {
+      const what = g.status ? statusText(g) : `${updater(g)} is updating it.`;
+      return long ? `${name} needs an update first, and starts once it's done. ${what}${n ? ` ${n}.` : ""}` : `Updating first${n ? `, ${n.split(", ").pop()}` : ""}`;
+    }
+    case "launcher": return long ? `${launcher} is starting in the background. ${name} starts once it's up.` : `Starting ${g.launcher ?? "its launcher"}`;
+    case "retry": return long ? `${launcher} was stuck, so nogames restarted it and is trying again.` : `Restarted ${g.launcher ?? "its launcher"}, trying again`;
+    default: return long ? `nogames is starting ${name}.` : "Starting";
+  }
 }
 
 /** The press went through: the button springs back and the dots fly from where it was pressed (its icon, from the
@@ -53,35 +69,39 @@ export function PlayButton({ g, big, label, autoFocus }: { g: Game; big?: boolea
   const starting = l?.id === g.id;
   const way = defaultWay(g);
   const status = g.status?.state;
+  const opening = useActing(g.id, "launcher");
   if (!g.installed) {
     const busy = status === "downloading" || status === "installing" || status === "queued";
     const can = g.actions.includes("install");
     const how = g.source === "epic" ? "Install through legendary, with no Epic launcher" : "Install through Steam (it signs in to an account that owns it first)";
+    const pct = g.status ? amountText(g.status).split(", ").pop() : "";
     return (
       <div className={`play${big ? " play-big" : ""}${busy ? " installing" : ""}`} onContextMenu={menuHandler(() => playButtonMenu(g))}>
         <Button className="play-btn" variant={can ? "primary" : "secondary"} size="lg" icon={busy ? "downloads" : "install"}
-          disabled={!can && !g.launcher}
-          title={busy ? (g.source === "epic" ? "Installing. Downloads shows how far it is" : "Installing. Open the launcher to see it") : status === "paused" ? "Picks the paused download up where it stopped" : can ? how : `Install it in ${g.launcher ?? "its launcher"}`}
+          disabled={!can && !g.launcher} busy={opening}
+          title={busy ? `${statusTitle(g)} Downloads shows the rest` : status === "paused" ? `${statusText(g)} Resume picks it up where it stopped` : can ? how : g.launcher ? `nogames can't install it, so this opens ${g.launcher}` : "nogames can't install it, and it has no launcher to open"}
           onClick={(e) => {
-            if (busy && g.source === "epic") return go({ view: "downloads" });
+            if (busy) return go({ view: "downloads" });
             if (can) install(g);
             else void act(g, "launcher");
-            if (can && !busy) fired(e, { tone: "soft", n: 12 });
+            if (can) fired(e, { tone: "soft", n: 12 });
           }}>
-          {busy ? "Installing" : g.status?.state === "paused" ? "Resume" : "Install"}
+          {busy ? (status === "queued" ? `Next in ${updater(g)}` : `Installing${pct ? ` ${pct}` : ""}`) : status === "paused" ? "Resume" : "Install"}
         </Button>
       </div>
     );
   }
+  const title = run ? `${displayName(g)} is running` : starting ? stepText(l, g, true)
+    : `Play ${displayName(g)}${way.id ? `: ${way.label}` : ""}${g.status ? `. ${statusText(g)}` : ""}`;
   return (
     <div className={`play${big ? " play-big" : ""}${run ? " running" : ""}${starting ? " starting" : ""}`} onContextMenu={menuHandler(() => playButtonMenu(g))}>
       <Button className="play-btn" variant="primary" size="lg" icon={run ? "zap" : "play"} busy={starting} autoFocus={autoFocus}
-        title={run ? `${displayName(g)} is running` : starting ? stepText(l?.step, l?.account) : `Play ${displayName(g)}${way.id ? `: ${way.label}` : ""}`}
+        title={title}
         onClick={(e) => {
           void play(g);
           if (!run) fired(e, { n: big ? 22 : 16, reach: big ? 84 : 64 });
         }}>
-        {starting ? stepText(l?.step, l?.account) : run ? <>Playing <Elapsed since={live.since} /></> : label ?? "Play"}
+        {starting ? stepText(l, g) : run ? <>Playing <Elapsed since={live.since} /></> : label ?? "Play"}
         {!run && !starting && way.tag && <span className="play-via">{way.tag}</span>}
         {starting && <span className="play-sweep" aria-hidden="true" />}
       </Button>

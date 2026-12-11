@@ -41,10 +41,6 @@ export function recentGames(games: Game[], n: number, live: ReadonlyArray<{ id: 
 
 export const hours = (mins: number | null | undefined) => (!mins ? "" : mins < 60 ? `${mins} min` : `${(mins / 60).toFixed(mins < 600 ? 1 : 0)} h`);
 
-export const STATE_TEXT: Record<string, string> = {
-  downloading: "Downloading", installing: "Installing", update: "Update", queued: "Queued", paused: "Paused", verifying: "Verifying", uninstalling: "Uninstalling", broken: "Needs repair",
-};
-
 // ── groups: versions of one game (Minecraft instances) show as one card that opens a page with each of them ──
 
 export interface GameGroup { key: string; name: string; games: Game[] }

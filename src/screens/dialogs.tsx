@@ -1,8 +1,8 @@
 // Dialogs opened from anywhere (a card's menu, the game page, the sidebar): one at a time, drawn by <DialogHost />.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { open as pickFile } from "@tauri-apps/plugin-dialog";
-import { api, artUrl, displayName, errorText, type Candidate, type EpicInstallInfo, type Game, type SteamAccount, type SteamGuard } from "../lib/api";
-import { cell, installing, library, play, setUser, steamGuard } from "../lib/store";
+import { api, artUrl, displayName, type Candidate, type EpicInstallInfo, type Game, type SteamAccount, type SteamGuard } from "../lib/api";
+import { act, cell, fail, installing, library, play, setUser, steamGuard } from "../lib/store";
 import { defaultWay, playWays } from "../lib/games";
 import { Button, Checkbox, Confirm, Dialog, Empty, Row, Segmented, Select, Spinner, TextField, formatBytes, useBusy } from "../ui/kit";
 import { Icon } from "../ui/Icon";
@@ -19,7 +19,10 @@ export function DialogHost() {
 export function askRemove(g: Game) {
   shown.set(
     <Confirm title={`Remove ${displayName(g)}?`} danger yes="Remove" onClose={closeDialog}
-      onYes={async () => { try { await api.removeGame(g.id); } catch (e) { toast(errorText(e), true); } }}>
+      onYes={async () => {
+        try { await api.removeGame(g.id); toast(`${displayName(g)} is off the list. Add games brings it back.`, "info"); }
+        catch (e) { fail(`${displayName(g)} is still on the list.`, e); }
+      }}>
       <p>It comes off the list. The game itself stays where it is, and Look for games again won't bring it back.</p>
     </Confirm>,
   );
@@ -34,7 +37,7 @@ export function askUninstall(g: Game) {
     : <p>legendary deletes its files from <span className="mono">{g.installDir ?? "its folder"}</span>.{frees} You can install it again from its page.</p>;
   shown.set(
     <Confirm title={`Uninstall ${displayName(g)}?`} danger yes="Uninstall" onClose={closeDialog}
-      onYes={async () => { try { await api.action(g.id, "uninstall"); } catch (e) { toast(errorText(e), true); } }}>
+      onYes={async () => { await act(g, "uninstall"); }}>
       {what}
     </Confirm>,
   );
@@ -60,16 +63,17 @@ function PasswordDialog({ a }: { a: SteamAccount }) {
       const said = await api.steamPasswordSave(a.id64, pw);
       toast(said, "info");
       if (!gone.current) closeDialog();
-    } catch (e) { toast(errorText(e), true); }
+    } catch (e) { if (!gone.current) fail(`nogames didn't save the password for ${a.persona}.`, e, "Check it and try again."); }
   });
   return (
     <Dialog title={`Password for ${a.persona}`} icon="key" onClose={cancel} size="sm" footer={<>
       <Button variant="ghost" onClick={cancel}>Cancel</Button>
-      <Button variant="primary" busy={busy} disabled={!pw} onClick={() => void save()}>Save</Button>
+      <Button variant="primary" busy={busy} disabled={!pw} onClick={() => void save()}>{busy ? "Checking with Steam" : "Save"}</Button>
     </>}>
       <form className="stack" onSubmit={(e) => { e.preventDefault(); if (pw && !busy) void save(); }}>
         <p>nogames checks it with Steam and keeps it in Windows Credential Manager. After Steam signs {a.accountName} out, nogames signs it back in with this, and you don't type anything.</p>
         <TextField type="password" value={pw} onChange={setPw} placeholder={`Steam password for ${a.accountName}`} autoFocus disabled={busy} />
+        {busy && <p className="hint" role="status">Steam is checking the password. If Steam Guard wants a code, it asks next. Cancel stops the check.</p>}
       </form>
     </Dialog>
   );
@@ -103,7 +107,7 @@ function SteamGuardDialog() {
   const send = () => {
     if (!code.trim() || sent) return;
     setSent(true);
-    void api.steamGuardCode(code.trim()).catch((e) => { setSent(false); toast(errorText(e), true); });
+    void api.steamGuardCode(code.trim()).catch((e) => { setSent(false); fail("Steam didn't get the code.", e); });
   };
   return (
     <Dialog title={`Steam Guard for ${g.persona}`} icon="shield" onClose={cancel} size="sm" footer={<>
@@ -114,6 +118,7 @@ function SteamGuardDialog() {
         <p>{guardText(g)}</p>
         {g.wrong && <p className="hint">That code didn't work. Check it and try again.</p>}
         {typed && <TextField value={code} onChange={setCode} placeholder="Code" mono autoFocus />}
+        {sent && <p className="hint" role="status">Steam is checking the code.</p>}
       </form>
     </Dialog>
   );
@@ -131,13 +136,24 @@ function ArtDialog({ id }: { id: string }) {
   const [kind, setKind] = useState<(typeof KINDS)[number]["value"]>("cover");
   const [url, setUrl] = useState("");
   const [busy, run] = useBusy();
+  // which button started the job, so that one spins
+  const [doing, setDoing] = useState("");
   if (!g) return null;
-  const set = (from: string) => run(async () => {
-    try { await api.setArt(g.id, kind, from); setUrl(""); } catch (e) { toast(errorText(e), true); }
+  const job = (which: string, f: () => Promise<void>) => { setDoing(which); return run(f).finally(() => setDoing("")); };
+  const word = KINDS.find((k) => k.value === kind)!.label.toLowerCase();
+  const set = (from: string, which: string) => job(which, async () => {
+    try { await api.setArt(g.id, kind, from); setUrl(""); toast(`The new ${word} is on.`, "info"); }
+    catch (e) { fail(`nogames couldn't use that picture as the ${word}.`, e, "Try a PNG, JPG, or WebP file, or another address."); }
+  });
+  const reset = (all: boolean) => job(all ? "all" : "one", async () => {
+    try {
+      await api.resetArt(g.id, all ? undefined : kind);
+      toast(all ? `nogames is looking for every picture for ${displayName(g)} again. They show up as they arrive.` : `Back to the ${word} nogames found.`, "info");
+    } catch (e) { fail(all ? "nogames couldn't look for the pictures again." : `The ${word} didn't change back.`, e); }
   });
   const fromFile = async () => {
     const f = await pickFile({ multiple: false, filters: [{ name: "Pictures", extensions: ["png", "jpg", "jpeg", "webp", "gif"] }] });
-    if (typeof f === "string") await set(f);
+    if (typeof f === "string") await set(f, "file");
   };
   const info = KINDS.find((k) => k.value === kind)!;
   const custom = !!g.user.art[kind];
@@ -150,16 +166,16 @@ function ArtDialog({ id }: { id: string }) {
         </div>
         <p className="hint">{info.hint}. {custom ? "This one is yours." : "nogames found this one by itself."}</p>
         <div className="art-edit-row">
-          <Button icon="folder" busy={busy} onClick={() => void fromFile()}>Pick a file</Button>
-          <form className="art-edit-url" onSubmit={(e) => { e.preventDefault(); if (url.trim()) void set(url.trim()); }}>
+          <Button icon="folder" busy={doing === "file"} disabled={busy} onClick={() => void fromFile()}>Pick a file</Button>
+          <form className="art-edit-url" onSubmit={(e) => { e.preventDefault(); if (url.trim()) void set(url.trim(), "url"); }}>
             <TextField value={url} onChange={setUrl} placeholder="Or paste a picture's web address" />
-            <Button type="submit" disabled={!url.trim() || busy}>Use</Button>
+            <Button type="submit" busy={doing === "url"} disabled={!url.trim() || busy} title={url.trim() ? undefined : "Paste a picture's address first"}>{doing === "url" ? "Downloading it" : "Use"}</Button>
           </form>
         </div>
         <div className="art-edit-row">
-          <Button variant="ghost" icon="undo" disabled={!custom || busy} onClick={() => void run(() => api.resetArt(g.id, kind))}
-            title="Goes back to the picture nogames finds by itself">Use the one it found</Button>
-          <Button variant="ghost" icon="refresh" disabled={busy} onClick={() => void run(() => api.resetArt(g.id))}
+          <Button variant="ghost" icon="undo" busy={doing === "one"} disabled={!custom || busy} onClick={() => void reset(false)}
+            title={custom ? "Goes back to the picture nogames finds by itself" : "This one is already the picture nogames found"}>Use the one it found</Button>
+          <Button variant="ghost" icon="refresh" busy={doing === "all"} disabled={busy} onClick={() => void reset(true)}
             title="Forgets every picture for this game, yours too, and looks for them again">Look for all of them again</Button>
         </div>
       </div>
@@ -228,7 +244,8 @@ function AddGamesDialog() {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, run] = useBusy();
   useEffect(() => {
-    void api.candidates().then((c) => { setList(c); setPicked(new Set(c.filter((x) => x.suggested).map((x) => x.id))); }).catch((e) => toast(errorText(e), true));
+    void api.candidates().then((c) => { setList(c); setPicked(new Set(c.filter((x) => x.suggested).map((x) => x.id))); })
+      .catch((e) => { setList([]); fail("nogames couldn't read your shortcuts.", e, "You can still add a program by hand."); });
   }, []);
   const groups = useMemo(() => {
     const m = new Map<string, Candidate[]>();
@@ -239,18 +256,24 @@ function AddGamesDialog() {
   const browse = async () => {
     const f = await pickFile({ multiple: false, filters: [{ name: "Programs and shortcuts", extensions: ["exe", "lnk", "url", "bat", "cmd"] }] });
     if (typeof f !== "string") return;
-    try { await api.addGame(f); toast("Added. It's in the library now.", "info"); closeDialog(); } catch (e) { toast(errorText(e), true); }
+    const name = f.split(/[\\/]/).pop()!.replace(/\.[^.]+$/, "");
+    try { await api.addGame(f); toast(`Added ${name}. It's in the library now.`, "info"); closeDialog(); } catch (e) { fail(`${name} wasn't added.`, e); }
   };
   const save = () => run(async () => {
     const ids = [...picked];
     const skip = (list ?? []).filter((c) => !picked.has(c.id)).map((c) => c.id);
-    try { await api.addCandidates(ids, skip); closeDialog(); if (ids.length) toast(`Added ${ids.length} to the library.`, "info"); } catch (e) { toast(errorText(e), true); }
+    try {
+      await api.addCandidates(ids, skip);
+      closeDialog();
+      if (ids.length) toast(`Added ${ids.length} to the library. They show up once nogames has read them.`, "info");
+      else if (skip.length) toast(`Nothing added. nogames won't offer ${skip.length === 1 ? "that one" : `those ${skip.length}`} again.`, "info");
+    } catch (e) { fail("Nothing was added.", e); }
   });
   return (
     <Dialog title="Add games" icon="plus" onClose={closeDialog} size="lg" footer={<>
       <Button variant="ghost" icon="folder" onClick={() => void browse()} className="me-auto">Add a program by hand</Button>
       <Button variant="ghost" onClick={closeDialog}>Cancel</Button>
-      <Button variant="primary" busy={busy} disabled={!list} onClick={() => void save()}>{picked.size ? `Add ${picked.size}` : "Save"}</Button>
+      <Button variant="primary" busy={busy} disabled={!list} title={list ? undefined : "Still reading your shortcuts"} onClick={() => void save()}>{picked.size ? `Add ${picked.size}` : "Save"}</Button>
     </>}>
       {list === null ? <div className="center-wait"><Spinner /> Reading your desktop, Start menu, and game folders</div>
         : list.length === 0 ? <Empty icon="check" title="Nothing new">Every game shortcut nogames found is in the library. Add a program by hand, or add a folder of games in Settings.</Empty>
@@ -301,13 +324,14 @@ function EpicInstallDialog({ id }: { id: string }) {
   const lib = library.use();
   const g = lib?.games.find((x) => x.id === id);
   const [info, setInfo] = useState<EpicInstallInfo | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   const [dir, setDir] = useState("");
   const [free, setFree] = useState<number | null>(null);
   const [busy, run] = useBusy();
   const close = () => installing.set(null);
   useEffect(() => {
-    void api.epicInstallInfo(id).then((i) => { setInfo(i); setDir((d) => d || i.dir); }).catch((e) => setFailed(errorText(e)));
+    // without Epic's answer it still installs, into the usual folder unless you pick one
+    void api.epicInstallInfo(id).then((i) => { setInfo(i); setDir((d) => d || i.dir); }).catch(() => setFailed(true));
   }, [id]);
   useEffect(() => {
     if (!dir) return;
@@ -322,22 +346,23 @@ function EpicInstallDialog({ id }: { id: string }) {
   };
   const short = info?.disk != null && free != null && info.disk > free;
   const start = () => run(async () => {
-    try { toast(await api.epicInstall(id, dir), "info"); close(); } catch (e) { toast(errorText(e), true); }
+    try { toast(await api.epicInstall(id, dir), "info"); close(); } catch (e) { fail(`legendary didn't start installing ${displayName(g)}.`, e); }
   });
-  const size = failed ? `Epic didn't say how big it is: ${failed}`
+  const size = failed ? `Epic didn't say how big it is. Pick a folder on a drive with room and it installs all the same.`
     : !info ? null
     : info.download != null && info.disk != null ? `It downloads ${formatBytes(info.download)} and takes ${formatBytes(info.disk)} once installed.`
     : "Epic didn't say how big it is.";
   return (
     <Dialog title={`Install ${displayName(g)}`} icon="install" onClose={close} size="sm" footer={<>
       <Button variant="ghost" onClick={close}>Cancel</Button>
-      <Button variant="primary" icon="install" busy={busy} disabled={!dir || short} onClick={() => void start()} autoFocus>Install</Button>
+      <Button variant="primary" icon="install" busy={busy} disabled={!dir || short} onClick={() => void start()} autoFocus
+        title={short ? "Not enough room in that folder. Pick another drive" : !dir ? "Pick a folder first" : undefined}>{busy ? "Handing it to legendary" : "Install"}</Button>
     </>}>
       <div className="stack">
         <p>{size ?? <><Spinner /> Asking Epic how big it is</>}</p>
         <Row label="Folder" hint={free == null ? undefined : short ? `Only ${formatBytes(free)} free there. Pick another drive.` : `${formatBytes(free)} free there. The game gets a folder of its own inside.`}>
           <span className="pick-dir">
-            <span className="mono" title={dir}>{dir || "Waiting for Epic"}</span>
+            <span className="mono" title={dir}>{dir || (failed ? "Pick a folder" : "Asking Epic")}</span>
             <Button size="sm" icon="folder" onClick={() => void pick()}>Change</Button>
           </span>
         </Row>

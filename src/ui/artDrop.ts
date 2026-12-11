@@ -2,8 +2,8 @@
 // the cover, or on a game page's banner or logo to change those. With the pointer on any of them, Ctrl+V does the
 // same with a copied picture or its address. Undo goes back to the art Lobby found.
 import { useEffect, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { api, displayName, errorText, type Game } from "../lib/api";
-import { gameById } from "../lib/store";
+import { api, displayName, type Game } from "../lib/api";
+import { fail, gameById } from "../lib/store";
 import { toast } from "./toast";
 
 export type ArtKind = "cover" | "hero" | "logo" | "icon";
@@ -18,7 +18,7 @@ export async function setArtFrom(g: Game, kind: ArtKind, from: string) {
     await api.setArt(g.id, kind, from);
     toast(`New ${WORD[kind]} for ${displayName(g)}.`, "info", lobbys ? { label: "Undo", run: () => api.resetArt(g.id, kind) } : undefined);
   } catch (e) {
-    toast(errorText(e), true);
+    fail(`nogames couldn't use that picture as ${displayName(g)}'s ${WORD[kind]}.`, e, "Try a PNG, JPG, or WebP file.");
   }
 }
 

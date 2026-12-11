@@ -47,12 +47,14 @@ export function Fill({ value, tone }: { value: number | null | undefined; tone?:
   );
 }
 
-/** An icon-only button. `label` is its tooltip and accessible name. `progress` (0..1) fills it while its job runs. */
-export function IconButton({ icon, label, variant = "ghost", size = "md", on, progress, className, type = "button", ...rest }:
-  ButtonHTMLAttributes<HTMLButtonElement> & { icon: IconName; label: string; variant?: ButtonVariant; size?: Size; on?: boolean; progress?: number | null }) {
+/** An icon-only button. `label` is its tooltip and accessible name. `progress` (0..1) fills it while its job runs;
+ *  `busy` swaps the icon for a spinner and holds it until the job ends, like Button's. */
+export function IconButton({ icon, label, variant = "ghost", size = "md", on, progress, busy, className, disabled, type = "button", ...rest }:
+  ButtonHTMLAttributes<HTMLButtonElement> & { icon: IconName; label: string; variant?: ButtonVariant; size?: Size; on?: boolean; progress?: number | null; busy?: boolean }) {
   return (
-    <button type={type} className={cx("ibtn", `btn-${variant}`, `btn-${size}`, on && "on", className)} aria-label={label} title={label} aria-pressed={on} {...rest}>
-      <Icon name={icon} />
+    <button type={type} className={cx("ibtn", `btn-${variant}`, `btn-${size}`, on && "on", busy && "busy", className)} aria-label={label} title={label} aria-pressed={on}
+      disabled={disabled || busy} aria-busy={busy || undefined} {...rest}>
+      {busy ? <Spinner /> : <Icon name={icon} />}
       <Fill value={progress} />
     </button>
   );

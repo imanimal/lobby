@@ -7,12 +7,13 @@ import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, t
 import { artUrl, displayName, sourceName, type Game, type Settings } from "../lib/api";
 import { LazyImg } from "../ui/LazyImg";
 import { cell, launching, library, play, pref, saveSettings, useLibrary, useRunning, useSettings } from "../lib/store";
-import { folded, hours, isGroup, recentGames, STATE_TEXT, type GameGroup } from "../lib/games";
+import { folded, hours, isGroup, recentGames, type GameGroup } from "../lib/games";
+import { shortStatus, statusText } from "../lib/status";
 import { search, type Hit } from "../lib/search";
 import { Button, Empty, Select, Skeleton, timeAgo } from "../ui/kit";
 import { Icon } from "../ui/Icon";
 import { DropNote, GameArt, nameHue } from "../ui/GameArt";
-import { fired, PlayButton } from "../ui/PlayButton";
+import { fired, PlayButton, stepText } from "../ui/PlayButton";
 import { menuHandler, openMenu, type MenuEntry } from "../ui/ContextMenu";
 import { featured } from "../ui/Stage";
 import { useArtDrop } from "../ui/artDrop";
@@ -346,18 +347,20 @@ const hitWhy = (h: Hit) => (h.why && h.why !== "Hidden" ? h.why : undefined);
 export const Card = memo(function Card({ g, i, why }: { g: Game; i: number; why?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const run = useRunning().some((r) => r.id === g.id);
-  const starting = launching.use()?.id === g.id;
+  const l = launching.use();
+  const starting = l?.id === g.id ? l : null;
   const drop = useArtDrop(g, "cover");
   useTilt(ref);
   const st = g.status;
   const pct = st?.total ? Math.min(1, (st.done ?? 0) / st.total) : null;
-  const sub = run ? "Playing" : !g.installed ? (st && STATE_TEXT[st.state]) || "Not installed" : st && STATE_TEXT[st.state] ? STATE_TEXT[st.state] : why ?? (g.lastPlayed ? timeAgo(g.lastPlayed) : sourceName(g.source));
+  const said = shortStatus(g);
+  const sub = run ? "Playing" : starting ? stepText(starting, g) : !g.installed ? said || "Not installed" : said ? said : why ?? (g.lastPlayed ? timeAgo(g.lastPlayed) : sourceName(g.source));
   const hid = g.user.hidden;
   return (
     <div role="listitem" ref={ref} data-id={g.id} style={{ "--i": i } as CSSProperties} {...drop.props}
       className={`gcard${g.installed ? "" : " off"}${hid ? " hid" : ""}${run ? " running" : ""}${starting ? " starting" : ""}${drop.over ? " drop-on" : ""}`}
       onPointerEnter={() => { drop.props.onPointerEnter(); hoverOn(g.id); }} onPointerLeave={(e) => { drop.props.onPointerLeave(e); hoverOff(); }}>
-      <button type="button" className="card-b" title={`${displayName(g)}${g.installed ? "" : " (not installed)"}${hid ? " (hidden from the library)" : ""}. Enter or double-click plays`}
+      <button type="button" className="card-b" title={`${displayName(g)}${g.installed ? "" : " (not installed)"}${hid ? " (hidden from the library)" : ""}. ${starting ? `${stepText(starting, g, true)} ` : st ? `${statusText(g)} ` : ""}Enter or double-click plays`}
         onClick={(e) => { armPlay(g, e); openGame(g, e.currentTarget.querySelector(".card-art")); }} onContextMenu={menuAt(g)}
         onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void play(g); } }}>
         <span className="card-cover">
@@ -375,7 +378,7 @@ export const Card = memo(function Card({ g, i, why }: { g: Game; i: number; why?
         </span>
         <span className="card-name">
           <span className="card-t">{displayName(g)}</span>
-          <span className={`card-s${st && STATE_TEXT[st.state] ? ` st-${st.state}` : ""}`}>{sub}</span>
+          <span className={`card-s${said ? ` st-${st!.state}` : ""}`}>{sub}</span>
         </span>
       </button>
       {g.installed && !run && <CardPlay g={g} />}

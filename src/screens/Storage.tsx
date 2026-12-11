@@ -2,8 +2,8 @@
 // every installed game in one list with room for its whole name, sorted by size, last played or name. A row's "…"
 // button opens the same menu as right-click. Launcher data that can't be cleared (Workshop items) sits folded at the end.
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { api, displayName, errorText, sourceName, type Game, type Storage as StorageData } from "../lib/api";
-import { useLibrary } from "../lib/store";
+import { api, displayName, sourceName, type Game, type Storage as StorageData } from "../lib/api";
+import { fail, useLibrary } from "../lib/store";
 import { openGame } from "../ui/transition";
 import { Button, Checkbox, Chip, Confirm, IconButton, Spinner, formatBytes, timeAgo } from "../ui/kit";
 import { GameArt } from "../ui/GameArt";
@@ -21,6 +21,7 @@ const BY: Record<Sort, (a: Game, b: Game) => number> = {
   name: (a, b) => displayName(a).localeCompare(displayName(b)),
 };
 const letter = (root: string) => root.replace("\\", "");
+const openFolder = (path: string) => void api.openPath(path).then(() => toast("Opened the folder.", "info"), (e) => fail("That folder didn't open.", e));
 
 export function Storage() {
   const lib = useLibrary();
@@ -31,9 +32,14 @@ export function Storage() {
   // caches start ticked; this holds the ones unticked
   const [skip, setSkip] = useState<Set<string>>(new Set());
   const [ask, setAsk] = useState(false);
-  const load = async () => {
+  /** `asked`: the user pressed Measure again, so the end gets a toast even when no number moved. */
+  const load = async (asked = false) => {
     setBusy(true);
-    try { cached = await api.storage(); setData(cached); } catch (e) { toast(errorText(e), true); }
+    try {
+      cached = await api.storage();
+      setData(cached);
+      if (asked) toast("Measured every drive and cache again. The sizes below are current.", "info");
+    } catch (e) { fail(cached ? "nogames couldn't measure the drives again, so these sizes are from before." : "nogames couldn't measure the drives.", e); }
     setBusy(false);
   };
   useEffect(() => { void load(); }, []);
@@ -50,18 +56,23 @@ export function Storage() {
 
   const clear = async () => {
     let freed = 0;
+    const failed: string[] = [];
     for (const e of picked) {
-      try { freed += await api.clearStorage(e.path); } catch (x) { toast(`${e.label}: ${errorText(x)}`, true); }
+      setClearing(e.label);
+      try { freed += await api.clearStorage(e.path); } catch (x) { failed.push(e.label); fail(`${e.label} wasn't cleared.`, x, "A launcher may be using it. Close it and try again."); }
     }
-    if (freed) toast(`Freed ${formatBytes(freed)}.`, "info");
+    setClearing("");
+    if (freed) toast(`Freed ${formatBytes(freed)}.${failed.length ? ` ${failed.length} of them stayed, as the other message says.` : ""}`, "info");
+    else if (!failed.length) toast("Those caches were already empty, so nothing was freed.", "info");
     await load();
   };
+  const [clearing, setClearing] = useState("");
 
   return (
     <div className="page storage">
       <div className="page-sub page-sub-row">
         <p>Where your games sit and what they take.</p>
-        <Button icon="refresh" busy={busy} onClick={() => void load()}>{busy ? "Measuring" : "Measure again"}</Button>
+        <Button icon="refresh" busy={busy} onClick={() => void load(true)}>{busy ? "Measuring drives" : "Measure again"}</Button>
       </div>
       {!data ? <div className="center-wait"><Spinner /> Measuring drives, game folders, and caches</div> : (
         <>
@@ -93,7 +104,8 @@ export function Storage() {
             <section className="st-sec st-free">
               <header className="st-h">
                 <h3>Free up space</h3>
-                <Button variant="primary" icon="trash" disabled={!picked.length} onClick={() => setAsk(true)}>Clear {formatBytes(pickedBytes)}</Button>
+                <Button variant="primary" icon="trash" disabled={!picked.length} onClick={() => setAsk(true)}
+                  title={picked.length ? undefined : "Tick a cache below first"}>Clear {formatBytes(pickedBytes)}</Button>
               </header>
               <p className="st-note">Caches the launchers build again when they need them.</p>
               <ul className="st-xd">
@@ -102,7 +114,7 @@ export function Storage() {
                     <Checkbox checked={!skip.has(e.id)} label={<span className="xd-t" title={e.path}>{e.label}</span>}
                       onChange={(v) => setSkip((s) => { const n = new Set(s); if (v) n.delete(e.id); else n.add(e.id); return n; })} />
                     <span className="xd-n">{formatBytes(e.bytes)}</span>
-                    <IconButton size="sm" icon="folder" label="Open the folder" onClick={() => void api.openPath(e.path)} />
+                    <IconButton size="sm" icon="folder" label="Open the folder" onClick={() => openFolder(e.path)} />
                   </li>
                 ))}
               </ul>
@@ -143,7 +155,7 @@ export function Storage() {
                   <li key={e.id} className="xd-row">
                     <span className="xd-t" title={e.path}>{e.group}: {e.label}</span>
                     <span className="xd-n">{formatBytes(e.bytes)}</span>
-                    <IconButton size="sm" icon="folder" label="Open the folder" onClick={() => void api.openPath(e.path)} />
+                    <IconButton size="sm" icon="folder" label="Open the folder" onClick={() => openFolder(e.path)} />
                   </li>
                 ))}
               </ul>
@@ -154,6 +166,7 @@ export function Storage() {
       {ask && (
         <Confirm title={`Clear ${formatBytes(pickedBytes)}?`} yes={`Clear ${formatBytes(pickedBytes)}`} danger onClose={() => setAsk(false)} onYes={clear}>
           <p>Empties {picked.map((e) => e.label).join(", ")}. The files are deleted, not moved to the Recycle Bin. The launchers build them again when they need them, which can make the next start of a game slower.</p>
+          {clearing && <p className="hint" role="status">Deleting {clearing}.</p>}
         </Confirm>
       )}
     </div>

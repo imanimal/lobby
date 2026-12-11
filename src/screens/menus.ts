@@ -1,8 +1,8 @@
 // The menus a game has wherever it shows (a card, the sidebar, the title bar, the game's page), the ways to start it,
 // and the menus of the other things that show in more than one place (a group of versions, a Steam account, a page).
 import type { MenuEntry, MenuItem } from "../ui/ContextMenu";
-import { api, artUrl, displayName, errorText, LEGENDARY_URL, openUrl, type EpicAccount, type Extra, type Game, type Link, type SteamAccount } from "../lib/api";
-import { act, go, install, library, play, rescan, setUser, stopSwitch, switchSteam, switching } from "../lib/store";
+import { api, artUrl, displayName, LEGENDARY_URL, openUrl, type EpicAccount, type Extra, type Game, type Link, type SteamAccount } from "../lib/api";
+import { act, fail, go, install, library, play, rescan, rescanning, setUser, stopSwitch, switchSteam, switching } from "../lib/store";
 import { openGame } from "../ui/transition";
 import { cheer } from "../ui/fx";
 import { defaultWay, playWays, type GameGroup } from "../lib/games";
@@ -146,7 +146,7 @@ async function forgetSignIn(a: SteamAccount) {
   try {
     await api.steamSignInForget(a.id64);
     toast(`nogames forgot the ${a.saved === "password" ? "password" : "sign-in"} for ${a.persona}.`, "info");
-  } catch (e) { toast(errorText(e), true); }
+  } catch (e) { fail(`nogames still has the ${a.saved === "password" ? "password" : "sign-in"} for ${a.persona}.`, e); }
 }
 
 /** A saved Steam account: sign Steam in to it, the password and sign-in nogames keeps for it, its profile, and its
@@ -172,7 +172,9 @@ export function accountMenu(a: SteamAccount): MenuEntry[] {
     a.saved === "off" && {
       label: "Keep its sign-in in nogames", icon: "lock",
       title: "nogames copies Steam's sign-in for this account again, so it can sign Steam back in later",
-      onClick: () => void api.steamSignInKeep(a.id64).catch((e) => toast(errorText(e), true)),
+      onClick: () => void api.steamSignInKeep(a.id64).then(
+        () => toast(`nogames keeps the sign-in for ${a.persona} again.`, "info"),
+        (e) => fail(`nogames couldn't keep the sign-in for ${a.persona}.`, e)),
     },
     "-",
     { label: "Steam profile", icon: "web", onClick: () => void openUrl(`https://steamcommunity.com/profiles/${a.id64}`) },
@@ -186,7 +188,7 @@ export function accountMenu(a: SteamAccount): MenuEntry[] {
  * `signOut` and `check` are the screen's own, so their busy state shows. */
 export function epicMenu(e: EpicAccount, signOut: () => void, check: () => void): MenuEntry[] {
   return [
-    { label: "Look for updates now", icon: "refresh", disabled: !!e.busy, onClick: check },
+    { label: "Look for updates now", icon: "refresh", disabled: !!e.busy, title: e.busy ? "legendary is busy with something else. Try again once it's done" : undefined, onClick: check },
     { label: "Open the Epic launcher", icon: "external", title: "To buy or install games", onClick: () => void openUrl("com.epicgames.launcher://store") },
     { label: "About legendary", icon: "web", title: LEGENDARY_URL, onClick: () => void openUrl(LEGENDARY_URL) },
     !!e.name && copyItem("Copy account name", e.name),
@@ -231,7 +233,7 @@ export function extraMenu(g: Game, id: string): MenuEntry[] {
   if (e.kind === "tool") {
     return [
       { label: toolLabel(e), icon: "tool", onClick: () => void act(g, `extra:${e.id}`) },
-      /[\\/]/.test(e.target) && { label: "Open its folder", icon: "folder", onClick: () => void api.openPath(e.target.replace(/[\\/][^\\/]*$/, "")).catch((x) => toast(errorText(x), true)) },
+      /[\\/]/.test(e.target) && { label: "Open its folder", icon: "folder", onClick: () => void api.openPath(e.target.replace(/[\\/][^\\/]*$/, "")).then(() => toast(`Opened ${e.label.replace(/^open /i, "")}'s folder.`, "info"), (x) => fail("That folder didn't open.", x)) },
       copyItem("Copy its path", e.target),
     ];
   }
@@ -252,5 +254,5 @@ const asDefault = (g: Game, id: string): MenuEntry[] => [
 export const libraryMenu = (): MenuEntry[] => [
   { label: "Every game", icon: "library", onClick: () => go("library") },
   { label: "Add games", icon: "plus", onClick: addGames },
-  { label: "Look for games again", icon: "refresh", onClick: () => void rescan() },
+  { label: rescanning.get() ? "Looking for games now" : "Look for games again", icon: "refresh", disabled: rescanning.get(), onClick: () => void rescan() },
 ];
