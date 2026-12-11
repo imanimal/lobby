@@ -10,10 +10,12 @@ export function playWays(g: Game): PlayWay[] {
   const choices = g.extras.filter((e) => e.kind === "launch");
   const extras = g.extras.filter((e) => e.kind === "play");
   const modded = !!g.gachamod || extras.length > 0;
+  // a game with several builds in its folder (PC and VR): the one its own shortcut starts
+  const own = g.extras.find((e) => e.kind === "self");
   return [
     choices.length
       ? { id: "", label: "Let Steam pick", tag: "", title: "Steam starts the one you chose there, or asks which" }
-      : { id: "", label: modded ? "Without mods" : "The usual way", tag: "" },
+      : { id: "", label: own?.label ?? (modded ? "Without mods" : "The usual way"), tag: own?.tag ?? "", title: own?.target },
     ...choices.map((e) => ({
       id: e.id, label: e.label, tag: e.tag || "Other",
       title: e.tag === "VR" ? "Steam starts its VR mode, with only the launch options set in Steam" : `Starts ${`${e.target} ${e.args}`.trim()} from the game's folder, with Steam signed in`,
@@ -23,6 +25,7 @@ export function playWays(g: Game): PlayWay[] {
       id: e.id, label: e.label, title: `${e.target} ${e.args}`.trim(),
       tag: e.tag || (e.id.startsWith("loader:") ? "Loader" : "Other"),
     })),
+    ...(own ? [{ id: "ask", label: "Ask each time", tag: "Asks", title: "Play asks which one to start, as Steam does for a game with a VR mode" }] : []),
   ];
 }
 

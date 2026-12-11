@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { open as pickFile } from "@tauri-apps/plugin-dialog";
 import { api, artUrl, displayName, type Candidate, type EpicInstallInfo, type Game, type SteamAccount, type SteamGuard } from "../lib/api";
-import { act, cell, fail, installing, library, play, setUser, steamGuard } from "../lib/store";
+import { act, cell, choosing, fail, installing, library, play, setUser, steamGuard } from "../lib/store";
 import { defaultWay, playWays } from "../lib/games";
 import { Button, Checkbox, Confirm, Dialog, Empty, Row, Segmented, Select, Spinner, TextField, formatBytes, useBusy } from "../ui/kit";
 import { Icon } from "../ui/Icon";
@@ -13,7 +13,8 @@ const shown = cell<ReactNode>(null);
 export const closeDialog = () => shown.set(null);
 export function DialogHost() {
   const epic = installing.use();
-  return <>{shown.use()}{epic && <EpicInstallDialog key={epic} id={epic} />}<SteamGuardDialog /></>;
+  const choose = choosing.use();
+  return <>{shown.use()}{epic && <EpicInstallDialog key={epic} id={epic} />}{choose && <ChooseWayDialog key={choose} id={choose} />}<SteamGuardDialog /></>;
 }
 
 export function askRemove(g: Game) {
@@ -315,6 +316,25 @@ export function Welcome({ onDone }: { onDone: () => void }) {
           <p className="hint">nogames stays in the tray and starts with Windows. Press Ctrl+Alt+G anywhere to bring it up. All of that can change in Settings.</p>
         </div>
       )}
+    </Dialog>
+  );
+}
+
+/** Play on a game with several builds (PC and VR) that is set to ask: one press picks and starts it. */
+function ChooseWayDialog({ id }: { id: string }) {
+  const g = library.use()?.games.find((x) => x.id === id);
+  const close = () => choosing.set(null);
+  if (!g) return null;
+  const ways = playWays(g).filter((w) => w.id !== "ask");
+  return (
+    <Dialog title={`Start ${displayName(g)} in`} icon="play" onClose={close} size="sm" footer={<Button variant="ghost" onClick={close}>Cancel</Button>}>
+      <div className="stack">
+        {ways.map((w, i) => (
+          <Button key={w.id} variant={i === 0 ? "primary" : "secondary"} size="lg" autoFocus={i === 0} title={w.title}
+            onClick={() => { close(); void play(g, { via: w.id || "plain" }); }}>{w.label}</Button>
+        ))}
+        <p className="hint">To stop being asked, open the arrow beside Play and pick one under "Play button starts".</p>
+      </div>
     </Dialog>
   );
 }

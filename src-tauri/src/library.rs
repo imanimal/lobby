@@ -332,6 +332,7 @@ impl App {
                 .steam_app
                 .and_then(|id| user.account.iter().chain(f.owners.iter()).filter_map(|a| scan.played.get(a).and_then(|m| m.get(&id))).map(|p| p.args.clone()).find(|a| !a.is_empty()))
                 .unwrap_or_default();
+            build_ways(&f, &mut extras, &mut user);
             loader_ways(&f, &loaders, gachamod, &mut extras, &mut user);
             if let Some(app) = f.steam_app {
                 for (_, exe) in sources::GAME_TOOLS.iter().filter(|(a, _)| *a == app) {
@@ -531,6 +532,36 @@ fn added_found(a: &Added, progs: &[Program], roots: &[String]) -> Found {
         }
     }
     f
+}
+
+/// A game whose folder holds several builds (a PC one and a VR one) gets each as a way to play, and asks which on
+/// Play until the user picks one, as Steam does for its launch choices. The programs beside them (the game's own
+/// settings program or sub-launcher) open from its menu. Steam games have Steam's own list, so they're left alone.
+fn build_ways(f: &Found, extras: &mut Vec<Extra>, user: &mut crate::model::GameUser) {
+    let (Some(dir), Some(exe)) = (f.dir.as_ref().filter(|_| f.installed && f.source != "steam"), f.exe.as_ref()) else { return };
+    let builds = sources::unity_builds(dir);
+    if builds.len() < 2 {
+        return;
+    }
+    let names = sources::build_names(&builds);
+    let same = |a: &Path, b: &Path| a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy());
+    // only when the game's own program is one of them: a launcher that starts something else isn't a build
+    if !builds.iter().any(|b| same(b, exe)) {
+        return;
+    }
+    for (b, (label, tag)) in builds.iter().zip(names) {
+        let id = format!("build:{}", b.file_stem().unwrap_or_default().to_string_lossy().to_lowercase());
+        // "self" names the way the game's own shortcut starts it; the others are more ways to play
+        let kind = if same(b, exe) { "self" } else { "play" };
+        extras.push(Extra { id, label, target: b.to_string_lossy().into(), args: String::new(), kind: kind.into(), tag });
+    }
+    for p in sources::side_programs(dir, &builds) {
+        let name = p.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+        extras.push(Extra { id: format!("tool:{}", name.to_lowercase()), label: format!("Open {name}"), target: p.to_string_lossy().into(), args: String::new(), kind: "tool".into(), ..Default::default() });
+    }
+    if !user.play_picked && user.play_default.is_empty() {
+        user.play_default = "ask".into();
+    }
 }
 
 /// The mod managers that manage a game become ways to play it, or programs to open for it. Until the user picks how

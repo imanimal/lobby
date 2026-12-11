@@ -855,6 +855,57 @@ const NEVER: &[&str] = &[
 const NEVER_TARGET: &[&str] = &["unins", "setup", "setting", "config", "crashreport", "crashhandler", "redist", "dxsetup", "updater"];
 
 /// Whether a shortcut's program only sets its game up (see NEVER_TARGET).
+/// The game's builds in its folder: a Unity game keeps a `<Name>_Data` folder beside each program that runs it, so a
+/// folder with several of those pairs has several ways to play (a PC build and a VR build, a studio).
+pub fn unity_builds(dir: &Path) -> Vec<PathBuf> {
+    let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
+    let mut out: Vec<PathBuf> = rd
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")))
+        .filter(|p| p.file_stem().is_some_and(|s| dir.join(format!("{}_Data", s.to_string_lossy())).is_dir()))
+        .collect();
+    out.sort();
+    out
+}
+
+/// The other programs beside a game's builds: its own settings program or sub-launcher, whatever it's called. Crash
+/// handlers, uninstallers, and installers of other things aren't worth a menu item.
+pub fn side_programs(dir: &Path, builds: &[PathBuf]) -> Vec<PathBuf> {
+    const NOT: &[&str] = &["crash", "unins", "redist", "dxsetup", "dxwebsetup", "installer", "setup_", "updater", "helper", "report"];
+    let Ok(rd) = std::fs::read_dir(dir) else { return Vec::new() };
+    let mut out: Vec<PathBuf> = rd
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe")) && !builds.contains(p))
+        .filter(|p| !NOT.iter().any(|n| file_lower(&p.to_string_lossy()).contains(n)))
+        .collect();
+    out.sort();
+    out
+}
+
+/// What to call each build, and its short name for the Play button. The shortest name the others start with is the
+/// game itself; what a longer one adds says what it is ("KoikatsuSunshine_VR" is the VR build), and with a VR build
+/// beside it the plain one is the PC build. A build with a name of its own (a studio) keeps it.
+pub fn build_names(builds: &[PathBuf]) -> Vec<(String, String)> {
+    let stems: Vec<String> = builds.iter().map(|b| b.file_stem().unwrap_or_default().to_string_lossy().into_owned()).collect();
+    let base = stems.iter().filter(|s| stems.iter().any(|o| o.len() > s.len() && o.to_lowercase().starts_with(&s.to_lowercase()))).min_by_key(|s| s.len()).cloned();
+    let vr = |s: &str| s.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|w| w == "vr") || s.to_lowercase().ends_with("vr");
+    let any_vr = stems.iter().any(|s| vr(s));
+    stems
+        .iter()
+        .map(|s| match &base {
+            Some(b) if s.eq_ignore_ascii_case(b) => if any_vr { ("PC mode".to_string(), "PC".to_string()) } else { ("The game".to_string(), String::new()) },
+            Some(b) if s.to_lowercase().starts_with(&b.to_lowercase()) => {
+                let more = s[b.len()..].trim_matches(|c: char| !c.is_alphanumeric()).to_string();
+                if vr(&more) { ("VR mode".to_string(), "VR".to_string()) } else { (format!("{more} build"), more) }
+            }
+            _ if vr(s) => ("VR mode".to_string(), "VR".to_string()),
+            _ => (s.clone(), s.clone()),
+        })
+        .collect()
+}
+
 pub fn setup_only(target: &str) -> bool {
     let f = file_lower(target);
     f.ends_with(".exe") && NEVER_TARGET.iter().any(|n| f.contains(n))
@@ -1064,3 +1115,18 @@ pub fn hash(s: &str) -> u64 {
 /// Tools that belong to a game, by Steam app id, when nothing in their settings says which game they're for: shown as
 /// "Open <tool>" on the game. Mod managers that keep a list of their games are in mods.rs.
 pub const GAME_TOOLS: &[(u32, &str)] = &[(620980, "bsmanager.exe"), (244210, "content manager.exe")];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builds_get_their_names() {
+        let p = |n: &str| PathBuf::from(format!("{n}.exe"));
+        let names = build_names(&[p("CharaStudio"), p("KoikatsuSunshine"), p("KoikatsuSunshine_VR")]);
+        assert_eq!(names, vec![("CharaStudio".to_string(), "CharaStudio".to_string()), ("PC mode".to_string(), "PC".to_string()), ("VR mode".to_string(), "VR".to_string())]);
+        // no VR build beside it: the plain one is just the game
+        let names = build_names(&[p("Game"), p("Game-DX12")]);
+        assert_eq!(names, vec![("The game".to_string(), String::new()), ("DX12 build".to_string(), "DX12".to_string())]);
+    }
+}

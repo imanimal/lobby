@@ -114,7 +114,14 @@ export function install(g: Game) {
   else void act(g, "install");
 }
 
+/** The game whose "which one?" box is open: it has several builds (PC and VR) and Play is set to ask. */
+export const choosing = cell<string | null>(null);
+
 export async function play(g: Game, how?: Parameters<typeof api.play>[1]) {
+  if (g.installed && !how && g.user.playDefault === "ask" && g.extras.some((e) => e.kind === "self")) {
+    choosing.set(g.id);
+    return;
+  }
   if (!g.installed) {
     if (g.actions.includes("install")) return install(g);
     toast(`${displayName(g)} isn't installed, and nogames can't install it from here. Install it in ${g.launcher ?? "its launcher"}.`, true);

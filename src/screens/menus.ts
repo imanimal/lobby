@@ -21,7 +21,7 @@ export function playMenu(g: Game): MenuEntry[] {
   const ways = playWays(g);
   const usual = defaultWay(g).id;
   return [
-    ...(ways.length > 1 ? ways.map((w) => ({
+    ...(ways.length > 1 ? ways.filter((w) => w.id !== "ask").map((w) => ({
       label: w.label, icon: w.id === "" || w.id.startsWith("launch:") ? ("play" as const) : w.id === "mods" ? ("mods" as const) : ("zap" as const), title: w.title,
       onClick: () => void play(g, { via: w.id || "plain" }),
     })) : []),

@@ -73,7 +73,9 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
         win::shell_start(&format!("gachamod://play/{g}"), "", None)?;
         by_folder = true;
     } else if let Some(extra) = game.extras.iter().find(|e| e.id == via && e.kind == "play") {
-        win::shell_start(&extra.target, &extra.args, None)?;
+        // another build of the game starts from the game's folder, like the game itself
+        let home = Path::new(&extra.target).parent().filter(|_| extra.id.starts_with("build:"));
+        win::shell_start(&extra.target, &extra.args, home)?;
         by_folder = !matches!(found.launch, Some(Launch::Steam(_)));
     } else if let Some(target) = user.play_with.as_ref().filter(|t| !t.is_empty() && via != "plain" && choice.is_none()) {
         win::shell_start(target, &user.play_with_args, Path::new(target).parent())?;

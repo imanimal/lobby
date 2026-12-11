@@ -58,8 +58,9 @@ pub struct Extra {
     pub label: String,
     pub target: String,
     pub args: String,
-    /// "play" starts the game another way (XXMI); "launch" is one of Steam's launch choices (VR, desktop, safe mode);
-    /// "tool" opens a program for it (a mod manager).
+    /// "play" starts the game another way (XXMI, another build of it); "launch" is one of Steam's launch choices (VR,
+    /// desktop, safe mode); "self" names the build the game's own shortcut starts; "tool" opens a program for it (a
+    /// mod manager, its settings program).
     pub kind: String,
     /// A short name for the Play button when this is how Play starts it ("VR", "Desktop", "Pockymod").
     pub tag: String,
