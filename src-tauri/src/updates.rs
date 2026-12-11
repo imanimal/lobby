@@ -264,6 +264,7 @@ type Updater = fn(&Check, Option<&Path>, &(dyn Fn(Status) + Send + Sync)) -> Res
 /// The launcher a check belongs to and the module that updates its games, for the launchers nogames can update.
 fn updater(c: &Check) -> Option<(&'static str, Updater)> {
     match c {
+        Check::Riot { .. } => Some(("riot", crate::up_riot::update)),
         _ => None,
     }
 }

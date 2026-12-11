@@ -12,6 +12,7 @@ mod signin;
 mod sources;
 mod steam;
 mod steam_auth;
+mod up_riot;
 mod storage;
 mod store;
 mod updates;
