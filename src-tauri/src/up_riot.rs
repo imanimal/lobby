@@ -273,9 +273,9 @@ mod tests {
         let up: serde_json::Value = serde_json::from_str(r#"{"error":null,"launchable":true,"progress":{"phase":"none","totalBytesDone":0,"totalBytesToDo":0},"state":"UpToDate"}"#).unwrap();
         assert_eq!(step(&up), Step::Done);
         let going: serde_json::Value = serde_json::from_str(r#"{"error":null,"progress":{"phase":"download","totalBytesDone":250,"totalBytesToDo":1000},"state":"Updating"}"#).unwrap();
-        assert_eq!(step(&going), Step::Going(Status { state: "downloading".into(), done: Some(250), total: Some(1000), ..Default::default() }));
+        assert_eq!(step(&going), Step::Going(Status { state: "downloading".into(), done: Some(250), total: Some(1000), note: Some("The Riot Client is patching it in the background".into()), ..Default::default() }));
         let checking: serde_json::Value = serde_json::from_str(r#"{"error":null,"progress":{"phase":"none","totalBytesDone":0,"totalBytesToDo":0},"state":"CheckingForUpdate"}"#).unwrap();
-        assert_eq!(step(&checking), Step::Going(Status { state: "verifying".into(), ..Default::default() }));
+        assert_eq!(step(&checking), Step::Going(Status { state: "verifying".into(), note: Some("The Riot Client is checking it".into()), ..Default::default() }));
         let failed: serde_json::Value = serde_json::from_str(r#"{"error":{"message":"disk full"},"state":"Updating"}"#).unwrap();
         assert_eq!(step(&failed), Step::Failed("The Riot Client couldn't patch it: disk full".into()));
     }
