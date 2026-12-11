@@ -20,19 +20,8 @@ fn install_dir(cn: bool) -> Option<PathBuf> {
     })
 }
 
-/// HoYoPlay's settings file, beside its data in %APPDATA%.
-fn settings(cn: bool) -> PathBuf {
-    crate::sources::app_data().join(if cn { r"miHoYo\HYP\1_1" } else { r"Cognosphere\HYP\1_0" }).join(r"data\usersettings.dat")
-}
-
-/// The "silent update" setting. The file keeps each setting as its name's length, the name, a type byte, and the value,
-/// and adds a record each time one changes, so the last one counts. None when the file doesn't name it.
-fn silent_update(file: &Path) -> Option<bool> {
-    let data = std::fs::read(file).ok()?;
-    let key = b"\x12enableSilentUpdate\x01";
-    let at = data.windows(key.len()).rposition(|w| w == key)?;
-    data.get(at + key.len()).map(|v| *v != 0)
-}
+/// What HoYoPlay's main button says while a game has an update waiting, in the languages it ships.
+const UPDATE: &[&str] = &["Update", "Update Game", "Update Now", "更新", "更新游戏", "アップデート", "업데이트", "Обновить", "Actualizar", "Mettre à jour", "Aktualisieren", "Atualizar"];
 
 /// Updates one game with no launcher window. Blocks until it has finished or failed. `tell` gets each change.
 pub fn update(check: &Check, dir: Option<&Path>, tell: &(dyn Fn(Status) + Send + Sync)) -> Result<(), String> {
@@ -42,9 +31,6 @@ pub fn update(check: &Check, dir: Option<&Path>, tell: &(dyn Fn(Status) + Send +
     if crate::hidden::running("HYP.exe", None) || crate::hidden::running("launcher.exe", Some(&home)) {
         return Err("HoYoPlay is open. Update the game there, or close HoYoPlay and try again.".into());
     }
-    if silent_update(&settings(*cn)) == Some(false) {
-        return Err("HoYoPlay only updates games by itself with its silent update setting on.".into());
-    }
     let ini = check.files(Some(dir)).into_iter().next().ok_or("nogames doesn't know where this game's version is.")?;
     let plan = Plan {
         launcher: "HoYoPlay",
@@ -53,6 +39,8 @@ pub fn update(check: &Check, dir: Option<&Path>, tell: &(dyn Fn(Status) + Send +
         watch: vec![(dir.to_path_buf(), true)],
         begin: Duration::from_secs(3 * 60),
         hint: "It may be waiting on something only its window can show, like a sign-in.",
+        // with its silent update setting on it starts by itself; pressing Update covers the setting being off
+        press: Some((UPDATE, home.clone())),
     };
     crate::hidden::update(plan, tell, |changed| {
         let version = crate::sources::ini_value(&ini, "game_version");
@@ -78,7 +66,7 @@ mod tests {
     fn up_hoyo_live() {
         for f in crate::sources::hoyoplay(&crate::sources::programs()) {
             let Some(check) = f.check.clone() else { continue };
-            println!("{} ({check:?}), silent update: {:?}", f.name, silent_update(&settings(false)));
+            println!("{} ({check:?})", f.name);
             let r = update(&check, f.dir.as_deref(), &|st| println!("  {st:?}"));
             println!("  -> {r:?}");
             break;

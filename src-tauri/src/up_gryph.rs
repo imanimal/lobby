@@ -1,4 +1,4 @@
-#![allow(dead_code)] // not offered yet: whether GRYPHLINK updates a game by itself is unproven until one is waiting
+#![allow(dead_code)] // not offered: GRYPHLINK shows no button names to press, and whether it updates by itself is unproven
 //! GRYPHLINK updates: nogames starts GRYPHLINK on a hidden desktop and waits for the game's file list (game_files) to
 //! change. Its settings are encrypted, so whether it updates games by itself can only be seen by trying.
 
@@ -10,6 +10,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 /// GRYPHLINK's folder, from its uninstall entry.
+/// What GRYPHLINK's button says while a game has an update waiting, in the languages it ships.
+const UPDATE: &[&str] = &["Update", "Update Now", "Update Game", "更新", "立即更新", "更新游戏", "アップデート", "업데이트"];
+
 fn install_dir() -> Option<PathBuf> {
     crate::sources::programs().into_iter().find(|p| p.name.eq_ignore_ascii_case("GRYPHLINK")).and_then(|p| p.dir).filter(|d| d.join("Launcher.exe").exists())
 }
@@ -32,7 +35,8 @@ pub fn update(check: &Check, dir: Option<&Path>, tell: &(dyn Fn(Status) + Send +
         args: String::new(),
         watch: vec![(dir.to_path_buf(), true)],
         begin: Duration::from_secs(3 * 60),
-        hint: "It may only update games when you press Update in its window.",
+        hint: "nogames couldn't find its Update button.",
+        press: Some((UPDATE, home.clone())),
     };
     crate::hidden::update(plan, tell, |changed| {
         let now = std::fs::read(&list).ok().map(|b| crate::updates::md5_hex(&b));

@@ -130,6 +130,11 @@ impl Hidden {
         }
     }
 
+    /// The desktop's name, for the helper that presses a button on it.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
     /// The top-level windows on this desktop, hidden ones too.
     pub fn windows(&self) -> Vec<Window> {
         unsafe extern "system" fn each(hwnd: HWND, list: LPARAM) -> BOOL {
@@ -194,6 +199,9 @@ pub struct Plan<'a> {
     pub begin: Duration,
     /// Said after "<launcher> didn't start the update." when it doesn't.
     pub hint: &'a str,
+    /// The launcher only updates when its button is pressed: the names it goes by, and the launcher's folder. nogames'
+    /// administrator helper presses it (press.rs).
+    pub press: Option<(&'a [&'a str], PathBuf)>,
 }
 
 enum Seen {
@@ -226,6 +234,16 @@ pub fn update(plan: Plan, tell: &(dyn Fn(Status) + Send + Sync), mut look: impl 
     let hidden = Hidden::start(&plan.exe, &plan.args, move || {
         let _ = tx.send(Seen::Ended);
     })?;
+
+    if let Some((names, under)) = &plan.press {
+        // off this thread, which goes on to follow the game's files
+        let (desktop, under, limit) = (hidden.name().to_string(), under.clone(), plan.begin);
+        let names: Vec<String> = names.iter().map(|n| n.to_string()).collect();
+        std::thread::spawn(move || {
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
+            let _ = crate::press::press(&desktop, &under, &names, limit, None);
+        });
+    }
 
     // Nothing tells nogames that a launcher decided not to update, or that a download stopped moving, so these two
     // limits are timers: the launcher gets `begin` to start, and a started update that writes nothing for this long

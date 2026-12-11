@@ -135,6 +135,7 @@ pub fn update(check: &Check, dir: Option<&Path>, tell: &(dyn Fn(Status) + Send +
         watch: vec![(dir.to_path_buf(), false), (agent_dir(), true)],
         begin: Duration::from_secs(4 * 60),
         hint: "Its automatic updates may be off, or it may be signed out.",
+        press: None,
     };
     crate::hidden::update(plan, tell, |changed| {
         let version = crate::sources::build_info(&info).map(|(_, _, v)| v);

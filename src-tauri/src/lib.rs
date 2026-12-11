@@ -8,6 +8,7 @@ mod launch;
 mod legendary;
 mod library;
 mod model;
+mod press;
 mod mods;
 mod signin;
 mod sources;
@@ -124,6 +125,10 @@ fn refresh_tray(handle: &AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // started as administrator to press one button in a launcher's hidden window: do that and leave
+    if let Some(code) = press::helper(&std::env::args().collect::<Vec<_>>()) {
+        std::process::exit(code);
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|handle, argv, _cwd| match play_arg(&argv) {
             Some(id) => play_from_outside(handle, id),
