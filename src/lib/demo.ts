@@ -130,10 +130,14 @@ export async function demoCall(cmd: string, args?: Record<string, unknown>): Pro
       const steps: Array<"steam" | "launcher" | "retry"> = games.find((g) => g.id === id)?.source === "steam" ? ["steam"] : ["launcher", "retry"];
       void import("./store").then(({ launching, running }) => {
         steps.forEach((step, i) => window.setTimeout(() => { if (launching.get()?.id === id) launching.set({ id, step }); }, 700 + i * 1600));
+        // its program comes up, then its window a few seconds later, then nogames lets go
+        const up = 2200 + (steps.length - 1) * 1600;
         window.setTimeout(() => {
-          if (launching.get()?.id === id) launching.set(null);
+          if (launching.get()?.id === id) launching.set({ id, step: "running" });
           running.set((r) => [...r.filter((x) => x.id !== id), { id, since: Math.floor(Date.now() / 1000) }]);
-        }, 2200 + (steps.length - 1) * 1600);
+        }, up);
+        window.setTimeout(() => { if (launching.get()?.id === id) launching.set({ id, step: "shown" }); }, up + 3500);
+        window.setTimeout(() => { if (launching.get()?.id === id) launching.set(null); }, up + 3500 + 900);
       });
       return null;
     }

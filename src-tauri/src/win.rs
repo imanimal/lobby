@@ -26,10 +26,10 @@ fn from_wide(buf: &[u16]) -> String {
 
 // ── windows of other programs ──
 
-/// Calls `seen` once, when a top-level window that `mine` accepts shows or comes to the front, and stops there. It
-/// gives up after `limit`. `mine` gets the window's process and whether the window came to the front. Windows tells
+/// Calls `seen(true)` once, when a top-level window that `mine` accepts shows or comes to the front, and stops there.
+/// It gives up after `limit` with `seen(false)`. `mine` gets the window's process and whether the window came to the front. Windows tells
 /// of each window as it shows (a WinEvent hook on a thread of its own), so nothing is asked on a timer.
-pub fn when_window_shows(limit: Duration, mine: impl Fn(u32, bool) -> bool + Send + 'static, seen: impl FnOnce() + Send + 'static) {
+pub fn when_window_shows(limit: Duration, mine: impl Fn(u32, bool) -> bool + Send + 'static, seen: impl FnOnce(bool) + Send + 'static) {
     use std::cell::RefCell;
     use windows_sys::Win32::Foundation::{HWND, RECT};
     use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
@@ -88,9 +88,7 @@ pub fn when_window_shows(limit: Duration, mine: impl Fn(u32, bool) -> bool + Sen
             }
         }
         TEST.with(|t| *t.borrow_mut() = None);
-        if FOUND.get() {
-            seen();
-        }
+        seen(FOUND.get());
     });
 }
 

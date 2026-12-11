@@ -108,7 +108,7 @@ export interface UpdateInfo { version: string; notes: string | null }
 export interface PlayHow { via?: string; account?: string | null }
 /** `launcher`: the game's launcher is starting in the background first. `retry`: the launcher was stuck, so nogames
  * restarted it and is trying again. */
-export interface Launching { id: string; step: "start" | "switch" | "steam" | "epic" | "update" | "launcher" | "retry" | "done"; account?: string }
+export interface Launching { id: string; step: "start" | "switch" | "steam" | "epic" | "update" | "running" | "shown" | "launcher" | "retry" | "done"; account?: string }
 /** The Epic account legendary signed in to. `busy`: "download" (getting legendary), "web" (Epic's sign-in window is
  * open), "signin", "adopt" (taking in the Epic launcher's games), "check" (looking for updates). `games`: library ids
  * of the Epic games legendary updates and starts. */

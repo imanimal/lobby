@@ -66,7 +66,6 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
     // one of Steam's launch choices (VR or desktop, safe mode)
     let choice = via.strip_prefix("launch:").and_then(|k| found.choices.iter().find(|c| c.key == k)).cloned();
     let mut tracked_dir = found.dir.clone();
-    let mut following = false;
     // gachamod and the other ways start the game themselves: follow it by its folder, unless Steam says when it runs
     let mut by_folder = false;
     if mods {
@@ -90,7 +89,6 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
         let id2 = id.to_string();
         let how2 = how.clone();
         std::thread::spawn(move || follow(&app2, &id2, Some(&dir), proc, how2));
-        following = true;
         tracked_dir = None;
     } else {
         match found.launch.as_ref().ok_or("nogames doesn't know how to start this one.")? {
@@ -126,7 +124,6 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
                             let id2 = id.to_string();
                             let how2 = how.clone();
                             std::thread::spawn(move || follow(&app2, &id2, Some(&dir), Some(proc), how2));
-                            following = true;
                         }
                     } else {
                         steam::launch(&root, *appid, &user.args)?;
@@ -153,7 +150,6 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
                 let dir2 = tracked_dir.clone().filter(|_| found.source != "modrinth");
                 let how2 = how.clone();
                 std::thread::spawn(move || follow(&app2, &id2, dir2.as_deref(), proc, how2));
-                following = true;
                 tracked_dir = None;
             }
         }
@@ -164,16 +160,12 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
             let id2 = id.to_string();
             let how2 = how.clone();
             std::thread::spawn(move || follow(&app2, &id2, Some(&d), None, how2));
-            following = true;
         }
     }
     open_links(app, id);
     // Minecraft runs from the Modrinth App's Java, not from the instance's folder
-    after_launch(app, found.dir.as_deref().filter(|_| found.source != "modrinth"));
-    // a game nogames follows says "done" itself, once it's running or has failed to come up
-    if !following {
-        app.emit("launching", serde_json::json!({ "id": id, "step": "done" }));
-    }
+    // from here the game's window ends the launch: "shown" when it's on screen, then "done"
+    after_launch(app, id, found.dir.as_deref().filter(|_| found.source != "modrinth"));
     Ok(())
 }
 
@@ -242,27 +234,35 @@ pub fn start_shell(l: &Launch) -> Result<(), String> {
     }
 }
 
-/// What nogames' window does once a game has started: nothing until the game's own window is on screen, so more games
-/// can be started meanwhile, then it minimises or hides as the setting says. `dir` is the game's folder: a window
-/// counts when its program runs from inside it. A game with no folder counts when another program's window comes to
-/// the front. If no window shows in three minutes, nogames stays as it is.
-pub fn after_launch(app: &Arc<App>, dir: Option<&Path>) {
+/// The hand-off from nogames to the game. The launch screen stays up until the game's own window is on screen
+/// ("shown"), so the user never sees the library come back in between. It then goes dark for a moment, nogames
+/// minimises or hides as the setting says, and the launch is "done". `dir` is the game's folder: a window counts
+/// when its program runs from inside it. A game with no folder counts when another program's window comes to the
+/// front. If no window shows in three minutes, the launch screen lets go.
+pub fn after_launch(app: &Arc<App>, id: &str, dir: Option<&Path>) {
     let how = app.store.settings().on_launch;
-    if how != "hide" && how != "minimize" {
-        return;
-    }
     let inside = dir.map(|d| format!("{}\\", d.to_string_lossy().to_lowercase().trim_end_matches('\\'))).filter(|d| d.len() > 4);
-    let app = app.clone();
+    let (app, id) = (app.clone(), id.to_string());
     win::when_window_shows(
         Duration::from_secs(180),
         move |pid, front| match &inside {
             Some(d) => win::process_path(pid).is_some_and(|p| p.to_string_lossy().to_lowercase().starts_with(d)),
             None => front,
         },
-        move || {
-            if let Some(w) = app.handle.get_webview_window("main") {
-                let _ = if how == "hide" { w.hide() } else { w.minimize() };
+        move |shown| {
+            if shown {
+                app.emit("launching", serde_json::json!({ "id": id, "step": "shown" }));
+                // the launch screen's last frames (it fades to black, 320 ms) before the window goes
+                std::thread::sleep(Duration::from_millis(420));
+                if let Some(w) = app.handle.get_webview_window("main") {
+                    let _ = match how.as_str() {
+                        "hide" => w.hide(),
+                        "minimize" => w.minimize(),
+                        _ => Ok(()),
+                    };
+                }
             }
+            app.emit("launching", serde_json::json!({ "id": id, "step": "done" }));
         },
     );
 }
@@ -337,7 +337,8 @@ pub fn follow(app: &Arc<App>, id: &str, dir: Option<&Path>, proc: Option<win::Pr
         if !seen {
             seen = true;
             app.set_running(id, true);
-            app.emit("launching", serde_json::json!({ "id": id, "step": "done" }));
+            // its program is up; its window comes next
+            app.emit("launching", serde_json::json!({ "id": id, "step": "running" }));
         }
         w.wait(None);
         // another process of the game may still run (a launcher handing off, a second window)

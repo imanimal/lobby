@@ -177,6 +177,16 @@ dl.kv dt { color: var(--text-3); font-size: .93em; }
 .launch-step { display: flex; align-items: center; gap: .6rem; color: #fff; font-weight: 650; text-shadow: 0 1px 6px rgb(0 0 0 / .8); animation: fadeIn 400ms ease 300ms both; }
 .launch-bar { width: min(18rem, 60vw); height: 3px; border-radius: 3px; background: rgb(255 255 255 / .2); overflow: hidden; }
 .launch-bar span { display: block; width: 40%; height: 100%; background: var(--accent); animation: launchBar 1.2s ease-in-out infinite; }
+/* The hand-off to the game. Its program is up (.settle): the art dims toward black over a few seconds and the bar
+   goes, so the game's window arrives over a quiet screen. Its window is on screen (.handoff): the rest goes black
+   and the line leaves, the logo staying to the end, and nogames minimises behind the game. */
+.launch-dim { position: absolute; inset: 0; z-index: -1; background: #000; opacity: 0; transition: opacity 6s var(--ease-out); pointer-events: none; }
+.launch.settle .launch-dim { opacity: .62; }
+.launch.handoff .launch-dim { opacity: 1; transition-duration: 320ms; }
+.launch.settle .launch-bar, .launch.handoff .launch-bar { animation: launchGone 400ms ease forwards; }
+.launch.handoff .launch-step { animation: launchGone 200ms ease forwards; }
+.launch.handoff { cursor: default; }
+@keyframes launchGone { to { opacity: 0; } }
 @keyframes launchIn { from { opacity: 0; } }
 @keyframes launchOut { to { opacity: 0; transform: scale(1.02); } }
 @keyframes logoIn { from { opacity: 0; transform: translateY(14px) scale(.96); filter: blur(4px); } }

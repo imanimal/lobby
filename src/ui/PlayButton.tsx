@@ -27,6 +27,7 @@ export function stepText(l: Pick<Launching, "step" | "account"> | null | undefin
       return long ? `Steam is signing in as ${who}. ${name} starts as soon as it's in.` : `Signing in as ${who}`;
     }
     case "steam": return long ? `Steam is starting ${name}.` : "Steam is starting it";
+    case "running": case "shown": return long ? `${name} is opening.` : "Opening";
     case "epic": return long ? `legendary is signing ${name} in to Epic and starting it.` : "legendary is starting it";
     case "update": {
       const what = g.status ? statusText(g) : `${updater(g)} is updating it.`;
@@ -66,7 +67,8 @@ export function PlayButton({ g, big, label, autoFocus }: { g: Game; big?: boolea
   const live = useRunning().find((r) => r.id === g.id);
   const run = !!live;
   const l = launching.use();
-  const starting = l?.id === g.id;
+  // once its program is up the button counts the time played; the launch screen covers the rest
+  const starting = l?.id === g.id && l.step !== "running" && l.step !== "shown";
   const way = defaultWay(g);
   const status = g.status?.state;
   const opening = useActing(g.id, "launcher");

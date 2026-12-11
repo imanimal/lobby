@@ -320,6 +320,10 @@ export function start() {
   });
   on<Running[]>("running", (r) => running.set(r));
   on<Launching>("launching", (l) => {
+    const now = launching.get();
+    // the tail of one launch (its window showing, its end) never replaces or clears a newer one
+    const tail = l.step === "done" || l.step === "running" || l.step === "shown";
+    if (tail && now && now.id !== l.id) return;
     launching.set(l.step === "done" ? null : l);
   });
   // a sentence, or { text, bad } once the backend says which kind it is
