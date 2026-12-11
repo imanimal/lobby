@@ -19,6 +19,9 @@ pub struct PlayHow {
     pub via: String,
     /// A Steam account to use instead of the game's own pick.
     pub account: Option<String>,
+    /// Play already ran its update, so it doesn't start another.
+    #[serde(skip)]
+    pub updated: bool,
 }
 
 pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
@@ -28,15 +31,10 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
     if !game.installed {
         return Err(format!("{} isn't installed.", game.name));
     }
-    // a HoYoPlay or GRYPHLINK game started from its own program quits when it's out of date: update it first
-    if matches!(&*found.source, "hoyoplay" | "gryphline") && game.status.as_ref().is_some_and(|s| s.state == "update") {
-        if crate::updates::update(app, &[id.to_string()]) > 0 {
-            app.emit("notice", format!("{} needs an update first. nogames is updating it now.", game.name));
-        } else if let Some(l) = &found.open_in {
-            start_shell(l)?;
-            app.emit("notice", format!("{} needs an update first, so {} is open on it.", game.name, game.launcher.as_deref().unwrap_or("its launcher")));
-        }
-        return Ok(());
+    // Play is the only button: an update these games won't run without comes first, then the game starts by itself
+    let waiting = game.status.as_ref().is_some_and(|s| matches!(s.state.as_str(), "update" | "queued" | "downloading" | "installing" | "verifying"));
+    if waiting && !how.updated && matches!(&*found.source, "epic" | "riot" | "battlenet" | "hoyoplay" | "gryphline") {
+        return update_then_play(app, id, &game, &found, how);
     }
     app.emit("launching", serde_json::json!({ "id": id, "step": "start" }));
 
@@ -79,7 +77,11 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
     } else if let Some(name) = crate::legendary::manages(app, id) {
         // signed in to Epic in nogames: legendary signs the game in, with no Epic launcher window
         app.emit("launching", serde_json::json!({ "id": id, "step": "epic" }));
-        let (dir, proc) = crate::legendary::launch(app, &name, &user.args)?;
+        let (dir, proc) = match crate::legendary::launch(app, &name, &user.args) {
+            // Epic only says so when the game is asked to start
+            Err(e) if e == crate::legendary::OUT_OF_DATE && !how.updated => return update_then_play(app, id, &game, &found, how),
+            other => other?,
+        };
         let app2 = app.clone();
         let id2 = id.to_string();
         std::thread::spawn(move || follow(&app2, &id2, Some(&dir), proc));
@@ -152,6 +154,45 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
     // Minecraft runs from the Modrinth App's Java, not from the instance's folder
     after_launch(app, found.dir.as_deref().filter(|_| found.source != "modrinth"));
     app.emit("launching", serde_json::json!({ "id": id, "step": "done" }));
+    Ok(())
+}
+
+/// Runs the game's update, then Play again. nogames runs it itself where it can (legendary, the Riot Client's
+/// service, a launcher on a hidden desktop). Where it can't, or that fails, the launcher opens on the game.
+fn update_then_play(app: &Arc<App>, id: &str, game: &crate::model::Game, found: &crate::sources::Found, how: PlayHow) -> Result<(), String> {
+    let ids = [id.to_string()];
+    let ours = if crate::legendary::manages(app, id).is_some() {
+        crate::legendary::update(app, &ids).is_ok()
+    } else {
+        crate::updates::update(app, &ids) > 0 || crate::updates::job(id).is_some()
+    };
+    let open = found.open_in.clone();
+    if !ours {
+        if let Some(l) = &open {
+            start_shell(l)?;
+        }
+        return Err(format!("{} needs an update that only {} can run, so it's open on it.", game.name, game.launcher.as_deref().unwrap_or("its launcher")));
+    }
+    app.emit("launching", serde_json::json!({ "id": id, "step": "update" }));
+    let (app2, id2) = (app.clone(), id.to_string());
+    crate::updates::after(id, move |ok| {
+        // off the updater's thread: starting a game can take a while
+        std::thread::spawn(move || {
+            let ended = if ok {
+                play(&app2, &id2, PlayHow { updated: true, ..how })
+            } else {
+                // the update's own message is already up
+                if let Some(l) = &open {
+                    let _ = start_shell(l);
+                }
+                Ok(())
+            };
+            if let Err(e) = ended {
+                app2.emit("notice", e);
+            }
+            app2.emit("launching", serde_json::json!({ "id": id2, "step": "done" }));
+        });
+    });
     Ok(())
 }
 

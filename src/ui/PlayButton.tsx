@@ -18,6 +18,7 @@ export function stepText(step: string | undefined, account?: string) {
   if (step === "switch") return account ? `Signing in as ${account}` : "Switching Steam account";
   if (step === "steam") return "Starting through Steam";
   if (step === "epic") return "Signing in to Epic";
+  if (step === "update") return "Updating first, then it starts";
   return "Starting";
 }
 

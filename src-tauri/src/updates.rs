@@ -269,7 +269,6 @@ fn updater(c: &Check) -> Option<(&'static str, Updater)> {
     match c {
         Check::Riot { .. } => Some(("riot", crate::up_riot::update)),
         Check::Hoyo { .. } => Some(("hoyo", crate::up_hoyo::update)),
-        Check::Gryph { .. } => Some(("gryph", crate::up_gryph::update)),
         Check::Bnet { .. } => Some(("bnet", crate::up_bnet::update)),
         Check::Modrinth { stored: false, .. } => Some(("modrinth", crate::up_modrinth::update)),
         _ => None,
@@ -293,6 +292,26 @@ struct Jobs {
 fn jobs() -> std::sync::MutexGuard<'static, Jobs> {
     static J: OnceLock<Mutex<Jobs>> = OnceLock::new();
     J.get_or_init(Default::default).lock().unwrap()
+}
+
+type After = Box<dyn FnOnce(bool) + Send>;
+
+fn afters() -> std::sync::MutexGuard<'static, HashMap<String, After>> {
+    static A: OnceLock<Mutex<HashMap<String, After>>> = OnceLock::new();
+    A.get_or_init(Default::default).lock().unwrap()
+}
+
+/// What to do when a game's update ends (true: it worked). Play uses it to start the game once it's up to date.
+pub fn after(id: &str, then: impl FnOnce(bool) + Send + 'static) {
+    afters().insert(id.to_string(), Box::new(then));
+}
+
+/// An update ended, here or in legendary: whoever waited on it goes on.
+pub fn finished(id: &str, ok: bool) {
+    let then = afters().remove(id);
+    if let Some(then) = then {
+        then(ok);
+    }
 }
 
 /// The update nogames is running or has queued for a game.
@@ -346,11 +365,13 @@ fn work(app: &Arc<App>, key: &'static str) {
             None => Ok(()),
         };
         jobs().status.remove(&id);
+        let ok = ended.is_ok();
         if let Err(e) = ended {
             app.emit("notice", e);
         }
         // the version on disk changed: read it again, which also takes the job's status off the game
         app.full_scan();
+        finished(&id, ok);
     }
 }
 

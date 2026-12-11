@@ -1,3 +1,4 @@
+#![allow(dead_code)] // not offered yet: whether GRYPHLINK updates a game by itself is unproven until one is waiting
 //! GRYPHLINK updates: nogames starts GRYPHLINK on a hidden desktop and waits for the game's file list (game_files) to
 //! change. Its settings are encrypted, so whether it updates games by itself can only be seen by trying.
 

@@ -106,7 +106,7 @@ export interface BrowserState { game: string; gameName: string; tabs: BrowserTab
 export interface AppInfo { version: string; dataDir: string; startedHidden: boolean }
 export interface UpdateInfo { version: string; notes: string | null }
 export interface PlayHow { via?: string; account?: string | null }
-export interface Launching { id: string; step: "start" | "switch" | "steam" | "epic" | "done"; account?: string }
+export interface Launching { id: string; step: "start" | "switch" | "steam" | "epic" | "update" | "done"; account?: string }
 /** The Epic account legendary signed in to. `busy`: "download" (getting legendary), "web" (Epic's sign-in window is
  * open), "signin", "adopt" (taking in the Epic launcher's games), "check" (looking for updates). `games`: library ids
  * of the Epic games legendary updates and starts. */

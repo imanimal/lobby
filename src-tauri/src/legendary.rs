@@ -952,6 +952,7 @@ fn update_one(app: &Arc<App>, name: &str) {
     }
     send(app);
     app.assemble();
+    crate::updates::finished(&format!("epic:{name}"), ok);
 }
 
 /// Reads one line of legendary's output into the update's status. True when the status changed.
@@ -1006,6 +1007,9 @@ struct LaunchParams {
 /// Starts a game as the Epic launcher would. legendary signs in and gives the command line with a fresh game token
 /// (`launch --json`); nogames starts it, so it can follow the game until it closes. Returns the game's folder and its
 /// process.
+/// What `launch` says when Epic has a newer version: Play updates it and tries again.
+pub const OUT_OF_DATE: &str = "There's an update for it.";
+
 pub fn launch(app: &App, name: &str, user_args: &str) -> Result<(PathBuf, Option<win::ProcWait>), String> {
     if app.epic.lock().unwrap().jobs.contains_key(name) {
         return Err("It's updating. Play it once the update is done.".into());
@@ -1019,7 +1023,7 @@ pub fn launch(app: &App, name: &str, user_args: &str) -> Result<(PathBuf, Option
         if r.log.contains("out of date") {
             app.epic.lock().unwrap().updates.insert(name.to_string());
             app.assemble();
-            return Err("There's an update for it. Update it in Downloads first.".into());
+            return Err(OUT_OF_DATE.into());
         }
         return Err(complaint(&r.log).unwrap_or_else(|| "legendary couldn't start it.".into()));
     }
