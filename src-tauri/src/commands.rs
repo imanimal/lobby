@@ -24,7 +24,11 @@ pub fn library_get(app: St) -> Library {
 #[tauri::command]
 pub fn library_refresh(app: St) {
     let a = app.inner().clone();
-    std::thread::spawn(move || a.full_scan());
+    std::thread::spawn(move || {
+        a.full_scan();
+        // the window waits on this to end "Look again", so it goes even when the scan found nothing new
+        a.emit("library", a.library());
+    });
 }
 
 #[tauri::command]
@@ -133,7 +137,7 @@ fn action_now(app: &Arc<App>, id: &str, action: &str) -> Res<()> {
         "uninstall" => uninstall(app, &game, &found),
         "verify" => steam::open_url(&format!("steam://validate/{}", appid.ok_or("Only Steam games verify from here.")?)),
         "update" => match appid {
-            Some(_) => steam_update_now(app, &[id.to_string()]).map(|said| app.emit("notice", said)),
+            Some(_) => steam_update_now(app, &[id.to_string()]).map(|said| app.say(said)),
             None if legendary::manages(app, id).is_some() => legendary::update(app, &[id.to_string()]).map(|_| ()),
             None if crate::updates::update(app, &[id.to_string()]) > 0 => Ok(()),
             None if crate::updates::job(id).is_some() => Ok(()),
@@ -178,7 +182,7 @@ fn uninstall(app: &Arc<App>, game: &Game, found: &crate::sources::Found) -> Res<
     }
     match found.uninstall.as_ref().ok_or("nogames doesn't know how to uninstall this one.")? {
         Uninstall::Steam(appid) => steam::open_url(&format!("steam://uninstall/{appid}")),
-        Uninstall::Legendary => legendary::uninstall(app, &game.id).map(|said| app.emit("notice", said)),
+        Uninstall::Legendary => legendary::uninstall(app, &game.id).map(|said| app.say(said)),
         // the uninstaller asks for itself; its entry leaving the registry rescans the library
         Uninstall::Run { target, args } => win::shell_start(target, args, None).map(|_| ()),
         Uninstall::Launcher => action_now(app, &game.id, "launcher"),
@@ -314,7 +318,7 @@ fn steam_update_rest(app: &Arc<App>, root: &Path, turn: u64, first: Round, rest:
         }
         app.assemble();
         if let Some(why) = why.filter(|_| !rest.is_empty()) {
-            app.emit("notice", why);
+            app.warn(why);
         }
     };
     loop {
@@ -361,7 +365,7 @@ fn steam_update_rest(app: &Arc<App>, root: &Path, turn: u64, first: Round, rest:
                 on = r;
             }
             None => {
-                app.emit("notice", format!("Every Steam update is done. Steam is back on {}.", name(&to)));
+                app.say(format!("Every Steam update is done. Steam is back on {}.", name(&to)));
                 return;
             }
         }

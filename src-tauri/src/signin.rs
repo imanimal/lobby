@@ -281,7 +281,7 @@ pub fn switch(app: &App, root: &Path, acct: &Account, then: &[String]) -> Result
     let fresh = match fresh {
         Some(Ok(t)) => t,
         Some(Err(e)) => {
-            app.emit("notice", e);
+            app.warn(e);
             None
         }
         None => None,
@@ -329,7 +329,7 @@ pub fn switch(app: &App, root: &Path, acct: &Account, then: &[String]) -> Result
                             continue;
                         }
                         Ok(None) => return stopped(),
-                        Err(e) => app.emit("notice", e),
+                        Err(e) => app.warn(e),
                     }
                 }
                 // nothing left to try: Steam's sign-in box is up, so wait for the user there (or for them to close it)

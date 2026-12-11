@@ -374,12 +374,12 @@ fn work(app: &Arc<App>, key: &'static str) {
                 show(app, &id, Status { state: "verifying".into(), note: Some("Starting its update".into()), ..Default::default() });
                 let ended = run(check, f.dir.as_deref(), &|st| show(app, &id, st));
                 match &ended {
-                    Ok(()) => app.emit("notice", format!("{} is up to date.", f.name)),
+                    Ok(()) => app.say(format!("{} is up to date.", f.name)),
                     Err(why) => {
                         // the next best thing, without being asked: its launcher, open on the game
                         let opened = f.open_in.as_ref().is_some_and(|l| crate::launch::start_shell(l).is_ok());
                         let launcher = f.launcher.clone().unwrap_or_else(|| "its launcher".into());
-                        app.emit("notice", if opened { format!("{} didn't update by itself. {why} {launcher} is open on it, so you can update it there.", f.name) } else { format!("{} didn't update. {why}", f.name) });
+                        app.warn(if opened { format!("{} didn't update by itself. {why} {launcher} is open on it, so you can update it there.", f.name) } else { format!("{} didn't update. {why}", f.name) });
                     }
                 }
                 ended

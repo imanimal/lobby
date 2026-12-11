@@ -202,7 +202,7 @@ fn update_then_play(app: &Arc<App>, id: &str, game: &crate::model::Game, found: 
             let ended = if ok { play(&app2, &id2, PlayHow { updated: true, ..how }) } else { Ok(()) };
             let failed = !ok || ended.is_err();
             if let Err(e) = ended {
-                app2.emit("notice", e);
+                app2.warn(e);
             }
             // a game that started says "done" itself once it runs
             if failed {
@@ -385,14 +385,13 @@ fn never_came_up(app: &Arc<App>, id: &str, how: PlayHow) {
             w.wait(Some(Duration::from_secs(5)));
         }
         if let Err(e) = play(app, id, PlayHow { retried: true, ..how }) {
-            app.emit("notice", e);
+            app.warn(e);
             done();
         }
         return;
     }
     let opened = found.open_in.as_ref().is_some_and(|l| start_shell(l).is_ok());
-    app.emit(
-        "notice",
+    app.warn(
         if opened {
             format!("{} didn't come up, even after nogames restarted {launcher}. {launcher} is open so you can see what it wants (a sign-in or an update).", game.name)
         } else {

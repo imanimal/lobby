@@ -69,6 +69,16 @@ impl App {
         let _ = self.handle.emit(event, payload);
     }
 
+    /// A sentence for the user about something that went as asked (a toast).
+    pub fn say(&self, text: impl Into<String>) {
+        self.emit("notice", serde_json::json!({ "text": text.into(), "bad": false }));
+    }
+
+    /// A sentence for the user about something that didn't: what happened, and what to do or what nogames did.
+    pub fn warn(&self, text: impl Into<String>) {
+        self.emit("notice", serde_json::json!({ "text": text.into(), "bad": true }));
+    }
+
     pub fn game(&self, id: &str) -> Option<Game> {
         self.games.read().unwrap().iter().find(|g| g.id == id).cloned()
     }

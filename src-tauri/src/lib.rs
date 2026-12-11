@@ -91,7 +91,7 @@ fn play_from_outside(handle: &AppHandle, id: String) {
     }
     std::thread::spawn(move || {
         if let Err(e) = launch::play(&app, &id, Default::default()) {
-            app.emit("notice", e);
+            app.warn(e);
             show_main(&app.handle);
         }
     });
@@ -236,7 +236,7 @@ pub fn run() {
                     let a2 = a.clone();
                     std::thread::spawn(move || {
                         if let Err(e) = launch::play(&a2, &id, Default::default()) {
-                            a2.emit("notice", e);
+                            a2.warn(e);
                             show_main(&a2.handle);
                         }
                     });

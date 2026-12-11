@@ -377,7 +377,7 @@ pub fn start(app: Arc<App>) {
     std::thread::spawn(move || loop {
         if app.epic.lock().unwrap().account.is_some() {
             if let Err(e) = refresh(&app) {
-                app.emit("notice", e);
+                app.warn(e);
             }
         }
         std::thread::sleep(Duration::from_secs(6 * 60 * 60));
@@ -518,7 +518,7 @@ fn finish_web(app: &Arc<App>, code: Option<String>) {
     }
     let Some(code) = code else {
         set_busy(app, None);
-        app.emit("notice", "Epic didn't hand over a sign-in code. Try again.");
+        app.warn("Epic didn't hand over a sign-in code. Try again.");
         return;
     };
     let r = {
@@ -527,7 +527,7 @@ fn finish_web(app: &Arc<App>, code: Option<String>) {
         run(["auth", "--code", code.as_str()])
     };
     if let Err(e) = signed_in(app, r) {
-        app.emit("notice", e);
+        app.warn(e);
     }
 }
 
@@ -547,7 +547,7 @@ fn signed_in(app: &Arc<App>, r: Result<Ran, String>) -> Result<Account, String> 
     let a = app.clone();
     std::thread::spawn(move || {
         if let Err(e) = refresh(&a) {
-            a.emit("notice", e);
+            a.warn(e);
         }
     });
     Ok(account(app))
@@ -794,7 +794,7 @@ pub fn uninstall(app: &Arc<App>, id: &str) -> Result<String, String> {
                 Err(e) => e,
                 Ok(r) => complaint(&r.log).unwrap_or_else(|| "legendary stopped before it finished.".into()),
             };
-            a.emit("notice", format!("{} wasn't uninstalled: {why}", title_of(&a, &name)));
+            a.warn(format!("{} wasn't uninstalled: {why}", title_of(&a, &name)));
         }
         send(&a);
         a.assemble();
@@ -907,7 +907,7 @@ fn install_one(app: &Arc<App>, name: &str, base: &Path) {
             Err(e) => e,
             Ok(_) => complaint(&log).unwrap_or_else(|| "legendary stopped before it finished.".into()),
         };
-        app.emit("notice", format!("{} didn't install: {why}", title_of(app, name)));
+        app.warn(format!("{} didn't install: {why}", title_of(app, name)));
     }
     send(app);
     app.assemble();
@@ -948,7 +948,7 @@ fn update_one(app: &Arc<App>, name: &str) {
             Ok(_) if log.contains("EOFError") => "legendary wanted to ask which optional parts to download. Update it in the Epic launcher once.".into(),
             Ok(_) => complaint(&log).unwrap_or_else(|| "legendary stopped before it finished.".into()),
         };
-        app.emit("notice", format!("{} didn't update: {why}", title_of(app, name)));
+        app.warn(format!("{} didn't update: {why}", title_of(app, name)));
     }
     send(app);
     app.assemble();
