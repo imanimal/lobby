@@ -92,6 +92,57 @@ pub fn when_window_shows(limit: Duration, mine: impl Fn(u32, bool) -> bool + Sen
     });
 }
 
+/// Calls `f` with the process behind each window that comes to the front, for as long as nogames runs (a WinEvent
+/// hook on a thread of its own). nogames' own windows don't count.
+pub fn on_foreground(f: impl Fn(u32) + Send + 'static) {
+    use std::cell::RefCell;
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, HWINEVENTHOOK};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetMessageW, GetWindowThreadProcessId, EVENT_SYSTEM_FOREGROUND, MSG, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS};
+    thread_local! {
+        static SEEN: RefCell<Option<Box<dyn Fn(u32)>>> = const { RefCell::new(None) };
+    }
+    unsafe extern "system" fn on_event(_: HWINEVENTHOOK, _event: u32, hwnd: HWND, _object: i32, _child: i32, _thread: u32, _time: u32) {
+        let mut pid = 0u32;
+        if !hwnd.is_null() && GetWindowThreadProcessId(hwnd, &mut pid) != 0 && pid != 0 {
+            SEEN.with(|s| {
+                if let Some(f) = s.borrow().as_ref() {
+                    f(pid)
+                }
+            });
+        }
+    }
+    std::thread::spawn(move || unsafe {
+        SEEN.with(|s| *s.borrow_mut() = Some(Box::new(f)));
+        SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, null_mut(), Some(on_event), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+        let mut msg: MSG = std::mem::zeroed();
+        while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {}
+    });
+}
+
+/// Asks every visible top-level window of these processes to close, as its own X button does. Returns how many took
+/// the message: a window of a program running as administrator refuses one from nogames.
+pub fn close_windows(pids: &[u32]) -> usize {
+    use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetWindowThreadProcessId, IsWindowVisible, PostMessageW, WM_CLOSE};
+    struct Ask<'a> {
+        pids: &'a [u32],
+        took: usize,
+    }
+    unsafe extern "system" fn each(hwnd: HWND, ask: LPARAM) -> BOOL {
+        let ask = &mut *(ask as *mut Ask);
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        if IsWindowVisible(hwnd) != 0 && ask.pids.contains(&pid) && PostMessageW(hwnd, WM_CLOSE, 0, 0) != 0 {
+            ask.took += 1;
+        }
+        1
+    }
+    let mut ask = Ask { pids, took: 0 };
+    unsafe { EnumWindows(Some(each), &mut ask as *mut Ask as LPARAM) };
+    ask.took
+}
+
 // ── processes ──
 
 #[derive(Debug, Clone)]

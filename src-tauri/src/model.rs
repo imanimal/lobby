@@ -121,6 +121,9 @@ pub struct GameUser {
     pub tracked_minutes: u64,
     pub tracked_last: Option<i64>,
     pub notes: String,
+    /// A status the user doesn't want to hear about ("Needs repair" on an instance they've left): its state and
+    /// note. The game shows no status while its status is still this one.
+    pub status_hidden: String,
     /// When the user last asked Lobby to look for its art again (so the window drops the old picture).
     pub art_reset: i64,
 }

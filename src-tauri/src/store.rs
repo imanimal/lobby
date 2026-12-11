@@ -15,6 +15,9 @@ pub struct Saved {
     pub added: Vec<Added>,
     /// Shortcuts the user took out of the library or skipped, so the scan doesn't offer them again.
     pub dismissed: Vec<String>,
+    /// Games the user took off the list, kept whole so Add games can put one back as it was.
+    #[serde(default)]
+    pub removed: Vec<Added>,
     /// Collection names in the user's order.
     pub collections: Vec<String>,
     /// Measured folder sizes: install folder to (bytes, when measured).

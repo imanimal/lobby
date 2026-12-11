@@ -114,6 +114,12 @@ export function install(g: Game) {
   else void act(g, "install");
 }
 
+/** Closes a running game. Stop asks it to close, as its own X button does; End task (`force`) ends it outright. */
+export async function stopGame(g: Game, force = false) {
+  try { toast(await api.stopGame(g.id, force), "info"); }
+  catch (e) { fail(`${displayName(g)} didn't close.`, e, force ? undefined : "End task, under the arrow beside the button, closes it for sure."); }
+}
+
 /** The game whose "which one?" box is open: it has several builds (PC and VR) and Play is set to ask. */
 export const choosing = cell<string | null>(null);
 

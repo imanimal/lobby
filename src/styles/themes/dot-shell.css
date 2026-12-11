@@ -161,7 +161,7 @@
   .play .ibtn.play-more:hover:not(:disabled), .play .ibtn.play-more.on { background: color-mix(in srgb, var(--text) 86%, var(--bg)); color: var(--bg); }
   /* running: black, a blinking red recording dot at the start, the timer in dot matrix. A long timer gives up the
      front of the label, never the time */
-  .play.running .play-btn.btn { padding: 0 .8rem 0 1.75rem; gap: 0; opacity: 1; filter: none; cursor: default; color: var(--text); background: var(--k0);
+  .play.running .play-btn.btn { padding: 0 .8rem 0 1.75rem; gap: 0; opacity: 1; filter: none; cursor: pointer; color: var(--text); background: var(--k0);
     box-shadow: inset 0 0 0 1px var(--line-2); }
   .play.running .play-btn.btn > .i:first-child { position: absolute; left: .85rem; top: calc(50% - .29rem); width: .58rem; height: .58rem; margin: 0; border-radius: 50%;
     background: var(--sig); -webkit-mask: none; mask: none; animation: dsBlink 1.6s step-end infinite; }

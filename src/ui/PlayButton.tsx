@@ -7,7 +7,7 @@
 // with a moving strip; while the game runs it reads Playing with the time so far.
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { displayName, type Game, type Launching } from "../lib/api";
-import { act, go, install, launching, play, updater, useActing, useRunning } from "../lib/store";
+import { act, go, install, launching, play, stopGame, updater, useActing, useRunning } from "../lib/store";
 import { amountText, statusTitle, statusText } from "../lib/status";
 import { playButtonMenu } from "../screens/menus";
 import { defaultWay } from "../lib/games";
@@ -66,6 +66,7 @@ export function PlayButton({ g, big, label, autoFocus }: { g: Game; big?: boolea
   const more = useRef<HTMLSpanElement>(null);
   const live = useRunning().find((r) => r.id === g.id);
   const run = !!live;
+  const [stopping, setStopping] = useState(false);
   const l = launching.use();
   // once its program is up the button counts the time played; the launch screen covers the rest
   const starting = l?.id === g.id && l.step !== "running" && l.step !== "shown";
@@ -93,17 +94,20 @@ export function PlayButton({ g, big, label, autoFocus }: { g: Game; big?: boolea
       </div>
     );
   }
-  const title = run ? `${displayName(g)} is running` : starting ? stepText(l, g, true)
+  const title = run ? `${displayName(g)} is running. Stop asks it to close, as its own X button does. End task is under the arrow` : starting ? stepText(l, g, true)
     : `Play ${displayName(g)}${way.id ? `: ${way.label}` : ""}${g.status ? `. ${statusText(g)}` : ""}`;
   return (
     <div className={`play${big ? " play-big" : ""}${run ? " running" : ""}${starting ? " starting" : ""}`} onContextMenu={menuHandler(() => playButtonMenu(g))}>
-      <Button className="play-btn" variant="primary" size="lg" icon={run ? "zap" : "play"} busy={starting} autoFocus={autoFocus}
+      <Button className="play-btn" variant="primary" size="lg" icon={run ? "zap" : "play"} autoFocus={autoFocus}
         title={title}
+        busy={starting || stopping}
         onClick={(e) => {
+          // a running game's button stops it; starting it twice is never what the press meant
+          if (run) { setStopping(true); void stopGame(g).finally(() => setStopping(false)); return; }
           void play(g);
-          if (!run) fired(e, { n: big ? 22 : 16, reach: big ? 84 : 64 });
+          fired(e, { n: big ? 22 : 16, reach: big ? 84 : 64 });
         }}>
-        {starting ? stepText(l, g) : run ? <>Playing <Elapsed since={live.since} /></> : label ?? "Play"}
+        {starting ? stepText(l, g) : run ? <>Stop <Elapsed since={live.since} /></> : label ?? "Play"}
         {!run && !starting && way.tag && <span className="play-via">{way.tag}</span>}
         {starting && <span className="play-sweep" aria-hidden="true" />}
       </Button>

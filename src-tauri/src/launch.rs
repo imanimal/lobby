@@ -29,7 +29,13 @@ pub struct PlayHow {
     /// it), so the user finishes there and nogames doesn't step in again.
     #[serde(skip)]
     pub handed: bool,
+    /// Not a launch at all: the game was started outside nogames, and nogames only follows it.
+    #[serde(skip)]
+    pub outside: bool,
 }
+
+/// The games being followed now, so one that nogames started and then saw come to the front isn't counted twice.
+static FOLLOWED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 
 pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
     let game = app.game(id).ok_or("That game isn't in the library any more.")?;
@@ -337,6 +343,7 @@ pub fn follow(app: &Arc<App>, id: &str, dir: Option<&Path>, proc: Option<win::Pr
     }
     if current.is_none() {
         match dir {
+            Some(_) if how.outside => {}
             Some(_) => never_came_up(app, id, how),
             None => app.emit("launching", serde_json::json!({ "id": id, "step": "done" })),
         }
@@ -346,9 +353,23 @@ pub fn follow(app: &Arc<App>, id: &str, dir: Option<&Path>, proc: Option<win::Pr
     while let Some(w) = current.take() {
         if !seen {
             seen = true;
-            app.set_running(id, true);
+            let taken = {
+                let mut f = FOLLOWED.lock().unwrap();
+                let taken = f.iter().any(|x| x == id);
+                if !taken {
+                    f.push(id.to_string());
+                }
+                taken
+            };
             // its program is up; its window comes next
-            app.emit("launching", serde_json::json!({ "id": id, "step": "running" }));
+            if !how.outside {
+                app.emit("launching", serde_json::json!({ "id": id, "step": "running" }));
+            }
+            if taken {
+                // another follower has it already (it came to the front before this one found it)
+                return;
+            }
+            app.set_running(id, true);
         }
         w.wait(None);
         // another process of the game may still run (a launcher handing off, a second window)
@@ -358,6 +379,7 @@ pub fn follow(app: &Arc<App>, id: &str, dir: Option<&Path>, proc: Option<win::Pr
         }
     }
     if seen {
+        FOLLOWED.lock().unwrap().retain(|x| x != id);
         app.set_running(id, false);
         let mins = ((now() - since).max(0) / 60) as u64;
         if !id.starts_with("steam:") {
@@ -367,6 +389,70 @@ pub fn follow(app: &Arc<App>, id: &str, dir: Option<&Path>, proc: Option<win::Pr
             });
             app.assemble();
         }
+    }
+}
+
+/// Follows games however they were started: from their own shortcut, their launcher, or another program. Windows
+/// says when a window comes to the front; when its program runs from a game's folder and nobody follows that game
+/// yet, nogames does, so it shows as playing, counts its time, and can be stopped. Games already running when
+/// nogames starts are picked up once at the start. Steam's games come from Steam's own record instead.
+pub fn watch_games(app: Arc<App>) {
+    fn look(app: &Arc<App>, pid: u32, path: &Path) {
+        let path = path.to_string_lossy().to_lowercase();
+        let hit = app
+            .found
+            .read()
+            .unwrap()
+            .values()
+            .filter(|f| f.installed && f.source != "steam" && f.kind != "app")
+            .filter_map(|f| {
+                let d = f.dir.as_ref()?;
+                let key = format!("{}\\", d.to_string_lossy().to_lowercase().trim_end_matches('\\'));
+                (key.len() > 4 && path.starts_with(&key)).then(|| (key.len(), f.id.clone(), d.clone()))
+            })
+            // the deepest folder wins when one game's folder holds another's
+            .max_by_key(|(n, _, _)| *n);
+        let Some((_, id, dir)) = hit else { return };
+        if FOLLOWED.lock().unwrap().iter().any(|x| *x == id) {
+            return;
+        }
+        let (a, proc) = (app.clone(), win::ProcWait::open(pid));
+        std::thread::spawn(move || follow(&a, &id, Some(&dir), proc, PlayHow { outside: true, ..Default::default() }));
+    }
+    for p in win::processes() {
+        if let Some(path) = &p.path {
+            look(&app, p.pid, path);
+        }
+    }
+    win::on_foreground(move |pid| {
+        if let Some(path) = win::process_path(pid) {
+            look(&app, pid, &path);
+        }
+    });
+}
+
+/// Closes a running game. Stop asks its windows to close, as the game's own X button does, so it can save and say
+/// goodbye. End task ends its programs outright. A game that runs as administrator takes neither from nogames, so
+/// nogames' administrator helper does it (press.rs). Says what it did.
+pub fn stop(app: &Arc<App>, id: &str, force: bool) -> Result<String, String> {
+    let game = app.game(id).ok_or("That game isn't in the library any more.")?;
+    let dir = app.found.read().unwrap().get(id).and_then(|f| f.dir.clone()).ok_or_else(|| format!("nogames doesn't know which folder {} runs from, so it can't close it.", game.name))?;
+    let pids = in_dir(&dir);
+    if pids.is_empty() {
+        app.set_running(id, false);
+        return Err(format!("{} isn't running any more.", game.name));
+    }
+    if force {
+        let refused = pids.iter().filter(|&&p| !win::kill(p)).count();
+        if refused > 0 {
+            crate::press::stop(&dir, true)?;
+        }
+        Ok(format!("{} was ended.", game.name))
+    } else {
+        if win::close_windows(&pids) == 0 {
+            crate::press::stop(&dir, false)?;
+        }
+        Ok(format!("Asked {} to close. If it stays open, End task closes it for sure.", game.name))
     }
 }
 

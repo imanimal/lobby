@@ -1,7 +1,7 @@
 // Dialogs opened from anywhere (a card's menu, the game page, the sidebar): one at a time, drawn by <DialogHost />.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { open as pickFile } from "@tauri-apps/plugin-dialog";
-import { api, artUrl, displayName, type Candidate, type EpicInstallInfo, type Game, type SteamAccount, type SteamGuard } from "../lib/api";
+import { api, artUrl, displayName, type Candidate, type EpicInstallInfo, type Game, type Removed, type SteamAccount, type SteamGuard } from "../lib/api";
 import { act, cell, choosing, fail, installing, library, play, setUser, steamGuard } from "../lib/store";
 import { defaultWay, playWays } from "../lib/games";
 import { Button, Checkbox, Confirm, Dialog, Empty, Row, Segmented, Select, Spinner, TextField, formatBytes, useBusy } from "../ui/kit";
@@ -21,10 +21,16 @@ export function askRemove(g: Game) {
   shown.set(
     <Confirm title={`Remove ${displayName(g)}?`} danger yes="Remove" onClose={closeDialog}
       onYes={async () => {
-        try { await api.removeGame(g.id); toast(`${displayName(g)} is off the list. Add games brings it back.`, "info"); }
+        try {
+          await api.removeGame(g.id);
+          toast(`${displayName(g)} is off the list. Add games keeps it under Removed.`, "info", {
+            label: "Put it back",
+            run: async () => { try { await api.restoreGame(g.id); toast(`${displayName(g)} is back on the list.`, "info"); } catch (e) { fail(`${displayName(g)} didn't come back.`, e, "Add games has it under Removed."); } },
+          });
+        }
         catch (e) { fail(`${displayName(g)} is still on the list.`, e); }
       }}>
-      <p>It comes off the list. The game itself stays where it is, and Look for games again won't bring it back.</p>
+      <p>It comes off the list. The game itself stays where it is. Add games keeps it under Removed, with what you set for it, so one press puts it back.</p>
     </Confirm>,
   );
 }
@@ -244,6 +250,29 @@ function AddGamesDialog() {
   const [list, setList] = useState<Candidate[] | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, run] = useBusy();
+  // games taken off the list, to put back with one press
+  const [removed, setRemoved] = useState<Removed[]>([]);
+  const [restoring, setRestoring] = useState("");
+  useEffect(() => { void api.removed().then(setRemoved).catch(() => setRemoved([])); }, []);
+  const restore = async (r: Removed) => {
+    setRestoring(r.id);
+    try { await api.restoreGame(r.id); setRemoved((l) => l.filter((x) => x.id !== r.id)); toast(`${r.name} is back on the list.`, "info"); }
+    catch (e) { fail(`${r.name} didn't come back.`, e); }
+    setRestoring("");
+  };
+  const removedList = removed.length > 0 && (
+    <section className="cand-group">
+      <h3 className="cand-h">Removed</h3>
+      {removed.map((r) => (
+        <div key={r.id} className="cand" title={r.target}>
+          <span className="cand-ico"><LazyImg src={artUrl("icon", r.id)} alt="" fallback={<Icon name={r.kind === "app" ? "window" : "controller"} />} /></span>
+          <span className="cand-t">{r.name}</span>
+          <span className="cand-s">{r.target.split(/[\\/]/).slice(-2).join("\\")}</span>
+          <Button size="sm" busy={restoring === r.id} onClick={() => void restore(r)}>Add back</Button>
+        </div>
+      ))}
+    </section>
+  );
   useEffect(() => {
     void api.candidates().then((c) => { setList(c); setPicked(new Set(c.filter((x) => x.suggested).map((x) => x.id))); })
       .catch((e) => { setList([]); fail("nogames couldn't read your shortcuts.", e, "You can still add a program by hand."); });
@@ -277,10 +306,11 @@ function AddGamesDialog() {
       <Button variant="primary" busy={busy} disabled={!list} title={list ? undefined : "Still reading your shortcuts"} onClick={() => void save()}>{picked.size ? `Add ${picked.size}` : "Save"}</Button>
     </>}>
       {list === null ? <div className="center-wait"><Spinner /> Reading your desktop, Start menu, and game folders</div>
-        : list.length === 0 ? <Empty icon="check" title="Nothing new">Every game shortcut nogames found is in the library. Add a program by hand, or add a folder of games in Settings.</Empty>
+        : list.length === 0 ? <><Empty icon="check" title="Nothing new">Every game shortcut nogames found is in the library. Add a program by hand, or add a folder of games in Settings.</Empty>{removedList && <div className="cand-list">{removedList}</div>}</>
         : (
           <div className="cand-list">
             <p className="hint">Ticked ones go in the library. The rest won't be offered again (you can still add them by hand).</p>
+            {removedList}
             {groups.map(([from, items]) => (
               <section key={from} className="cand-group">
                 <h3 className="cand-h">{from}</h3>

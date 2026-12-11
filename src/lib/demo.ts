@@ -3,7 +3,7 @@
 import type { EpicAccount, Game, GameUser, Library, Settings, Storage } from "./api";
 
 const user = (p: Partial<GameUser> = {}): GameUser => ({
-  name: null, favorite: false, hidden: false, collections: [], args: "", account: null, links: [], linksOpen: "lobby", tools: [], playDefault: "", playPicked: false,
+  name: null, favorite: false, hidden: false, collections: [], args: "", account: null, links: [], linksOpen: "lobby", tools: [], playDefault: "", statusHidden: "", playPicked: false,
   playWith: null, playWithArgs: "", art: {}, trackedMinutes: 0, trackedLast: null, notes: "", artReset: 0, ...p,
 });
 const now = Math.floor(Date.now() / 1000);
@@ -122,6 +122,13 @@ export async function demoCall(cmd: string, args?: Record<string, unknown>): Pro
   await new Promise((r) => setTimeout(r, 120));
   switch (cmd) {
     case "library_get": return library;
+    case "removed_get": return [{ id: "manual:901", name: "Old Emulator", target: "D:\\Tools\\emu.exe", kind: "game" }];
+    case "game_restore": return null;
+    case "game_stop": {
+      const id = args?.id as string;
+      void import("./store").then(({ running }) => window.setTimeout(() => running.set((r) => r.filter((x) => x.id !== id)), args?.force ? 200 : 1500));
+      return args?.force ? "It was ended." : "Asked it to close. If it stays open, End task closes it for sure.";
+    }
     case "running_get": return [{ id: games[1]!.id, since: now - 1800 }];
     case "game_play": {
       // the launcher takes it, then the game runs, as the app's events would say. A launcher game starts its launcher

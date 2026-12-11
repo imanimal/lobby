@@ -13,6 +13,8 @@ use std::time::{Duration, Instant};
 
 /// The argument that makes this run of nogames the helper.
 const ARG: &str = "--press";
+/// The argument for its second job: closing a game that runs as administrator.
+const STOP: &str = "--stop-game";
 const PRESSED: i32 = 0;
 const NOT_FOUND: i32 = 2;
 const REFUSED: i32 = 3;
@@ -27,14 +29,39 @@ pub fn press(desktop: &str, under: &Path, names: &[&str], limit: Duration, list:
 }
 
 fn ask(exe: &Path, desktop: &str, under: &Path, names: &[&str], limit: Duration, list: Option<&Path>) -> Result<bool, String> {
+    let mut params = vec![ARG.to_string(), quote(desktop), limit.as_secs().to_string(), quote(&under.to_string_lossy()), quote(&list.map(|l| l.to_string_lossy().into_owned()).unwrap_or_default())];
+    params.extend(names.iter().map(|n| quote(n)));
+    match elevated(exe, &params.join(" "), limit + Duration::from_secs(15), "press the launcher's Update button")? {
+        PRESSED => Ok(true),
+        NOT_FOUND => Ok(false),
+        code => Err(format!("nogames' helper couldn't look at the launcher's window (code {code}).")),
+    }
+}
+
+/// Asks the administrator copy to close the programs running from `under` (a game's folder): their windows are
+/// asked to close, or with `force` the programs are ended. For games that run as administrator.
+pub fn stop(under: &Path, force: bool) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let params = format!("{STOP} {} {}", quote(&under.to_string_lossy()), if force { 1 } else { 0 });
+    match elevated(&exe, &params, Duration::from_secs(20), "close a game that runs as administrator")? {
+        PRESSED => Ok(()),
+        NOT_FOUND => Err("It isn't running any more.".into()),
+        code => Err(format!("nogames' helper couldn't close it (code {code}).")),
+    }
+}
+
+fn quote(s: &str) -> String {
+    format!("\"{}\"", s.replace('"', ""))
+}
+
+/// Runs this program again as administrator with `params`, hidden, and gives its exit code. `to` finishes "nogames
+/// needs administrator rights to ...".
+fn elevated(exe: &Path, params: &str, limit: Duration, to: &str) -> Result<i32, String> {
     use windows_sys::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
     use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
     use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
-    let quote = |s: &str| format!("\"{}\"", s.replace('"', ""));
-    let mut params = vec![ARG.to_string(), quote(desktop), limit.as_secs().to_string(), quote(&under.to_string_lossy()), quote(&list.map(|l| l.to_string_lossy().into_owned()).unwrap_or_default())];
-    params.extend(names.iter().map(|n| quote(n)));
-    let (verb, file, params) = (crate::win::wide("runas"), crate::win::wide(exe), crate::win::wide(params.join(" ")));
+    let (verb, file, params) = (crate::win::wide("runas"), crate::win::wide(exe), crate::win::wide(params));
     unsafe {
         let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
         info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
@@ -44,25 +71,48 @@ fn ask(exe: &Path, desktop: &str, under: &Path, names: &[&str], limit: Duration,
         info.lpParameters = params.as_ptr();
         info.nShow = SW_HIDE;
         if ShellExecuteExW(&mut info) == 0 || info.hProcess.is_null() {
-            return Err("nogames needs administrator rights to press the launcher's Update button, and Windows didn't give them.".into());
+            return Err(format!("nogames needs administrator rights to {to}, and Windows didn't give them."));
         }
-        let waited = WaitForSingleObject(info.hProcess, (limit.as_millis() + 15_000) as u32);
+        let waited = WaitForSingleObject(info.hProcess, limit.as_millis() as u32);
         let mut code = 0u32;
         GetExitCodeProcess(info.hProcess, &mut code);
         CloseHandle(info.hProcess);
         if waited != WAIT_OBJECT_0 {
             return Err("nogames' helper didn't finish.".into());
         }
-        match code as i32 {
-            PRESSED => Ok(true),
-            NOT_FOUND => Ok(false),
-            code => Err(format!("nogames' helper couldn't look at the launcher's window (code {code}).")),
-        }
+        Ok(code as i32)
     }
+}
+
+/// The helper's second job: close what runs from one game's folder. Only a real folder that isn't Windows' own or a
+/// whole drive.
+fn stop_here(rest: &[String]) -> i32 {
+    let (Some(under), Some(force)) = (rest.first(), rest.get(1)) else { return BAD_ASK };
+    let dir = Path::new(under);
+    let windows = std::env::var("SystemRoot").unwrap_or_default().to_lowercase();
+    let key = format!("{}\\", under.to_lowercase().trim_end_matches('\\'));
+    if !dir.is_dir() || key.len() < 8 || (!windows.is_empty() && key.starts_with(&windows)) {
+        return BAD_ASK;
+    }
+    let pids: Vec<u32> = crate::win::processes().into_iter().filter(|p| p.path.as_ref().is_some_and(|pp| pp.to_string_lossy().to_lowercase().starts_with(&key))).map(|p| p.pid).collect();
+    if pids.is_empty() {
+        return NOT_FOUND;
+    }
+    if force == "1" {
+        for p in &pids {
+            crate::win::kill(*p);
+        }
+    } else {
+        crate::win::close_windows(&pids);
+    }
+    PRESSED
 }
 
 /// When this run of nogames is the helper: does the job and gives the exit code. None for a normal start.
 pub fn helper(args: &[String]) -> Option<i32> {
+    if let Some(at) = args.iter().position(|a| a == STOP) {
+        return Some(stop_here(&args[at + 1..]));
+    }
     let at = args.iter().position(|a| a == ARG)?;
     let rest = &args[at + 1..];
     let (Some(desktop), Some(limit), Some(under), Some(list)) = (rest.first(), rest.get(1).and_then(|s| s.parse::<u64>().ok()), rest.get(2), rest.get(3)) else { return Some(BAD_ASK) };

@@ -98,12 +98,51 @@ pub fn game_add(app: St, target: String, name: Option<String>, kind: Option<Stri
 #[tauri::command]
 pub fn game_remove(app: St, id: String) {
     app.store.edit(|d| {
+        // kept, so Add games can put it back as it was
+        if let Some(a) = d.added.iter().find(|a| a.id == id).cloned() {
+            d.removed.retain(|r| r.id != id);
+            d.removed.push(a);
+        }
         d.added.retain(|a| a.id != id);
         if id.starts_with("lnk:") && !d.dismissed.contains(&id) {
             d.dismissed.push(id.clone());
         }
     });
     app.assemble();
+}
+
+/// The games taken off the list, newest first.
+#[tauri::command]
+pub fn removed_get(app: St) -> Vec<Added> {
+    let mut r = app.store.read(|d| d.removed.clone());
+    r.reverse();
+    r
+}
+
+/// Puts a removed game back as it was, with what the user had set for it.
+#[tauri::command]
+pub fn game_restore(app: St, id: String) -> Res<()> {
+    let back = app.store.edit(|d| {
+        let Some(at) = d.removed.iter().position(|r| r.id == id) else { return false };
+        let a = d.removed.remove(at);
+        d.dismissed.retain(|x| *x != a.id);
+        if !d.added.iter().any(|x| x.id == a.id) {
+            d.added.push(a);
+        }
+        true
+    });
+    if !back {
+        return Err("That game isn't in the removed list any more.".into());
+    }
+    app.assemble();
+    Ok(())
+}
+
+/// Closes a running game: asks it to close as its own X button does, or ends it outright (`force`). Says what it did.
+#[tauri::command]
+pub async fn game_stop(app: St<'_>, id: String, force: bool) -> Res<String> {
+    let a = app.inner().clone();
+    blocking(move || crate::launch::stop(&a, &id, force)).await
 }
 
 #[tauri::command]

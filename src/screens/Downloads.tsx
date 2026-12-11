@@ -1,7 +1,7 @@
 // Downloads: what every launcher is downloading, updating or checking, live from their own files. Each launcher
 // downloads on its own, so games from different launchers download at the same time.
 import { displayName, sourceName, type Game } from "../lib/api";
-import { act, epicManages, updateGames, updatesHere, useActing, useEpic, useLibrary, useUpdating } from "../lib/store";
+import { act, epicManages, setUser, updateGames, updatesHere, useActing, useEpic, useLibrary, useUpdating } from "../lib/store";
 import { amountText, fraction, pendingText, statusText } from "../lib/status";
 import { openGame } from "../ui/transition";
 import { Button, Empty, Panel, Progress } from "../ui/kit";
@@ -30,6 +30,8 @@ export function Downloads() {
     !epic?.signedIn && updates.some((g) => g.source === "epic") && "Sign in to Epic on the Accounts page to update Epic games without the Epic launcher.",
     away.length > 0 && `nogames can't update ${away.join(" or ")} games by itself yet, so Update all opens ${away.length === 1 ? "it" : "them"}.`,
   ].filter(Boolean).join(" ");
+  // "Needs repair" notices the user hid, which show no status any more: one press brings them back
+  const hidden = games.filter((g) => g.user.statusHidden && !g.status);
   const nothing = !active.length && !waiting.length && !updates.length && !broken.length;
   return (
     <div className="page">
@@ -47,6 +49,12 @@ export function Downloads() {
       )}
       {waiting.length > 0 && <Panel title="Paused or next in line" icon="clock" count={waiting.length}><List games={waiting} /></Panel>}
       {broken.length > 0 && <Panel title="Needs repair" icon="warn" count={broken.length}><List games={broken} /></Panel>}
+      {hidden.length > 0 && (
+        <p className="hint">
+          {hidden.length === 1 ? "1 repair notice is hidden." : `${hidden.length} repair notices are hidden.`}{" "}
+          <button type="button" className="linkish" onClick={() => hidden.forEach((g) => void setUser(g, { statusHidden: "" }))}>Show {hidden.length === 1 ? "it" : "them"}</button>
+        </p>
+      )}
     </div>
   );
 }
@@ -89,6 +97,10 @@ function Row({ g }: { g: Game }) {
             title={fix ? "Steam checks the files and downloads any that are missing or damaged" : `${g.launcher ?? "Its launcher"} opens on this game`}>
             {fix ? "Verify files" : `Open in ${g.launcher ?? "launcher"}`}
           </Button>}
+      {st.state === "broken" && (
+        <Button size="sm" variant="ghost" icon="hide" title="Takes this notice off the list until something about it changes. A line at the bottom brings it back"
+          onClick={() => void setUser(g, { statusHidden: `${st.state}|${st.note ?? ""}` })}>Hide</Button>
+      )}
     </li>
   );
 }

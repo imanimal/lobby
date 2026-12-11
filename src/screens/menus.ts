@@ -2,7 +2,7 @@
 // and the menus of the other things that show in more than one place (a group of versions, a Steam account, a page).
 import type { MenuEntry, MenuItem } from "../ui/ContextMenu";
 import { api, artUrl, displayName, LEGENDARY_URL, openUrl, type EpicAccount, type Extra, type Game, type Link, type SteamAccount } from "../lib/api";
-import { act, fail, go, install, library, play, rescan, rescanning, setUser, stopSwitch, switchSteam, switching } from "../lib/store";
+import { act, fail, go, install, library, play, rescan, rescanning, running, setUser, stopGame, stopSwitch, switchSteam, switching } from "../lib/store";
 import { openGame } from "../ui/transition";
 import { cheer } from "../ui/fx";
 import { defaultWay, playWays, type GameGroup } from "../lib/games";
@@ -43,10 +43,12 @@ export function playMenu(g: Game): MenuEntry[] {
 
 const launchTitle = (g: Game) => [g.user.args && `Yours: ${g.user.args}`, g.steamArgs && `Set in Steam: ${g.steamArgs}`].filter(Boolean).join(". ") || "Options added when the game starts";
 
+const isRunning = (g: Game) => running.get().some((r) => r.id === g.id);
+
 /** The Play button's menu, from its arrow or a right-click: every way to start the game laid out first, then all that
  * a card's menu has (favourites, collections, art, folder, uninstall), so nothing hides behind a second button. */
 export function playButtonMenu(g: Game): MenuEntry[] {
-  if (!g.installed) return gameMenu(g);
+  if (!g.installed || isRunning(g)) return gameMenu(g);
   const way = defaultWay(g);
   return [
     { label: way.id ? `Play: ${way.label}` : "Play", icon: "play", keys: "Enter", onClick: () => void play(g) },
@@ -76,11 +78,14 @@ export function gameMenu(g: Game, start = true): MenuEntry[] {
   const has = (a: string) => g.actions.includes(a);
   const tools = g.extras.filter((e) => e.kind === "tool");
   const ways = playMenu(g).filter(Boolean);
+  const live = isRunning(g);
   return [
-    start && (g.installed
+    start && live && { label: "Stop", icon: "x", title: "Asks it to close, as its own X button does, so it can save first", onClick: () => void stopGame(g) },
+    start && live && { label: "End task", icon: "x", danger: true, title: "Ends its programs outright. Anything it hasn't saved is lost", onClick: () => void stopGame(g, true) },
+    start && !live && (g.installed
       ? { label: "Play", icon: "play", keys: "Enter", onClick: () => void play(g) }
       : has("install") && { label: installLabel(g), icon: "install", onClick: () => install(g) }),
-    start && ways.length > 0 && g.installed && { label: "Start options", icon: "sliders", items: ways },
+    start && !live && ways.length > 0 && g.installed && { label: "Start options", icon: "sliders", items: ways },
     { label: "Open page", icon: "info", onClick: () => openGame(g) },
     !!g.launcher && has("launcher") && { label: `Open in ${g.launcher}`, icon: "external", onClick: () => void act(g, "launcher") },
     g.user.links.length > 0 && { label: "Open its pages", icon: "web", title: g.user.links.map((l) => l.title || l.url).join(", "), onClick: () => void act(g, "links") },

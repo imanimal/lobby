@@ -7,6 +7,8 @@ export type { ApiError };
 
 /** Another way to start a game ("play"), one of Steam's launch choices ("launch": VR, desktop, safe mode), or a
  * program that belongs to it ("tool"). `tag` names a launch choice on the Play button. */
+/** A game the user took off the list. */
+export interface Removed { id: string; name: string; target: string; kind: string }
 export interface Extra { id: string; label: string; target: string; args: string; kind: "play" | "launch" | "tool" | string; tag?: string }
 export interface Status { state: "downloading" | "installing" | "update" | "queued" | "paused" | "verifying" | "uninstalling" | "broken" | string; done?: number | null; total?: number | null; part?: number | null; note?: string | null }
 export interface Link { title: string; url: string }
@@ -22,6 +24,8 @@ export interface GameUser {
   tools: string[];
   /** How Play starts it: "" the usual way, "mods" (gachamod), or the id of a play extra. */
   playDefault: string;
+  /** A status the user hid ("state|note"). The game shows no status while its status is still that one. */
+  statusHidden: string;
   /** The user picked `playDefault` themselves. Until then the library fills in the mod manager used last. */
   playPicked: boolean;
   playWith: string | null;
@@ -130,6 +134,11 @@ export const api = {
   addCandidates: (ids: string[], skip: string[]) => call<void>("candidates_add", { ids, skip }),
   addGame: (target: string, name?: string, kind?: string, args?: string) => call<string>("game_add", { target, name, kind, args }),
   removeGame: (id: string) => call<void>("game_remove", { id }),
+  /** Games taken off the list, newest first, and putting one back as it was. */
+  removed: () => call<Removed[]>("removed_get"),
+  restoreGame: (id: string) => call<void>("game_restore", { id }),
+  /** Closes a running game: asks it to close, or ends it outright (`force`). Says what it did. */
+  stopGame: (id: string, force: boolean) => call<string>("game_stop", { id, force }),
   play: (id: string, how?: PlayHow) => call<void>("game_play", { id, how }),
   action: (id: string, action: string) => call<void>("game_action", { id, action }),
   setGame: (id: string, patch: Partial<GameUser>) => call<void>("game_set", { id, patch }),

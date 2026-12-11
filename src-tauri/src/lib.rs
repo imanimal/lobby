@@ -230,6 +230,7 @@ pub fn run() {
                 launch::watch_steam(a.clone());
                 launch::watch_files(a.clone());
                 launch::watch_programs(a.clone());
+                launch::watch_games(a.clone());
                 legendary::start(a.clone());
                 updates::start(a.clone());
                 if let Some(id) = PENDING_PLAY.lock().unwrap().take() {
@@ -267,6 +268,9 @@ pub fn run() {
             commands::candidates_add,
             commands::game_add,
             commands::game_remove,
+            commands::removed_get,
+            commands::game_restore,
+            commands::game_stop,
             commands::game_play,
             commands::game_action,
             commands::steam_update,

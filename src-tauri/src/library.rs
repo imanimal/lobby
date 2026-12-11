@@ -349,6 +349,10 @@ impl App {
             } else if f.status.is_none() && f.installed {
                 f.status = f.check.as_ref().and_then(|c| c.status(&latest));
             }
+            // a status the user chose not to hear about, for as long as it stays that same one
+            if f.status.as_ref().is_some_and(|s| !user.status_hidden.is_empty() && user.status_hidden == format!("{}|{}", s.state, s.note.as_deref().unwrap_or(""))) {
+                f.status = None;
+            }
             let can_play = f.launch.is_some() || gachamod.is_some() || extras.iter().any(|e| e.kind == "play");
             let (actions, uninstall) = actions_of(&f, can_play);
             let size = f.size.or_else(|| f.dir.as_ref().and_then(|d| sizes.get(&d.to_string_lossy().to_lowercase()).map(|(b, _)| *b)));
