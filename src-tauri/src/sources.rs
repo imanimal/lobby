@@ -780,8 +780,13 @@ pub fn modrinth(progs: &[Program], tmp: &Path) -> Vec<Found> {
         f.dir = Some(dir);
         f.launcher = Some("Modrinth App".into());
         if let Some(a) = &app {
-            f.launch = Some(Launch::Shell { target: a.to_string_lossy().into(), args: String::new(), dir: None });
-            f.open_in = f.launch.clone();
+            f.open_in = Some(Launch::Shell { target: a.to_string_lossy().into(), args: String::new(), dir: None });
+            // the app's own link for starting one instance, the one its "Create shortcut" writes
+            let link = url::Url::parse("modrinth://launch/instance").ok().and_then(|mut u| {
+                u.path_segments_mut().ok()?.push(&instance);
+                Some(u.to_string())
+            });
+            f.launch = link.map(|l| shell(&l)).or_else(|| f.open_in.clone());
             // the app keeps its own list of instances, so deleting one happens there
             f.uninstall = Some(Uninstall::Launcher);
         }

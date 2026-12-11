@@ -28,6 +28,16 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
     if !game.installed {
         return Err(format!("{} isn't installed.", game.name));
     }
+    // a HoYoPlay or GRYPHLINK game started from its own program quits when it's out of date: update it first
+    if matches!(&*found.source, "hoyoplay" | "gryphline") && game.status.as_ref().is_some_and(|s| s.state == "update") {
+        if crate::updates::update(app, &[id.to_string()]) > 0 {
+            app.emit("notice", format!("{} needs an update first. nogames is updating it now.", game.name));
+        } else if let Some(l) = &found.open_in {
+            start_shell(l)?;
+            app.emit("notice", format!("{} needs an update first, so {} is open on it.", game.name, game.launcher.as_deref().unwrap_or("its launcher")));
+        }
+        return Ok(());
+    }
     app.emit("launching", serde_json::json!({ "id": id, "step": "start" }));
 
     // programs that start with it (a recorder, a mod manager), unless they already run
@@ -116,7 +126,10 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
             }
             Launch::Shell { target, args, dir } => {
                 let all = [args.as_str(), user.args.as_str()].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" ");
-                let proc = win::shell_start(target, &all, dir.as_deref())?;
+                // a Riot game starts through the client's own launch call, as its Play button does. The client's
+                // window only opens when that fails (signed out, an update it wants first).
+                let riot = id.strip_prefix("riot:").and_then(|p| p.split_once('.')).is_some_and(|(product, line)| crate::up_riot::launch(product, line).is_ok());
+                let proc = if riot { None } else { win::shell_start(target, &all, dir.as_deref())? };
                 let app2 = app.clone();
                 let id2 = id.to_string();
                 let dir2 = tracked_dir.clone();
@@ -133,7 +146,8 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
         }
     }
     open_links(app, id);
-    after_launch(app, found.dir.as_deref());
+    // Minecraft runs from the Modrinth App's Java, not from the instance's folder
+    after_launch(app, found.dir.as_deref().filter(|_| found.source != "modrinth"));
     app.emit("launching", serde_json::json!({ "id": id, "step": "done" }));
     Ok(())
 }

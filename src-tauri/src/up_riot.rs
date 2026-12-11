@@ -114,7 +114,11 @@ fn call(api: &Api, method: reqwest::Method, path: &str) -> Result<serde_json::Va
     let auth = api.auth.clone();
     tauri::async_runtime::block_on(async move {
         let client = reqwest::Client::builder().danger_accept_invalid_certs(true).timeout(Duration::from_secs(30)).build().map_err(|e| e.to_string())?;
-        let res = client.request(method, &url).header("Authorization", auth).header("Content-Type", "application/json").body("{}").send().await.map_err(|e| e.to_string())?;
+        let mut req = client.request(method.clone(), &url).header("Authorization", auth);
+        if method != reqwest::Method::GET {
+            req = req.header("Content-Type", "application/json").body("{}");
+        }
+        let res = req.send().await.map_err(|e| e.to_string())?;
         let code = res.status();
         let text = res.text().await.unwrap_or_default();
         if !code.is_success() {
@@ -123,6 +127,17 @@ fn call(api: &Api, method: reqwest::Method, path: &str) -> Result<serde_json::Va
         }
         Ok(serde_json::from_str(&text).unwrap_or(serde_json::Value::Null))
     })
+}
+
+/// Starts a game the way the client's own Play button does, with no client window: the client says whether it may
+/// start (signed in, up to date), then starts it. An error means the client's window is needed after all.
+pub fn launch(product: &str, line: &str) -> Result<(), String> {
+    let api = api()?;
+    let key = format!("/product-launcher/v1/products/{product}/patchlines/{line}");
+    if call(&api, reqwest::Method::GET, &format!("{key}/eligibility"))? != serde_json::Value::Bool(true) {
+        return Err("The Riot Client says it can't start yet.".into());
+    }
+    call(&api, reqwest::Method::POST, &key).map(|_| ())
 }
 
 /// What a patch state means for the update: done, failed, or how far it is.
