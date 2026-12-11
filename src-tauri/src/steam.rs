@@ -136,7 +136,7 @@ pub fn status(m: &Manifest, updating_now: bool) -> Option<Status> {
     } else {
         (m.downloaded, m.to_download)
     };
-    let sized = |state: &str| Status { state: state.into(), done: Some(done), total: (total > 0).then_some(total), note: None };
+    let sized = |state: &str| Status { state: state.into(), done: Some(done), total: (total > 0).then_some(total), note: None, part: None };
     if f & 2048 != 0 {
         return Some(Status { state: "uninstalling".into(), ..Default::default() });
     }

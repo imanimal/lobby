@@ -8,7 +8,7 @@ export type { ApiError };
 /** Another way to start a game ("play"), one of Steam's launch choices ("launch": VR, desktop, safe mode), or a
  * program that belongs to it ("tool"). `tag` names a launch choice on the Play button. */
 export interface Extra { id: string; label: string; target: string; args: string; kind: "play" | "launch" | "tool" | string; tag?: string }
-export interface Status { state: "downloading" | "installing" | "update" | "queued" | "paused" | "verifying" | "uninstalling" | "broken" | string; done?: number | null; total?: number | null; note?: string | null }
+export interface Status { state: "downloading" | "installing" | "update" | "queued" | "paused" | "verifying" | "uninstalling" | "broken" | string; done?: number | null; total?: number | null; part?: number | null; note?: string | null }
 export interface Link { title: string; url: string }
 export interface GameUser {
   name: string | null;

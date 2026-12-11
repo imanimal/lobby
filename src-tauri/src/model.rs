@@ -73,6 +73,8 @@ pub struct Status {
     pub state: String,
     pub done: Option<u64>,
     pub total: Option<u64>,
+    /// How far it is, 0 to 1, from a launcher that says so without byte counts.
+    pub part: Option<f64>,
     pub note: Option<String>,
 }
 

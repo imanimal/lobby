@@ -117,7 +117,7 @@ function Facts({ g }: { g: Game }) {
 function StatusStrip({ g }: { g: Game }) {
   const st = g.status;
   if (!st) return null;
-  const pct = st.total ? (st.done ?? 0) / st.total : null;
+  const pct = st.total ? (st.done ?? 0) / st.total : st.part ?? null;
   const words: Record<string, string> = {
     downloading: "Downloading", installing: "Installing", update: "An update is waiting", queued: "Queued in Steam", paused: "Paused in Steam",
     verifying: "Steam is checking the files", uninstalling: "Uninstalling", broken: "Needs repair",

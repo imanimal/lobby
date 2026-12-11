@@ -65,7 +65,7 @@ function List({ games }: { games: Game[] }) {
     <ul className="dl-list">
       {games.map((g) => {
         const st = g.status!;
-        const pct = st.total ? (st.done ?? 0) / st.total : null;
+        const pct = st.total ? (st.done ?? 0) / st.total : st.part ?? null;
         const fix = st.state === "broken";
         return (
           <li key={g.id} className={`dl-row st-${st.state}`} onContextMenu={(e) => { e.preventDefault(); openMenu({ x: e.clientX, y: e.clientY }, gameMenu(g)); }}>
@@ -74,9 +74,9 @@ function List({ games }: { games: Game[] }) {
               <div className="dl-top">
                 <span className="dl-t">{displayName(g)}</span>
                 <span className="dl-s">{WORDS[st.state] ?? st.state} · {sourceName(g.source)}</span>
-                {pct !== null && <span className="dl-n">{formatBytes(st.done ?? 0)} of {formatBytes(st.total ?? 0)} · {Math.floor(pct * 100)}%</span>}
+                {pct !== null && <span className="dl-n">{st.total ? `${formatBytes(st.done ?? 0)} of ${formatBytes(st.total)} · ` : ""}{Math.floor(pct * 100)}%</span>}
               </div>
-              {pct !== null ? <Progress value={pct} label={`${formatBytes(st.done ?? 0)} of ${formatBytes(st.total ?? 0)}`} />
+              {pct !== null ? <Progress value={pct} label={st.total ? `${formatBytes(st.done ?? 0)} of ${formatBytes(st.total)}` : `${Math.floor(pct * 100)}%`} />
                 : ACTIVE.includes(st.state) ? <Progress value={null} /> : null}
               {st.note && <span className="hint">{st.note}</span>}
             </div>
