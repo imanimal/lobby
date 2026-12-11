@@ -24,6 +24,76 @@ fn from_wide(buf: &[u16]) -> String {
     String::from_utf16_lossy(&buf[..end])
 }
 
+// ── windows of other programs ──
+
+/// Calls `seen` once, when a top-level window that `mine` accepts shows or comes to the front, and stops there. It
+/// gives up after `limit`. `mine` gets the window's process and whether the window came to the front. Windows tells
+/// of each window as it shows (a WinEvent hook on a thread of its own), so nothing is asked on a timer.
+pub fn when_window_shows(limit: Duration, mine: impl Fn(u32, bool) -> bool + Send + 'static, seen: impl FnOnce() + Send + 'static) {
+    use std::cell::RefCell;
+    use windows_sys::Win32::Foundation::{HWND, RECT};
+    use windows_sys::Win32::UI::Accessibility::{SetWinEventHook, UnhookWinEvent, HWINEVENTHOOK};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetAncestor, GetForegroundWindow, GetMessageW, GetWindowRect, GetWindowThreadProcessId, IsWindowVisible, PostQuitMessage, SetTimer, EVENT_OBJECT_SHOW,
+        EVENT_SYSTEM_FOREGROUND, GA_ROOT, MSG, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WM_TIMER,
+    };
+    type Test = Box<dyn Fn(u32, bool) -> bool>;
+    thread_local! {
+        static TEST: RefCell<Option<Test>> = const { RefCell::new(None) };
+        static FOUND: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    /// A window the user can see: top-level, visible, and bigger than a splash of a few pixels.
+    unsafe fn check(hwnd: HWND, front: bool) {
+        if hwnd.is_null() || IsWindowVisible(hwnd) == 0 || GetAncestor(hwnd, GA_ROOT) != hwnd {
+            return;
+        }
+        let mut r: RECT = std::mem::zeroed();
+        if GetWindowRect(hwnd, &mut r) == 0 || r.right - r.left < 200 || r.bottom - r.top < 120 {
+            return;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, &mut pid);
+        if pid != 0 && TEST.with(|t| t.borrow().as_ref().is_some_and(|t| t(pid, front))) {
+            FOUND.set(true);
+            PostQuitMessage(0);
+        }
+    }
+    unsafe extern "system" fn on_event(_: HWINEVENTHOOK, event: u32, hwnd: HWND, object: i32, _child: i32, _thread: u32, _time: u32) {
+        // object 0 is the window itself, not a control inside it
+        if object == 0 {
+            check(hwnd, event == EVENT_SYSTEM_FOREGROUND);
+        }
+    }
+    std::thread::spawn(move || unsafe {
+        TEST.with(|t| *t.borrow_mut() = Some(Box::new(mine)));
+        let flags = WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS;
+        let hooks = [
+            SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, null_mut(), Some(on_event), 0, 0, flags),
+            SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, null_mut(), Some(on_event), 0, 0, flags),
+        ];
+        // it may be up already
+        check(GetForegroundWindow(), true);
+        if !FOUND.get() {
+            SetTimer(null_mut(), 0, limit.as_millis().min(u32::MAX as u128) as u32, None);
+            let mut msg: MSG = std::mem::zeroed();
+            while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
+                if msg.message == WM_TIMER {
+                    break;
+                }
+            }
+        }
+        for h in hooks {
+            if !h.is_null() {
+                UnhookWinEvent(h);
+            }
+        }
+        TEST.with(|t| *t.borrow_mut() = None);
+        if FOUND.get() {
+            seen();
+        }
+    });
+}
+
 // ── processes ──
 
 #[derive(Debug, Clone)]

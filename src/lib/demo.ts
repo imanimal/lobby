@@ -82,7 +82,7 @@ const library: Library = {
 };
 
 let settings: Settings = {
-  theme: "dot", scheme: "dark", accent: "", startWithWindows: true, startHidden: true, closeToTray: true, onLaunch: "hide", summonKey: "Ctrl+Alt+G", steamApiKey: "",
+  theme: "dot", scheme: "dark", accent: "", startWithWindows: true, startHidden: true, closeToTray: true, onLaunch: "minimize", onLaunchRule: 1, summonKey: "Ctrl+Alt+G", steamApiKey: "",
   steamgriddbKey: "", autoUpdate: true, gameFolders: ["D:\\Games"], motion: "system", cardSize: "m", showApps: false, fetchArt: true, firstRunDone: true,
   movingBackground: true, epicDir: "", layout: 2,
 };

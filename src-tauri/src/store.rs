@@ -41,6 +41,14 @@ impl Store {
             data.settings.accent = String::new();
             data.settings.layout = crate::model::LAYOUT;
         }
+        // hiding to the tray was the default; it's minimising now, so the window stays a click away between games
+        if data.settings.on_launch_rule < 1 {
+            data.settings.on_launch_rule = 1;
+            if data.settings.on_launch == "hide" {
+                data.settings.on_launch = "minimize".into();
+            }
+            moved = true;
+        }
         // "Play with mods" from older saves becomes Play's default way
         for u in data.games.values_mut().filter(|u| u.mods_default) {
             u.mods_default = false;

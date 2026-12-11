@@ -168,8 +168,11 @@ pub struct Settings {
     pub start_with_windows: bool,
     pub start_hidden: bool,
     pub close_to_tray: bool,
-    /// What Lobby does when a game starts: "hide", "minimize" or "stay".
+    /// What nogames does once a game's window is on screen: "minimize", "hide" (to the tray), or "stay".
     pub on_launch: String,
+    /// 1 once the old default ("hide") has moved to "minimize". Older saves have 0.
+    #[serde(default)]
+    pub on_launch_rule: u32,
     pub summon_key: String,
     pub steam_api_key: String,
     pub steamgriddb_key: String,
@@ -202,7 +205,8 @@ impl Default for Settings {
             start_with_windows: true,
             start_hidden: true,
             close_to_tray: true,
-            on_launch: "hide".into(),
+            on_launch: "minimize".into(),
+            on_launch_rule: 1,
             summon_key: "Ctrl+Alt+G".into(),
             steam_api_key: String::new(),
             steamgriddb_key: String::new(),

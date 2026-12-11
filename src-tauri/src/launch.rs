@@ -133,7 +133,7 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
         }
     }
     open_links(app, id);
-    after_launch(app);
+    after_launch(app, found.dir.as_deref());
     app.emit("launching", serde_json::json!({ "id": id, "step": "done" }));
     Ok(())
 }
@@ -167,20 +167,29 @@ fn start_shell(l: &Launch) -> Result<(), String> {
     }
 }
 
-/// What Lobby's window does once a game starts.
-pub fn after_launch(app: &App) {
+/// What nogames' window does once a game has started: nothing until the game's own window is on screen, so more games
+/// can be started meanwhile, then it minimises or hides as the setting says. `dir` is the game's folder: a window
+/// counts when its program runs from inside it. A game with no folder counts when another program's window comes to
+/// the front. If no window shows in three minutes, nogames stays as it is.
+pub fn after_launch(app: &Arc<App>, dir: Option<&Path>) {
     let how = app.store.settings().on_launch;
-    if let Some(w) = app.handle.get_webview_window("main") {
-        match how.as_str() {
-            "hide" => {
-                let _ = w.hide();
-            }
-            "minimize" => {
-                let _ = w.minimize();
-            }
-            _ => {}
-        }
+    if how != "hide" && how != "minimize" {
+        return;
     }
+    let inside = dir.map(|d| format!("{}\\", d.to_string_lossy().to_lowercase().trim_end_matches('\\'))).filter(|d| d.len() > 4);
+    let app = app.clone();
+    win::when_window_shows(
+        Duration::from_secs(180),
+        move |pid, front| match &inside {
+            Some(d) => win::process_path(pid).is_some_and(|p| p.to_string_lossy().to_lowercase().starts_with(d)),
+            None => front,
+        },
+        move || {
+            if let Some(w) = app.handle.get_webview_window("main") {
+                let _ = if how == "hide" { w.hide() } else { w.minimize() };
+            }
+        },
+    );
 }
 
 pub fn open_links(app: &Arc<App>, id: &str) {

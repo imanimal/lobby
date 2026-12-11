@@ -81,6 +81,7 @@ export interface Settings {
   startHidden: boolean;
   closeToTray: boolean;
   onLaunch: "hide" | "minimize" | "stay" | string;
+  onLaunchRule: number;
   summonKey: string;
   steamApiKey: string;
   steamgriddbKey: string;

@@ -109,9 +109,9 @@ export function Settings() {
         <Row label="Close keeps nogames in the tray" hint="Quit from the tray icon's menu. Off: the close button quits.">
           <Toggle checked={s.closeToTray} onChange={(v) => void saveSettings({ closeToTray: v })} />
         </Row>
-        <Row label="When a game starts">
+        <Row label="When a game's window shows" hint="nogames stays up until the game is on screen, so you can start another one meanwhile.">
           <Segmented value={s.onLaunch as "hide" | "minimize" | "stay"} onChange={(v) => void saveSettings({ onLaunch: v })}
-            options={[{ value: "hide", label: "Hide nogames" }, { value: "minimize", label: "Minimise" }, { value: "stay", label: "Stay open" }]} />
+            options={[{ value: "minimize", label: "Minimise" }, { value: "hide", label: "Hide to the tray" }, { value: "stay", label: "Stay open" }]} />
         </Row>
         <Row label="Shortcut to bring up nogames" hint="Works anywhere in Windows, even in a game. Press it again to hide nogames.">
           <span className="row-inline">
