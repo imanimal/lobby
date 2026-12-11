@@ -18,13 +18,13 @@ use tungstenite::Message;
 
 const TOPIC: &str = "OnJsonApiEvent_patch-proxy_v2_patch-states";
 
-/// The client's programs. One left running with no window (after a crash, or on a desktop nobody sees) takes every
-/// launch handed to it and shows nothing.
+/// The client's programs. One that can't start games (the background kind, or one left over after a crash) takes
+/// every launch handed to it and shows nothing.
 pub const CLIENT: &[&str] = &["RiotClientServices.exe", "Riot Client.exe", "RiotClientCrashHandler.exe", "RiotClientUx.exe", "RiotClientUxRender.exe"];
 /// Riot's games. While one runs the client is busy with it, not stuck.
 const GAMES: &[&str] = &["VALORANT.exe", "VALORANT-Win64-Shipping.exe", "LeagueClient.exe", "League of Legends.exe", "LoR.exe", "2XKO.exe"];
 
-/// Ends a client that is running but not answering, unless a game is using it. Waits for it to go.
+/// Ends a client that can't start games, unless a game is using it. Waits for it to go.
 fn clear_stuck() {
     let all = crate::win::processes();
     if all.iter().any(|p| GAMES.iter().any(|g| p.name.eq_ignore_ascii_case(g))) {
@@ -68,26 +68,32 @@ fn client_exe() -> Option<PathBuf> {
     Some(PathBuf::from(exe.replace('/', "\\"))).filter(|p| p.is_file())
 }
 
-/// Whether the client behind a lockfile answers. A client that has closed can leave its lockfile behind, with its
-/// process still winding down, so the file alone doesn't say.
-fn answers(api: &Api) -> bool {
+/// Whether the client behind a lockfile is one that can start and patch games. Two kinds can't. A client that has
+/// closed can leave its lockfile behind, so nothing answers. And the client Windows starts at sign-in
+/// (`--launch-background-mode`) answers, but with its launcher and patcher not loaded: every call gets a 404.
+fn full(api: &Api) -> bool {
     call(api, reqwest::Method::GET, "/product-launcher/v1/is-launch-request-pending").is_ok()
 }
 
-/// The running client's API. Starts the client in the background, as Windows does at sign-in, when none answers, and
-/// waits for its new lockfile (a file event) and for it to listen.
+/// Whether a client that can start games is running now, so nothing has to be started first.
+pub fn ready() -> bool {
+    read_lock().is_some_and(|a| full(&a))
+}
+
+/// The API of a client that can start and patch games. When none is running, or only the background kind, this
+/// starts one with `--headless`: the whole client with no window. A background-mode client goes first, since a new
+/// one would only hand over to it; it's a tray program with nothing open, and it's left alone while a game runs.
 fn api() -> Result<Api, String> {
-    if let Some(a) = read_lock().filter(answers) {
+    if let Some(a) = read_lock().filter(full) {
         return Ok(a);
     }
     use notify::{RecursiveMode, Watcher};
     let exe = client_exe().ok_or("The Riot Client isn't installed.")?;
-    // a client that is running gets a few seconds to answer (it may be starting). One that doesn't is stuck, and a
-    // new one would only hand over to it, so it goes first.
     if crate::win::running("RiotClientServices.exe").is_some() {
-        for _ in 0..6 {
+        // one that is still starting gets a few seconds to load
+        for _ in 0..4 {
             std::thread::sleep(Duration::from_secs(1));
-            if let Some(a) = read_lock().filter(answers) {
+            if let Some(a) = read_lock().filter(full) {
                 return Ok(a);
             }
         }
@@ -101,10 +107,10 @@ fn api() -> Result<Api, String> {
     let dir = lockfile().parent().map(Path::to_path_buf).unwrap_or_default();
     let _ = std::fs::create_dir_all(&dir);
     watcher.watch(&dir, RecursiveMode::NonRecursive).map_err(|e| e.to_string())?;
-    crate::win::shell_start(&exe.to_string_lossy(), "--launch-background-mode", exe.parent())?;
-    let end = Instant::now() + Duration::from_secs(60);
+    crate::win::shell_start(&exe.to_string_lossy(), "--headless", exe.parent())?;
+    let end = Instant::now() + Duration::from_secs(40);
     loop {
-        if let Some(a) = read_lock().filter(answers) {
+        if let Some(a) = read_lock().filter(full) {
             return Ok(a);
         }
         let left = end.saturating_duration_since(Instant::now());

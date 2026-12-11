@@ -25,6 +25,10 @@ pub struct PlayHow {
     /// Play already cleared a stuck launcher and is trying once more.
     #[serde(skip)]
     pub retried: bool,
+    /// The launch went to the launcher's own window (it wants a sign-in, or nogames couldn't start the game through
+    /// it), so the user finishes there and nogames doesn't step in again.
+    #[serde(skip)]
+    pub handed: bool,
 }
 
 pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
@@ -138,7 +142,10 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
                 // a Riot game starts through the client's own launch call, as its Play button does. The client's
                 // window only opens when that fails (signed out, an update it wants first).
                 let riot = id.strip_prefix("riot:").and_then(|p| p.split_once('.')).is_some_and(|(product, line)| {
-                    app.emit("launching", serde_json::json!({ "id": id, "step": "launcher", "launcher": "the Riot Client" }));
+                    // only said when it's true: an open client starts the game straight away
+                    if !crate::up_riot::ready() {
+                        app.emit("launching", serde_json::json!({ "id": id, "step": "launcher", "launcher": "the Riot Client" }));
+                    }
                     let show = |st: crate::model::Status| app.emit("status", serde_json::json!({ "id": id, "status": st }));
                     let ok = crate::up_riot::launch(product, line, &show).is_ok();
                     // what the client did on the way is over: the game shows its own state again
@@ -150,7 +157,8 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
                 let id2 = id.to_string();
                 // Minecraft runs from the Modrinth App's Java, so there's no program in the instance's folder to wait for
                 let dir2 = tracked_dir.clone().filter(|_| found.source != "modrinth");
-                let how2 = how.clone();
+                // a Riot game the client's window was opened for is the user's to finish there
+                let how2 = PlayHow { handed: id.starts_with("riot:") && !riot, ..how.clone() };
                 std::thread::spawn(move || follow(&app2, &id2, dir2.as_deref(), proc, how2));
                 tracked_dir = None;
             }
@@ -369,11 +377,15 @@ fn never_came_up(app: &Arc<App>, id: &str, how: PlayHow) {
     let done = || app.emit("launching", serde_json::json!({ "id": id, "step": "done" }));
     let (Some(game), Some(found)) = (app.game(id), app.found.read().unwrap().get(id).cloned()) else { return done() };
     let launcher = game.launcher.clone().unwrap_or_else(|| "its launcher".into());
+    // the launcher's window is open for the user (a sign-in, an update it wants): that isn't a failed start
+    if how.handed {
+        return done();
+    }
     let leftovers: &[&str] = match &*found.source {
+        // the client was told to start the game and nothing came: it's stuck
         "riot" => crate::up_riot::CLIENT,
-        "battlenet" => &["Battle.net.exe"],
-        // these start from their own program, or their launcher isn't what failed
-        "hoyoplay" | "gryphline" | "epic" => &[],
+        // Battle.net may be updating the game, so it's never ended; the others start from their own program
+        "battlenet" | "hoyoplay" | "gryphline" | "epic" => &[],
         // a shortcut or a program of the user's: nogames can't tell a slow start from a failed one
         _ => return done(),
     };
