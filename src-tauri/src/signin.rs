@@ -307,7 +307,7 @@ pub fn switch(app: &App, root: &Path, acct: &Account, then: &[String]) -> Result
             steam::Wait::Signed => return Ok(true),
             steam::Wait::Closed => return Ok(false),
             steam::Wait::Stopped => return stopped(),
-            steam::Wait::TimedOut => return Err("Steam didn't finish signing in.".into()),
+            steam::Wait::TimedOut => return Err(format!("Steam has been trying to sign in as {} for ten minutes. Its window may be asking for a password or a Steam Guard code: answer it there, then try again.", acct.persona)),
             steam::Wait::Password(why) => {
                 // Steam turned down the sign-in it had. One that stopped working is no use kept, unless Steam only
                 // couldn't reach its servers.

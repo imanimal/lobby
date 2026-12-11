@@ -633,8 +633,8 @@ fn signed_in(root: &Path) -> Result<(), String> {
     let proc = if steam_running() { None } else { start(root, &[])? };
     match wait_sign_in(root, None, proc, None, false, Duration::from_secs(300)) {
         Wait::Signed => Ok(()),
-        Wait::Closed => Err("Steam closed before it signed in.".into()),
-        _ => Err("Steam didn't finish signing in.".into()),
+        Wait::Closed => Err("Steam closed before it signed in, so the game didn't start. Press Play again to start Steam.".into()),
+        _ => Err("Steam has been trying to sign in for five minutes. Its window may be asking for a password or a Steam Guard code: answer it there, then press Play again.".into()),
     }
 }
 

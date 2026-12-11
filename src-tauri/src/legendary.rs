@@ -555,7 +555,7 @@ fn signed_in(app: &Arc<App>, r: Result<Ran, String>) -> Result<Account, String> 
 
 pub fn sign_out(app: &Arc<App>) -> Result<Account, String> {
     if !app.epic.lock().unwrap().jobs.is_empty() {
-        return Err("Wait for the Epic updates to finish first.".into());
+        return Err("An Epic game is updating, and signing out would stop it. Sign out once Downloads shows it's done.".into());
     }
     let r = {
         let _w = WRITE.lock().unwrap();
