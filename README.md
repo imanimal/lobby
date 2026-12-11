@@ -27,10 +27,11 @@ nogames puts every game on this PC in one window, whichever launcher or Steam ac
 ## Limits
 
 - Steam games only run while Steam is signed in, so nogames keeps Steam in the tray. Update all restarts it there with no window and the waiting games set to update right away (Steam's high priority setting). An account whose sign-in has run out needs its password, saved in nogames or typed into Steam, and Steam Guard may ask for a code the first time nogames uses a saved password.
-- Signed in to Epic, nogames installs, updates, and starts Epic games without the Epic launcher, but you still buy them on Epic's site or in its launcher. Signed out, the Epic launcher opens as before. The other launchers still open to update their own games.
+- Signed in to Epic, nogames installs, updates, and starts Epic games without the Epic launcher, but you still buy them on Epic's site or in its launcher. Signed out, the Epic launcher opens as before.
 - After nogames updates an Epic game, the Epic launcher still lists the old version, so if you open it, it may update that game again. Games nogames installs don't show in the Epic launcher at all.
 - Saves that the Epic launcher syncs to Epic's cloud aren't synced when nogames starts the game. Saves a game syncs by itself are fine.
-- A Modrinth instance opens in the Modrinth App, which can't be told to start one instance.
+- Play runs a waiting update first and then starts the game. Riot games update and start through the Riot Client's background service, HoYoPlay and Battle.net games update with their launcher on a hidden desktop, and Modrinth modpacks update in nogames itself while the Modrinth App is closed. A GRYPHLINK update still opens GRYPHLINK, and a modpack update that changes the Minecraft version needs Repair in the Modrinth App once.
+- A Modrinth instance starts through the Modrinth App's own launch link, so the app still opens beside it.
 
 ## Building
 
