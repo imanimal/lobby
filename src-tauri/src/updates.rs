@@ -29,7 +29,10 @@ pub enum Check {
     Gryph { appcode: String, channel: u32, have: String },
     Riot { product: String, line: String, shard: String, have: String, flagged: bool },
     Bnet { product: String, region: String, have: String },
-    Modrinth { project: String, have: String, channel: String },
+    /// `instance` is the instance's id in the app's database.
+    /// `instance`: its id in the app's database. `stored`: the app keeps its files in its own content store (ones it
+    /// installed or updated since 0.24), which nogames can't update itself.
+    Modrinth { project: String, have: String, channel: String, instance: String, stored: bool },
     Gog { product: String, have: String },
 }
 
@@ -96,7 +99,7 @@ impl Check {
                     return out(format!("Version {new} is out. This PC has {have}."));
                 }
             }
-            Check::Modrinth { project, have, channel } => {
+            Check::Modrinth { project, have, channel, .. } => {
                 let (id, version) = latest.get(&format!("modrinth:{project}:{channel}"))?.split_once('|')?;
                 if id != have {
                     return out(format!("Version {version} of the modpack is out."));
@@ -265,6 +268,7 @@ type Updater = fn(&Check, Option<&Path>, &(dyn Fn(Status) + Send + Sync)) -> Res
 fn updater(c: &Check) -> Option<(&'static str, Updater)> {
     match c {
         Check::Riot { .. } => Some(("riot", crate::up_riot::update)),
+        Check::Modrinth { stored: false, .. } => Some(("modrinth", crate::up_modrinth::update)),
         _ => None,
     }
 }

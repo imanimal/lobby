@@ -15,6 +15,7 @@ mod steam_auth;
 mod up_riot;
 mod storage;
 mod store;
+mod up_modrinth;
 mod updates;
 mod vdf;
 mod win;

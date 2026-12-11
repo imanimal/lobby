@@ -733,26 +733,36 @@ pub fn modrinth(progs: &[Program], tmp: &Path) -> Vec<Found> {
     }
     let _ = std::fs::copy(data.join("app.db-wal"), tmp.join("modrinth.db-wal"));
     let Ok(conn) = rusqlite::Connection::open(&db) else { return out };
+    // the game and loader live on the instance's applied content set, the pack it follows on its link
     let Ok(mut q) = conn.prepare(
-        "SELECT path, name, icon_path, game_version, mod_loader, last_played, recent_time_played, submitted_time_played, install_stage, linked_project_id, linked_version_id, preferred_update_channel FROM profiles",
+        "SELECT i.path, i.name, i.icon_path, s.game_version, s.loader, i.last_played, i.recent_time_played, i.submitted_time_played, i.install_stage, \
+         l.modrinth_project_id, l.modrinth_version_id, i.update_channel, i.id, l.link_kind, \
+         (SELECT count(*) FROM store_instance_files b JOIN instance_files sf ON sf.id = b.file_id WHERE sf.instance_id = i.id) \
+         + (SELECT count(*) FROM instance_content_entries e WHERE e.instance_id = i.id) \
+         FROM instances i LEFT JOIN instance_content_sets s ON s.id = i.applied_content_set_id LEFT JOIN instance_links l ON l.instance_id = i.id",
     ) else {
         return out;
     };
     let rows = q.query_map([], |r| {
         Ok((
-            (r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, String>(3)?, r.get::<_, String>(4)?),
+            (r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, Option<String>>(2)?, r.get::<_, Option<String>>(3)?.unwrap_or_default(), r.get::<_, Option<String>>(4)?.unwrap_or_default()),
             (r.get::<_, Option<i64>>(5)?, r.get::<_, Option<i64>>(6)?.unwrap_or(0) + r.get::<_, Option<i64>>(7)?.unwrap_or(0), r.get::<_, Option<String>>(8)?.unwrap_or_default()),
-            (r.get::<_, Option<String>>(9)?, r.get::<_, Option<String>>(10)?, r.get::<_, Option<String>>(11)?),
+            (r.get::<_, Option<String>>(9)?, r.get::<_, Option<String>>(10)?, r.get::<_, Option<String>>(11)?, r.get::<_, String>(12)?, r.get::<_, Option<String>>(13)?, r.get::<_, i64>(14)?),
         ))
     });
     let Ok(rows) = rows else { return out };
-    for ((path, name, icon, version, loader), (last, secs, stage), (project, linked, channel)) in rows.flatten() {
-        if stage != "installed" {
+    for ((path, name, icon, version, loader), (last, secs, stage), (project, linked, channel, instance, link, stored)) in rows.flatten() {
+        // "not_installed" is an instance that needs Minecraft installed again (after an update to a new game version,
+        // or an install cut short); the app offers Repair on it. Ones still installing come with the next scan.
+        if stage != "installed" && stage != "not_installed" {
             continue;
         }
         let dir = data.join("profiles").join(&path);
         let mut f = Found::new(format!("modrinth:{path}"), "modrinth", name);
         f.kind = "instance".into();
+        if stage == "not_installed" {
+            f.status = Some(Status { state: "broken".into(), note: Some("Minecraft isn't installed for it yet. Choose Repair on it in the Modrinth App.".into()), ..Default::default() });
+        }
         let loader = match loader.as_str() {
             "vanilla" => "Vanilla".to_string(),
             "neoforge" => "NeoForge".to_string(),
@@ -775,9 +785,10 @@ pub fn modrinth(progs: &[Program], tmp: &Path) -> Vec<Found> {
             // the app keeps its own list of instances, so deleting one happens there
             f.uninstall = Some(Uninstall::Launcher);
         }
-        // a modpack instance follows its pack's versions on Modrinth
-        if let (Some(project), Some(have)) = (project.filter(|p| !p.is_empty()), linked.filter(|v| !v.is_empty())) {
-            f.check = Some(crate::updates::Check::Modrinth { project, have, channel: channel.unwrap_or_else(|| "release".into()) });
+        // a modpack instance follows its pack's versions on Modrinth; a plain instance has no pack to follow
+        let pack = link.as_deref() == Some("modrinth_modpack");
+        if let (true, Some(project), Some(have)) = (pack, project.filter(|p| !p.is_empty()), linked.filter(|v| !v.is_empty())) {
+            f.check = Some(crate::updates::Check::Modrinth { project, have, channel: channel.unwrap_or_else(|| "release".into()), instance, stored: stored > 0 });
         }
         f.store_url = Some(format!("https://modrinth.com/mods?g={version}"));
         out.push(f);

@@ -2352,6 +2352,7 @@ dependencies = [
  "rusqlite",
  "serde",
  "serde_json",
+ "sha1",
  "sha2",
  "tauri",
  "tauri-build",
@@ -2366,6 +2367,7 @@ dependencies = [
  "windows",
  "windows-sys 0.59.0",
  "winreg 0.55.0",
+ "zip",
 ]
 
 [[package]]
@@ -6083,6 +6085,7 @@ checksum = "07db37dec4a7c468df4723fba4cadb4822d1d0f10dbea367100b6a6881b2a9c9"
 dependencies = [
  "constant_time_eq",
  "crc32fast",
+ "flate2",
  "getrandom 0.4.4",
  "indexmap 2.14.2",
  "libc",
