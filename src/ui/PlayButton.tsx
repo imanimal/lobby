@@ -8,7 +8,7 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { displayName, type Game } from "../lib/api";
 import { act, go, install, launching, play, useRunning } from "../lib/store";
-import { playButtonMenu, playMenu } from "../screens/menus";
+import { playButtonMenu } from "../screens/menus";
 import { defaultWay } from "../lib/games";
 import { menuHandler, openMenu } from "./ContextMenu";
 import { Button, IconButton } from "./kit";
@@ -51,7 +51,6 @@ export function PlayButton({ g, big, label, autoFocus }: { g: Game; big?: boolea
   const run = !!live;
   const l = launching.use();
   const starting = l?.id === g.id;
-  const ways = playMenu(g).filter(Boolean);
   const way = defaultWay(g);
   const status = g.status?.state;
   if (!g.installed) {
@@ -86,12 +85,10 @@ export function PlayButton({ g, big, label, autoFocus }: { g: Game; big?: boolea
         {!run && !starting && way.tag && <span className="play-via">{way.tag}</span>}
         {starting && <span className="play-sweep" aria-hidden="true" />}
       </Button>
-      {ways.length > 0 && (
-        <span ref={more} className="play-more-w">
-          <IconButton className="play-more" icon="caretDown" variant="primary" size="lg" label="Start options"
-            onClick={() => { const r = more.current!.getBoundingClientRect(); openMenu({ x: r.left, y: r.bottom + 4 }, ways); }} />
-        </span>
-      )}
+      <span ref={more} className="play-more-w">
+        <IconButton className="play-more" icon="caretDown" variant="primary" size="lg" label="Ways to start it, and everything else"
+          onClick={() => { const r = more.current!.getBoundingClientRect(); openMenu({ x: r.left, y: r.bottom + 4 }, playButtonMenu(g)); }} />
+      </span>
     </div>
   );
 }

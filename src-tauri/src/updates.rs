@@ -377,11 +377,7 @@ fn work(app: &Arc<App>, key: &'static str) {
 
 /// A job's new status, straight to the window (the "status" event), without putting the library together again.
 fn show(app: &App, id: &str, st: Status) {
-    if let Some(s) = jobs().status.get_mut(id) {
-        *s = st.clone();
-    } else {
-        jobs().status.insert(id.to_string(), st.clone());
-    }
+    jobs().status.insert(id.to_string(), st.clone());
     if let Some(g) = app.games.write().unwrap().iter_mut().find(|g| g.id == id) {
         g.status = Some(st.clone());
     }

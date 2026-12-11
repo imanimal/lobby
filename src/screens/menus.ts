@@ -43,23 +43,16 @@ export function playMenu(g: Game): MenuEntry[] {
 
 const launchTitle = (g: Game) => [g.user.args && `Yours: ${g.user.args}`, g.steamArgs && `Set in Steam: ${g.steamArgs}`].filter(Boolean).join(". ") || "Options added when the game starts";
 
-/** Right-click on Play: start it, every other way to start it, and its start options. */
+/** The Play button's menu, from its arrow or a right-click: every way to start the game laid out first, then all that
+ * a card's menu has (favourites, collections, art, folder, uninstall), so nothing hides behind a second button. */
 export function playButtonMenu(g: Game): MenuEntry[] {
-  const has = (a: string) => g.actions.includes(a);
-  if (!g.installed) {
-    return [
-      has("install") && { label: installLabel(g), icon: "install", onClick: () => install(g) },
-      !!g.launcher && has("launcher") && { label: `Open in ${g.launcher}`, icon: "external", onClick: () => void act(g, "launcher") },
-      { label: "Open page", icon: "info", onClick: () => openGame(g) },
-      "-",
-      { label: "Launch options…", icon: "sliders", title: launchTitle(g), onClick: () => editLaunch(g) },
-    ];
-  }
+  if (!g.installed) return gameMenu(g);
   const way = defaultWay(g);
   return [
     { label: way.id ? `Play: ${way.label}` : "Play", icon: "play", keys: "Enter", onClick: () => void play(g) },
-    "-",
     ...playMenu(g),
+    "-",
+    ...gameMenu(g, false),
   ];
 }
 
@@ -79,15 +72,15 @@ function uninstallItem(g: Game): MenuItem {
   }
 }
 
-export function gameMenu(g: Game): MenuEntry[] {
+export function gameMenu(g: Game, start = true): MenuEntry[] {
   const has = (a: string) => g.actions.includes(a);
   const tools = g.extras.filter((e) => e.kind === "tool");
   const ways = playMenu(g).filter(Boolean);
   return [
-    g.installed
+    start && (g.installed
       ? { label: "Play", icon: "play", keys: "Enter", onClick: () => void play(g) }
-      : has("install") && { label: installLabel(g), icon: "install", onClick: () => install(g) },
-    ways.length > 0 && g.installed && { label: "Start options", icon: "sliders", items: ways },
+      : has("install") && { label: installLabel(g), icon: "install", onClick: () => install(g) }),
+    start && ways.length > 0 && g.installed && { label: "Start options", icon: "sliders", items: ways },
     { label: "Open page", icon: "info", onClick: () => openGame(g) },
     !!g.launcher && has("launcher") && { label: `Open in ${g.launcher}`, icon: "external", onClick: () => void act(g, "launcher") },
     g.user.links.length > 0 && { label: "Open its pages", icon: "web", title: g.user.links.map((l) => l.title || l.url).join(", "), onClick: () => void act(g, "links") },

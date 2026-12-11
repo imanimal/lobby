@@ -143,9 +143,11 @@
   .play-btn.btn .btn-t { font-family: var(--f-dot); font-variation-settings: var(--dot-var); font-size: 1.45rem; font-weight: 800; line-height: 1.25;
     letter-spacing: .06em; text-transform: uppercase; }
   /* Play is the one control in the signal colour */
-  .play-btn.btn-primary { background: var(--sig-fill); color: var(--sig-on); box-shadow: none; }
-  .play-btn.btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--sig-fill) 84%, #fff); color: var(--sig-on); }
-  .play-btn.btn-primary:active:not(:disabled) { background: color-mix(in srgb, var(--sig-fill) 80%, #000); }
+  /* Play is the page's ink turned inside out (white on the dark scheme, black on the light one), so it sits with any
+     game's art. The signal colour stays for marks: the recording dot, counts, the burst. */
+  .play-btn.btn-primary { background: var(--text); color: var(--bg); box-shadow: none; }
+  .play-btn.btn-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 86%, var(--bg)); color: var(--bg); }
+  .play-btn.btn-primary:active:not(:disabled) { background: color-mix(in srgb, var(--text) 74%, var(--bg)); }
   .play-btn.btn-primary:not(.play-setup) > .i:first-child { width: 1rem; height: 1rem; margin: 0; background: currentColor;
     -webkit-mask: var(--ds-tri) center / contain no-repeat; mask: var(--ds-tri) center / contain no-repeat; }
   .play-btn.btn-primary:not(.play-setup) > .i:first-child > * { display: none; }
@@ -155,8 +157,8 @@
   .play-btn > .wait-fill { inset: auto 1.3rem .45rem; height: 4px; border-radius: 99px; background: color-mix(in srgb, currentColor 22%, transparent); }
   .play-btn > .wait-fill > .wait-fill-bar { background: currentColor; }
   .play .ibtn.play-more { width: 3.2rem; height: auto; aspect-ratio: auto; align-self: stretch; padding: 0; border-radius: .55rem 1.6rem 1.6rem .55rem;
-    background: var(--sig-fill); color: var(--sig-on); box-shadow: none; }
-  .play .ibtn.play-more:hover:not(:disabled), .play .ibtn.play-more.on { background: color-mix(in srgb, var(--sig-fill) 84%, #fff); color: var(--sig-on); }
+    background: var(--text); color: var(--bg); box-shadow: none; }
+  .play .ibtn.play-more:hover:not(:disabled), .play .ibtn.play-more.on { background: color-mix(in srgb, var(--text) 86%, var(--bg)); color: var(--bg); }
   /* running: black, a blinking red recording dot at the start, the timer in dot matrix. A long timer gives up the
      front of the label, never the time */
   .play.running .play-btn.btn { padding: 0 .8rem 0 1.75rem; gap: 0; opacity: 1; filter: none; cursor: default; color: var(--text); background: var(--k0);
