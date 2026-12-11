@@ -46,10 +46,16 @@ fn client_exe() -> Option<PathBuf> {
     Some(PathBuf::from(exe.replace('/', "\\"))).filter(|p| p.is_file())
 }
 
-/// The running client's API. Starts the client in the background, as Windows does at sign-in, when it isn't running,
-/// and waits for its lockfile (a file event).
+/// Whether the client behind a lockfile answers. A client that has closed can leave its lockfile behind, with its
+/// process still winding down, so the file alone doesn't say.
+fn answers(api: &Api) -> bool {
+    call(api, reqwest::Method::GET, "/product-launcher/v1/is-launch-request-pending").is_ok()
+}
+
+/// The running client's API. Starts the client in the background, as Windows does at sign-in, when none answers, and
+/// waits for its new lockfile (a file event) and for it to listen.
 fn api() -> Result<Api, String> {
-    if let Some(a) = read_lock() {
+    if let Some(a) = read_lock().filter(answers) {
         return Ok(a);
     }
     use notify::{RecursiveMode, Watcher};
@@ -65,13 +71,16 @@ fn api() -> Result<Api, String> {
     crate::win::shell_start(&exe.to_string_lossy(), "--launch-background-mode", exe.parent())?;
     let end = Instant::now() + Duration::from_secs(60);
     loop {
-        if let Some(a) = read_lock() {
+        if let Some(a) = read_lock().filter(answers) {
             return Ok(a);
         }
         let left = end.saturating_duration_since(Instant::now());
-        if left.is_zero() || rx.recv_timeout(left).is_err() {
-            return read_lock().ok_or_else(|| "The Riot Client didn't start.".to_string());
+        if left.is_zero() {
+            return Err("The Riot Client didn't start.".into());
         }
+        // the lockfile comes a moment before the client listens, and nothing says when it does: look again each
+        // second, or sooner when the file changes
+        let _ = rx.recv_timeout(left.min(Duration::from_secs(1)));
     }
 }
 
@@ -129,13 +138,28 @@ fn call(api: &Api, method: reqwest::Method, path: &str) -> Result<serde_json::Va
     })
 }
 
-/// Starts a game the way the client's own Play button does, with no client window: the client says whether it may
-/// start (signed in, up to date), then starts it. An error means the client's window is needed after all.
-pub fn launch(product: &str, line: &str) -> Result<(), String> {
+/// Starts a game the way the client's own Play button does, with no client window. The client has to say the game
+/// may start first: a client that has just started takes a few seconds to sign in, and a game that's out of date gets
+/// patched here on the way. An error means the client's window is needed after all (it's signed out).
+pub fn launch(product: &str, line: &str, tell: &(dyn Fn(Status) + Send + Sync)) -> Result<(), String> {
     let api = api()?;
     let key = format!("/product-launcher/v1/products/{product}/patchlines/{line}");
-    if call(&api, reqwest::Method::GET, &format!("{key}/eligibility"))? != serde_json::Value::Bool(true) {
-        return Err("The Riot Client says it can't start yet.".into());
+    let eligible = |api: &Api| call(api, reqwest::Method::GET, &format!("{key}/eligibility")).is_ok_and(|v| v == serde_json::Value::Bool(true));
+    let mut patched = false;
+    let end = Instant::now() + Duration::from_secs(45);
+    while !eligible(&api) {
+        let state = call(&api, reqwest::Method::GET, &format!("/patch-proxy/v2/patch-states/products/{product}/patchlines/{line}")).unwrap_or_default();
+        if !patched && step(&state) != Step::Done {
+            let check = Check::Riot { product: product.into(), line: line.into(), shard: String::new(), have: String::new(), flagged: false };
+            update(&check, None, tell)?;
+            patched = true;
+            continue;
+        }
+        if Instant::now() > end {
+            return Err("The Riot Client isn't ready to start it. It may be signed out.".into());
+        }
+        // the client says nothing when its sign-in finishes: ask again in a second
+        std::thread::sleep(Duration::from_secs(1));
     }
     call(&api, reqwest::Method::POST, &key).map(|_| ())
 }

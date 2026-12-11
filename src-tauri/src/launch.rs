@@ -128,7 +128,10 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
                 let all = [args.as_str(), user.args.as_str()].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(" ");
                 // a Riot game starts through the client's own launch call, as its Play button does. The client's
                 // window only opens when that fails (signed out, an update it wants first).
-                let riot = id.strip_prefix("riot:").and_then(|p| p.split_once('.')).is_some_and(|(product, line)| crate::up_riot::launch(product, line).is_ok());
+                let riot = id.strip_prefix("riot:").and_then(|p| p.split_once('.')).is_some_and(|(product, line)| {
+                    let show = |st: crate::model::Status| app.emit("status", serde_json::json!({ "id": id, "status": st }));
+                    crate::up_riot::launch(product, line, &show).is_ok()
+                });
                 let proc = if riot { None } else { win::shell_start(target, &all, dir.as_deref())? };
                 let app2 = app.clone();
                 let id2 = id.to_string();
