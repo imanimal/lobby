@@ -22,6 +22,9 @@ pub struct PlayHow {
     /// Play already ran its update, so it doesn't start another.
     #[serde(skip)]
     pub updated: bool,
+    /// Play already cleared a stuck launcher and is trying once more.
+    #[serde(skip)]
+    pub retried: bool,
 }
 
 pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
@@ -63,6 +66,7 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
     // one of Steam's launch choices (VR or desktop, safe mode)
     let choice = via.strip_prefix("launch:").and_then(|k| found.choices.iter().find(|c| c.key == k)).cloned();
     let mut tracked_dir = found.dir.clone();
+    let mut following = false;
     // gachamod and the other ways start the game themselves: follow it by its folder, unless Steam says when it runs
     let mut by_folder = false;
     if mods {
@@ -84,7 +88,9 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
         };
         let app2 = app.clone();
         let id2 = id.to_string();
-        std::thread::spawn(move || follow(&app2, &id2, Some(&dir), proc));
+        let how2 = how.clone();
+        std::thread::spawn(move || follow(&app2, &id2, Some(&dir), proc, how2));
+        following = true;
         tracked_dir = None;
     } else {
         match found.launch.as_ref().ok_or("nogames doesn't know how to start this one.")? {
@@ -118,7 +124,9 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
                         if let Some(proc) = steam::launch_choice(&root, *appid, c, &dir, &args)? {
                             let app2 = app.clone();
                             let id2 = id.to_string();
-                            std::thread::spawn(move || follow(&app2, &id2, Some(&dir), Some(proc)));
+                            let how2 = how.clone();
+                            std::thread::spawn(move || follow(&app2, &id2, Some(&dir), Some(proc), how2));
+                            following = true;
                         }
                     } else {
                         steam::launch(&root, *appid, &user.args)?;
@@ -131,14 +139,21 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
                 // a Riot game starts through the client's own launch call, as its Play button does. The client's
                 // window only opens when that fails (signed out, an update it wants first).
                 let riot = id.strip_prefix("riot:").and_then(|p| p.split_once('.')).is_some_and(|(product, line)| {
+                    app.emit("launching", serde_json::json!({ "id": id, "step": "launcher", "launcher": "the Riot Client" }));
                     let show = |st: crate::model::Status| app.emit("status", serde_json::json!({ "id": id, "status": st }));
-                    crate::up_riot::launch(product, line, &show).is_ok()
+                    let ok = crate::up_riot::launch(product, line, &show).is_ok();
+                    // what the client did on the way is over: the game shows its own state again
+                    app.emit("status", serde_json::json!({ "id": id, "status": game.status }));
+                    ok
                 });
                 let proc = if riot { None } else { win::shell_start(target, &all, dir.as_deref())? };
                 let app2 = app.clone();
                 let id2 = id.to_string();
-                let dir2 = tracked_dir.clone();
-                std::thread::spawn(move || follow(&app2, &id2, dir2.as_deref(), proc));
+                // Minecraft runs from the Modrinth App's Java, so there's no program in the instance's folder to wait for
+                let dir2 = tracked_dir.clone().filter(|_| found.source != "modrinth");
+                let how2 = how.clone();
+                std::thread::spawn(move || follow(&app2, &id2, dir2.as_deref(), proc, how2));
+                following = true;
                 tracked_dir = None;
             }
         }
@@ -147,13 +162,18 @@ pub fn play(app: &Arc<App>, id: &str, how: PlayHow) -> Result<(), String> {
         if let Some(d) = tracked_dir.take() {
             let app2 = app.clone();
             let id2 = id.to_string();
-            std::thread::spawn(move || follow(&app2, &id2, Some(&d), None));
+            let how2 = how.clone();
+            std::thread::spawn(move || follow(&app2, &id2, Some(&d), None, how2));
+            following = true;
         }
     }
     open_links(app, id);
     // Minecraft runs from the Modrinth App's Java, not from the instance's folder
     after_launch(app, found.dir.as_deref().filter(|_| found.source != "modrinth"));
-    app.emit("launching", serde_json::json!({ "id": id, "step": "done" }));
+    // a game nogames follows says "done" itself, once it's running or has failed to come up
+    if !following {
+        app.emit("launching", serde_json::json!({ "id": id, "step": "done" }));
+    }
     Ok(())
 }
 
@@ -178,19 +198,16 @@ fn update_then_play(app: &Arc<App>, id: &str, game: &crate::model::Game, found: 
     crate::updates::after(id, move |ok| {
         // off the updater's thread: starting a game can take a while
         std::thread::spawn(move || {
-            let ended = if ok {
-                play(&app2, &id2, PlayHow { updated: true, ..how })
-            } else {
-                // the update's own message is already up
-                if let Some(l) = &open {
-                    let _ = start_shell(l);
-                }
-                Ok(())
-            };
+            // a failed update has said so and opened the launcher already
+            let ended = if ok { play(&app2, &id2, PlayHow { updated: true, ..how }) } else { Ok(()) };
+            let failed = !ok || ended.is_err();
             if let Err(e) = ended {
                 app2.emit("notice", e);
             }
-            app2.emit("launching", serde_json::json!({ "id": id2, "step": "done" }));
+            // a game that started says "done" itself once it runs
+            if failed {
+                app2.emit("launching", serde_json::json!({ "id": id2, "step": "done" }));
+            }
         });
     });
     Ok(())
@@ -218,7 +235,7 @@ fn pick_account(app: &App, owners: &[String], want: Option<&str>) -> Option<stea
     owning.first().map(|a| (*a).clone())
 }
 
-fn start_shell(l: &Launch) -> Result<(), String> {
+pub fn start_shell(l: &Launch) -> Result<(), String> {
     match l {
         Launch::Shell { target, args, dir } => win::shell_start(target, args, dir.as_deref()).map(|_| ()),
         Launch::Steam(appid) => steam::open_url(&format!("steam://rungameid/{appid}")),
@@ -280,13 +297,15 @@ fn in_dir(dir: &Path) -> Vec<u32> {
 
 /// Follows a game Lobby started until it closes, then adds the time to its play time. `dir`: its install folder (the
 /// launcher may hand off to another process); `proc`: the process Lobby started, when there is one.
-pub fn follow(app: &Arc<App>, id: &str, dir: Option<&Path>, proc: Option<win::ProcWait>) {
+pub fn follow(app: &Arc<App>, id: &str, dir: Option<&Path>, proc: Option<win::ProcWait>, how: PlayHow) {
     let started = Instant::now();
     let mut seen = false;
-    // the game may take a while to appear (a launcher starts it): look for it for two minutes
+    // the game may take a while to appear (a launcher starts it): look for it for two minutes. The Riot Client was
+    // told to start it and does so in seconds, so a minute of nothing there means it's stuck.
+    let limit = Duration::from_secs(if id.starts_with("riot:") { 60 } else { 120 });
     let mut current: Option<win::ProcWait> = None;
     if let Some(d) = dir {
-        while started.elapsed() < Duration::from_secs(120) {
+        while started.elapsed() < limit {
             if let Some(w) = in_dir(d).into_iter().find_map(win::ProcWait::open) {
                 current = Some(w);
                 break;
@@ -306,11 +325,19 @@ pub fn follow(app: &Arc<App>, id: &str, dir: Option<&Path>, proc: Option<win::Pr
     } else {
         current = proc;
     }
+    if current.is_none() {
+        match dir {
+            Some(_) => never_came_up(app, id, how),
+            None => app.emit("launching", serde_json::json!({ "id": id, "step": "done" })),
+        }
+        return;
+    }
     let since = now();
     while let Some(w) = current.take() {
         if !seen {
             seen = true;
             app.set_running(id, true);
+            app.emit("launching", serde_json::json!({ "id": id, "step": "done" }));
         }
         w.wait(None);
         // another process of the game may still run (a launcher handing off, a second window)
@@ -330,6 +357,49 @@ pub fn follow(app: &Arc<App>, id: &str, dir: Option<&Path>, proc: Option<win::Pr
             app.assemble();
         }
     }
+}
+
+/// Play was pressed and no program of the game showed up. Launchers get stuck: a copy left running with no window
+/// swallows every launch handed to it. So the first time, nogames ends the launcher's leftover programs and presses
+/// Play again by itself. If the game still doesn't come up, it opens the launcher and says so.
+fn never_came_up(app: &Arc<App>, id: &str, how: PlayHow) {
+    let done = || app.emit("launching", serde_json::json!({ "id": id, "step": "done" }));
+    let (Some(game), Some(found)) = (app.game(id), app.found.read().unwrap().get(id).cloned()) else { return done() };
+    let launcher = game.launcher.clone().unwrap_or_else(|| "its launcher".into());
+    let leftovers: &[&str] = match &*found.source {
+        "riot" => crate::up_riot::CLIENT,
+        "battlenet" => &["Battle.net.exe"],
+        // these start from their own program, or their launcher isn't what failed
+        "hoyoplay" | "gryphline" | "epic" => &[],
+        // a shortcut or a program of the user's: nogames can't tell a slow start from a failed one
+        _ => return done(),
+    };
+    let stuck: Vec<u32> = win::processes().into_iter().filter(|p| leftovers.iter().any(|n| p.name.eq_ignore_ascii_case(n))).map(|p| p.pid).collect();
+    if !how.retried && !stuck.is_empty() {
+        app.emit("launching", serde_json::json!({ "id": id, "step": "retry", "launcher": launcher }));
+        let waits: Vec<win::ProcWait> = stuck.iter().filter_map(|&p| win::ProcWait::open(p)).collect();
+        for pid in &stuck {
+            win::kill(*pid);
+        }
+        for w in &waits {
+            w.wait(Some(Duration::from_secs(5)));
+        }
+        if let Err(e) = play(app, id, PlayHow { retried: true, ..how }) {
+            app.emit("notice", e);
+            done();
+        }
+        return;
+    }
+    let opened = found.open_in.as_ref().is_some_and(|l| start_shell(l).is_ok());
+    app.emit(
+        "notice",
+        if opened {
+            format!("{} didn't come up, even after nogames restarted {launcher}. {launcher} is open so you can see what it wants (a sign-in or an update).", game.name)
+        } else {
+            format!("{} started and closed again straight away. It may want an update or a sign-in in {launcher}.", game.name)
+        },
+    );
+    done();
 }
 
 /// Follows Steam's own record of what it runs (the registry), so Steam games show as playing however they started.

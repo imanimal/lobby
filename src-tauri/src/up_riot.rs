@@ -18,6 +18,28 @@ use tungstenite::Message;
 
 const TOPIC: &str = "OnJsonApiEvent_patch-proxy_v2_patch-states";
 
+/// The client's programs. One left running with no window (after a crash, or on a desktop nobody sees) takes every
+/// launch handed to it and shows nothing.
+pub const CLIENT: &[&str] = &["RiotClientServices.exe", "Riot Client.exe", "RiotClientCrashHandler.exe", "RiotClientUx.exe", "RiotClientUxRender.exe"];
+/// Riot's games. While one runs the client is busy with it, not stuck.
+const GAMES: &[&str] = &["VALORANT.exe", "VALORANT-Win64-Shipping.exe", "LeagueClient.exe", "League of Legends.exe", "LoR.exe", "2XKO.exe"];
+
+/// Ends a client that is running but not answering, unless a game is using it. Waits for it to go.
+fn clear_stuck() {
+    let all = crate::win::processes();
+    if all.iter().any(|p| GAMES.iter().any(|g| p.name.eq_ignore_ascii_case(g))) {
+        return;
+    }
+    let stuck: Vec<u32> = all.iter().filter(|p| CLIENT.iter().any(|c| p.name.eq_ignore_ascii_case(c))).map(|p| p.pid).collect();
+    let waits: Vec<crate::win::ProcWait> = stuck.iter().filter_map(|&p| crate::win::ProcWait::open(p)).collect();
+    for pid in stuck {
+        crate::win::kill(pid);
+    }
+    for w in &waits {
+        w.wait(Some(Duration::from_secs(5)));
+    }
+}
+
 /// The running client's API: its port, and the Basic authorization made from the lockfile's password.
 struct Api {
     port: u16,
@@ -60,6 +82,17 @@ fn api() -> Result<Api, String> {
     }
     use notify::{RecursiveMode, Watcher};
     let exe = client_exe().ok_or("The Riot Client isn't installed.")?;
+    // a client that is running gets a few seconds to answer (it may be starting). One that doesn't is stuck, and a
+    // new one would only hand over to it, so it goes first.
+    if crate::win::running("RiotClientServices.exe").is_some() {
+        for _ in 0..6 {
+            std::thread::sleep(Duration::from_secs(1));
+            if let Some(a) = read_lock().filter(answers) {
+                return Ok(a);
+            }
+        }
+        clear_stuck();
+    }
     let (tx, rx) = std::sync::mpsc::channel::<()>();
     let mut watcher = notify::recommended_watcher(move |_| {
         let _ = tx.send(());
@@ -189,6 +222,7 @@ fn step(state: &serde_json::Value) -> Step {
         state: if name == "CheckingForUpdate" || phase == "repair" { "verifying" } else { "downloading" }.into(),
         done: (total > 0).then_some(done),
         total: (total > 0).then_some(total),
+        note: Some(if name == "CheckingForUpdate" { "The Riot Client is checking it" } else { "The Riot Client is patching it in the background" }.into()),
         ..Default::default()
     })
 }
@@ -197,7 +231,7 @@ fn step(state: &serde_json::Value) -> Step {
 pub fn update(check: &Check, _dir: Option<&Path>, tell: &(dyn Fn(Status) + Send + Sync)) -> Result<(), String> {
     let Check::Riot { product, line, .. } = check else { return Err("That isn't a Riot game.".into()) };
     let key = format!("/products/{product}/patchlines/{line}");
-    tell(Status { state: "verifying".into(), ..Default::default() });
+    tell(Status { state: "verifying".into(), note: Some("The Riot Client is checking it in the background".into()), ..Default::default() });
     let api = api()?;
     // listen first, so no state is missed between asking and hearing
     let mut ws = listen(&api)?;

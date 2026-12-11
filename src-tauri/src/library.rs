@@ -331,7 +331,9 @@ impl App {
                 }
             }
             // an update another launcher's service told of, unless something else is going on with it
-            if let Some(job) = crate::updates::job(&f.id) {
+            // what nogames is doing with it, until its own launcher reports progress
+            let idle = f.status.as_ref().is_none_or(|s| s.state == "update");
+            if let Some(job) = crate::updates::job(&f.id).filter(|_| idle) {
                 f.status = Some(job);
             } else if f.status.is_none() && f.installed {
                 f.status = f.check.as_ref().and_then(|c| c.status(&latest));

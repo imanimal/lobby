@@ -250,6 +250,16 @@ fn steam_update_now(app: &Arc<App>, ids: &[String]) -> Res<String> {
     }
     let turn = STEAM_ROUNDS.fetch_add(1, Ordering::SeqCst) + 1;
     let first = rounds.remove(0);
+    let name = |a: &steam::Account| if a.persona.is_empty() { a.account_name.clone() } else { a.persona.clone() };
+    // each game says what it's waiting on until Steam itself reports its download
+    for app_id in &first.apps {
+        crate::updates::hold(app, &format!("steam:{app_id}"), "Steam is restarting in the tray to update it".into());
+    }
+    for r in &rounds {
+        for app_id in &r.apps {
+            crate::updates::hold(app, &format!("steam:{app_id}"), format!("Its turn comes when Steam signs in as {}, after the games before it", name(&r.acct)));
+        }
+    }
     steam::close(&root);
     steam::update_first(&root, &first.apps);
     if Some(first.acct.id32) != current {
@@ -257,12 +267,20 @@ fn steam_update_now(app: &Arc<App>, ids: &[String]) -> Res<String> {
     }
     steam::start_hidden(&root)?;
     let count = |n: usize| if n == 1 { "1 game".to_string() } else { format!("{n} games") };
-    let name = |a: &steam::Account| if a.persona.is_empty() { a.account_name.clone() } else { a.persona.clone() };
     // say what Steam did, not what it was asked to do
-    let mut say = if steam::update_started(&root, &first.apps, std::time::Duration::from_secs(60)) {
-        format!("Steam is updating {} in the background.", count(first.apps.len()))
+    let began = steam::update_started(&root, &first.apps, std::time::Duration::from_secs(60));
+    for app_id in &first.apps {
+        crate::updates::release(&format!("steam:{app_id}"));
+    }
+    app.assemble();
+    let mut say = if began {
+        format!("Steam is updating {} in the background. The list shows how far each one is.", count(first.apps.len()))
+    } else if steam::signed_in_as().is_none() {
+        // nothing downloads until Steam is signed in, and it's asking the user
+        steam::open_url("steam://open/main").ok();
+        format!("Steam started but isn't signed in, so {} can't update yet. Its window is open: sign in there and the update starts by itself.", count(first.apps.len()))
     } else {
-        format!("Steam is back in the tray but hasn't started updating {} yet. It starts once Steam has signed in.", count(first.apps.len()))
+        format!("Steam is signed in but hasn't begun {} after a minute. It usually starts shortly: the list shows it the moment it does.", count(first.apps.len()))
     };
     let home = accounts.iter().find(|a| Some(a.id32) == current).cloned();
     if !rounds.is_empty() {
@@ -286,36 +304,66 @@ fn steam_update_now(app: &Arc<App>, ids: &[String]) -> Res<String> {
 /// running, or Steam is on an account this didn't put it on).
 fn steam_update_rest(app: &Arc<App>, root: &Path, turn: u64, first: Round, rest: Vec<Round>, home: Option<steam::Account>) {
     use std::sync::atomic::Ordering;
+    let name = |a: &steam::Account| if a.persona.is_empty() { a.account_name.clone() } else { a.persona.clone() };
     let mut on = first;
-    let mut rest = rest.into_iter();
+    let mut rest: std::collections::VecDeque<Round> = rest.into();
+    // the games still waiting for their account stop saying so when the rounds end early
+    let give_up = |rest: &std::collections::VecDeque<Round>, why: Option<String>| {
+        for app_id in rest.iter().flat_map(|r| r.apps.iter()) {
+            crate::updates::release(&format!("steam:{app_id}"));
+        }
+        app.assemble();
+        if let Some(why) = why.filter(|_| !rest.is_empty()) {
+            app.emit("notice", why);
+        }
+    };
     loop {
         let done = steam::updates_done(root, &on.apps, std::time::Duration::from_secs(12 * 3600));
-        if !done || STEAM_ROUNDS.load(Ordering::SeqCst) != turn {
+        if STEAM_ROUNDS.load(Ordering::SeqCst) != turn {
+            // a newer Update click took over, with its own notes
             return;
         }
-        let next = rest.next();
+        if !done {
+            return give_up(&rest, Some(format!("Steam didn't finish {}'s updates, so the other accounts' games didn't get their turn. Click Update all to try again.", name(&on.acct))));
+        }
+        let next = rest.pop_front();
         let to = match (&next, &home) {
             (Some(r), _) => r.acct.clone(),
             (None, Some(h)) if h.id32 != on.acct.id32 => h.clone(),
             _ => return,
         };
         if steam::running_app() != 0 || steam::signed_in_as().is_some_and(|u| u != on.acct.id32) {
-            if next.is_some() {
-                app.emit("notice", "The rest of the Steam updates are waiting, since Steam is in use. Click Update all again when you're done.");
+            let mut left = rest;
+            left.extend(next);
+            return give_up(&left, Some("Steam is in use, so the other accounts' games didn't update. Click Update all when you're done playing.".into()));
+        }
+        if let Some(r) = &next {
+            for app_id in &r.apps {
+                crate::updates::hold(app, &format!("steam:{app_id}"), format!("Steam is signing in as {} to update it", name(&r.acct)));
             }
-            return;
         }
         steam::close(root);
         if let Some(r) = &next {
             steam::update_first(root, &r.apps);
         }
         if let Err(e) = signin::prepare(app, root, &to).and_then(|_| steam::start_hidden(root)) {
-            app.emit("notice", e);
-            return;
+            let mut left = rest;
+            left.extend(next);
+            return give_up(&left, Some(format!("Steam couldn't sign in as {}, so its games didn't update. {e}", name(&to))));
         }
         match next {
-            Some(r) => on = r,
-            None => return,
+            Some(r) => {
+                steam::update_started(root, &r.apps, std::time::Duration::from_secs(60));
+                for app_id in &r.apps {
+                    crate::updates::release(&format!("steam:{app_id}"));
+                }
+                app.assemble();
+                on = r;
+            }
+            None => {
+                app.emit("notice", format!("Every Steam update is done. Steam is back on {}.", name(&to)));
+                return;
+            }
         }
     }
 }

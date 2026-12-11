@@ -319,6 +319,16 @@ pub fn job(id: &str) -> Option<Status> {
     jobs().status.get(id).cloned()
 }
 
+/// Says what a game is waiting on while something outside the queue gets to it (Steam restarting, Steam signing in
+/// to the account that owns it). It shows until `release`, or until the game's own launcher reports progress.
+pub fn hold(app: &App, id: &str, note: String) {
+    show(app, id, Status { state: "queued".into(), note: Some(note), ..Default::default() });
+}
+
+pub fn release(id: &str) {
+    jobs().status.remove(id);
+}
+
 /// Queues these games' updates. Returns how many it took (the rest aren't ones nogames can update, or are queued
 /// already).
 pub fn update(app: &Arc<App>, ids: &[String]) -> usize {
@@ -334,7 +344,9 @@ pub fn update(app: &Arc<App>, ids: &[String]) -> usize {
             j.waiting.entry(key).or_default().push_back(id.clone());
             j.working.insert(key)
         };
-        show(app, id, Status { state: "queued".into(), ..Default::default() });
+        // the first in a launcher's line starts at once; the rest say what they wait for
+        let note = if start { "Starting its update".to_string() } else { "Next in line: its launcher updates one game at a time".to_string() };
+        show(app, id, Status { state: "queued".into(), note: Some(note), ..Default::default() });
         taken += 1;
         if start {
             let a = app.clone();
@@ -359,16 +371,23 @@ fn work(app: &Arc<App>, key: &'static str) {
         let found = app.found.read().unwrap().get(&id).cloned();
         let ended = match found.as_ref().and_then(|f| Some((f, f.check.as_ref()?, updater(f.check.as_ref()?)?.1))) {
             Some((f, check, run)) => {
-                show(app, &id, Status { state: "downloading".into(), ..Default::default() });
-                run(check, f.dir.as_deref(), &|st| show(app, &id, st)).map_err(|e| format!("{} didn't update. {e}", f.name))
+                show(app, &id, Status { state: "verifying".into(), note: Some("Starting its update".into()), ..Default::default() });
+                let ended = run(check, f.dir.as_deref(), &|st| show(app, &id, st));
+                match &ended {
+                    Ok(()) => app.emit("notice", format!("{} is up to date.", f.name)),
+                    Err(why) => {
+                        // the next best thing, without being asked: its launcher, open on the game
+                        let opened = f.open_in.as_ref().is_some_and(|l| crate::launch::start_shell(l).is_ok());
+                        let launcher = f.launcher.clone().unwrap_or_else(|| "its launcher".into());
+                        app.emit("notice", if opened { format!("{} didn't update by itself. {why} {launcher} is open on it, so you can update it there.", f.name) } else { format!("{} didn't update. {why}", f.name) });
+                    }
+                }
+                ended
             }
             None => Ok(()),
         };
         jobs().status.remove(&id);
         let ok = ended.is_ok();
-        if let Err(e) = ended {
-            app.emit("notice", e);
-        }
         // the version on disk changed: read it again, which also takes the job's status off the game
         app.full_scan();
         finished(&id, ok);

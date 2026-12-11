@@ -234,6 +234,7 @@ pub fn update(plan: Plan, tell: &(dyn Fn(Status) + Send + Sync), mut look: impl 
     let hidden = Hidden::start(&plan.exe, &plan.args, move || {
         let _ = tx.send(Seen::Ended);
     })?;
+    tell(Status { state: "verifying".into(), note: Some(format!("{} is starting out of sight to update it", plan.launcher)), ..Default::default() });
 
     if let Some((names, under)) = &plan.press {
         // off this thread, which goes on to follow the game's files
@@ -260,9 +261,10 @@ pub fn update(plan: Plan, tell: &(dyn Fn(Status) + Send + Sync), mut look: impl 
             Ok(Seen::Ended) => break Err(format!("{} closed before the update finished.", plan.launcher)),
             Ok(Seen::Changed(p)) => match look(Some(&p)) {
                 Step::Nothing => {}
-                Step::Going(st) => {
+                Step::Going(mut st) => {
                     going = true;
                     last = Instant::now();
+                    st.note.get_or_insert_with(|| format!("{} is updating it out of sight", plan.launcher));
                     tell(st);
                 }
                 Step::Done => break Ok(()),
