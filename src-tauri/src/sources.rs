@@ -444,7 +444,7 @@ pub fn hoyoplay(progs: &[Program]) -> Vec<Found> {
 }
 
 /// A `key=value` line's value in an .ini file.
-fn ini_value(path: &Path, key: &str) -> Option<String> {
+pub fn ini_value(path: &Path, key: &str) -> Option<String> {
     let text = std::fs::read_to_string(path).ok()?;
     text.lines().find_map(|l| {
         let (k, v) = l.split_once('=')?;
@@ -630,20 +630,8 @@ pub fn battlenet(progs: &[Program]) -> Vec<Found> {
             f.open_in = Some(Launch::Shell { target: b.to_string_lossy().into(), args: String::new(), dir: None });
         }
         f.uninstall = Uninstall::of(p);
-        // .build.info: a table split by |, whose header names each column (Version!STRING:0)
-        if let Some(text) = p.dir.as_ref().and_then(|d| std::fs::read_to_string(d.join(".build.info")).ok()) {
-            let mut rows = text.lines().filter(|l| !l.trim().is_empty()).map(|l| l.split('|').map(str::trim).collect::<Vec<_>>());
-            if let Some(head) = rows.next() {
-                let col = |name: &str| head.iter().position(|h| h.split('!').next().is_some_and(|n| n.eq_ignore_ascii_case(name)));
-                let (active, version, branch, product) = (col("Active"), col("Version"), col("Branch"), col("Product"));
-                let row = rows.find(|r| active.and_then(|i| r.get(i)).is_none_or(|a| *a == "1"));
-                let get = |r: &Vec<&str>, i: Option<usize>| i.and_then(|i| r.get(i)).map(|s| s.to_string()).filter(|s| !s.is_empty());
-                if let Some(r) = row {
-                    if let (Some(have), Some(region), Some(product)) = (get(&r, version), get(&r, branch), get(&r, product)) {
-                        f.check = Some(crate::updates::Check::Bnet { product, region, have });
-                    }
-                }
-            }
+        if let Some((product, region, have)) = p.dir.as_ref().and_then(|d| build_info(&d.join(".build.info"))) {
+            f.check = Some(crate::updates::Check::Bnet { product, region, have });
         }
         f.exe = p.icon.clone();
         f.dir = p.dir.clone();
@@ -651,6 +639,19 @@ pub fn battlenet(progs: &[Program]) -> Vec<Found> {
         out.push(f);
     }
     out
+}
+
+/// A Blizzard game's product, region, and version from its .build.info: a table split by |, whose header names each
+/// column (Version!STRING:0). The active row counts.
+pub fn build_info(path: &Path) -> Option<(String, String, String)> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let mut rows = text.lines().filter(|l| !l.trim().is_empty()).map(|l| l.split('|').map(str::trim).collect::<Vec<_>>());
+    let head = rows.next()?;
+    let col = |name: &str| head.iter().position(|h| h.split('!').next().is_some_and(|n| n.eq_ignore_ascii_case(name)));
+    let (active, version, branch, product) = (col("Active"), col("Version"), col("Branch"), col("Product"));
+    let r = rows.find(|r| active.and_then(|i| r.get(i)).is_none_or(|a| *a == "1"))?;
+    let get = |i: Option<usize>| i.and_then(|i| r.get(i)).map(|s| s.to_string()).filter(|s| !s.is_empty());
+    Some((get(product)?, get(branch)?, get(version)?))
 }
 
 // ── Ubisoft Connect ──

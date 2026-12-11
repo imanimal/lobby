@@ -268,6 +268,9 @@ type Updater = fn(&Check, Option<&Path>, &(dyn Fn(Status) + Send + Sync)) -> Res
 fn updater(c: &Check) -> Option<(&'static str, Updater)> {
     match c {
         Check::Riot { .. } => Some(("riot", crate::up_riot::update)),
+        Check::Hoyo { .. } => Some(("hoyo", crate::up_hoyo::update)),
+        Check::Gryph { .. } => Some(("gryph", crate::up_gryph::update)),
+        Check::Bnet { .. } => Some(("bnet", crate::up_bnet::update)),
         Check::Modrinth { stored: false, .. } => Some(("modrinth", crate::up_modrinth::update)),
         _ => None,
     }

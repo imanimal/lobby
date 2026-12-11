@@ -3,6 +3,7 @@
 mod art;
 mod browser;
 mod commands;
+mod hidden;
 mod launch;
 mod legendary;
 mod library;
@@ -17,6 +18,9 @@ mod storage;
 mod store;
 mod up_modrinth;
 mod updates;
+mod up_bnet;
+mod up_gryph;
+mod up_hoyo;
 mod vdf;
 mod win;
 
