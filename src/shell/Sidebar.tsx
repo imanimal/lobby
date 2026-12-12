@@ -15,6 +15,7 @@ import { fired } from "../ui/PlayButton";
 import { gameMenu, libraryMenu } from "../screens/menus";
 import { activeDownloads } from "../screens/Downloads";
 import { VIEW_INFO } from "./names";
+import { openSearch } from "./Palette";
 
 export const sideFolded = pref("sideFolded", false);
 export const toggleSide = () => sideFolded.set(!sideFolded.get());
@@ -82,6 +83,10 @@ function Pages({ folded, foldItem }: { folded: boolean; foldItem: MenuEntry }) {
   };
   return (
     <nav className="side-nav" aria-label="Pages">
+      <button type="button" className="nv nv-find" onClick={() => openSearch()} title="Search games, screens, settings, and things to do (Ctrl+K or /)" aria-label={folded ? "Search" : undefined}
+        onContextMenu={menuHandler(() => [{ label: "Search", icon: "search", keys: "Ctrl+K", onClick: () => openSearch() }, "-", foldItem])}>
+        <Icon name="search" /><span className="side-t">Search</span><kbd className="kbd">Ctrl K</kbd>
+      </button>
       {PAGES.map((v, i) => {
         // Library lights up on home only: on a game's page the game's own row is the lit one
         const on = v === "library" ? !layer && base.view === "library" : layer === v;

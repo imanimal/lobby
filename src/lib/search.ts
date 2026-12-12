@@ -128,6 +128,11 @@ function match(fields: Field[], q: string): { score: number; why?: string } {
   return { score: best, why };
 }
 
+/** How well `q` matches some text that isn't a game: each piece with its weight (a name at 1, extra words lower). */
+export function textScore(q: string, ...texts: Array<[string, number]>): number {
+  return match(texts.map(([t, w]) => field(t, w)), q).score;
+}
+
 /** Letters in order, close together: the last try when nothing else matched ("bldrs" for Baldur's Gate). */
 function inOrder(name: string, q: string): boolean {
   const n = norm(name).replace(/ /g, ""), s = norm(q).replace(/ /g, "");

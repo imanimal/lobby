@@ -1,9 +1,8 @@
-// The bar across the top: nogames' mark (Back once something is open), the search box, what's running or
-// downloading, the Steam account, the menu, and the window keys. The empty parts drag the window; a double-click there
+// The bar across the top: nogames' mark (Back once something is open), what's running or downloading, the Steam account, the menu, and the window keys. The empty parts drag the window; a double-click there
 // maximises it.
-import { useRef, type MouseEvent as ReactMouseEvent } from "react";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { api, artUrl, displayName, type Game } from "../lib/api";
-import { gameById, go, play, rescan, rescanning, stopSwitch, switchSteam, switching, useLibrary, useRoute, useRunning } from "../lib/store";
+import { gameById, go, rescan, rescanning, stopSwitch, switchSteam, switching, useLibrary, useRoute, useRunning } from "../lib/store";
 import { goBack, goHome, openGame } from "../ui/transition";
 import { windowAction } from "../lib/tauri";
 import { Icon } from "../ui/Icon";
@@ -11,7 +10,7 @@ import { menuHandler, openMenu, type MenuEntry } from "../ui/ContextMenu";
 import { activeDownloads } from "../screens/Downloads";
 import { addGames } from "../screens/dialogs";
 import { gameMenu, signsInAlone } from "../screens/menus";
-import { firstMatch, query } from "../screens/Home";
+import { openSearch } from "./Palette";
 
 // the bar's empty parts and Back: the window's own keys, and the way back (a right-click in the search box stays the
 // field's own)
@@ -40,7 +39,6 @@ export function TopBar() {
     <header className="top" data-tauri-drag-region onContextMenu={windowMenu(home)} onDoubleClick={(e) => { if ((e.target as HTMLElement).hasAttribute("data-tauri-drag-region")) void windowAction("toggleMaximize"); }}>
       {home ? <span className="top-mark" data-tauri-drag-region title="nogames" />
         : <button type="button" className="top-back" onClick={goBack} title="Back (Esc, Alt+Left, or the mouse's back button)"><Icon name="left" /><span>Back</span></button>}
-      <FindBox />
       <span className="top-sp" data-tauri-drag-region />
       <Activity />
       <Account />
@@ -51,29 +49,6 @@ export function TopBar() {
         <button type="button" className="wk wk-x" aria-label="Close" title="Close (nogames keeps running in the tray)" onClick={() => void windowAction("close")}><Icon name="x" /></button>
       </span>
     </header>
-  );
-}
-
-/** Typing filters the library as you go; Enter plays the first game, the down arrow moves into the cards. */
-function FindBox() {
-  const q = query.use();
-  const lib = useLibrary();
-  const route = useRoute();
-  const n = (lib?.games ?? []).filter((g) => !g.user.hidden).length;
-  return (
-    <label className={`top-find${q ? " has" : ""}`}>
-      <Icon name="search" />
-      <input id="find" type="text" value={q} spellCheck={false} autoComplete="off" placeholder={lib ? `Find a game (${n})` : "Find a game"}
-        aria-label="Find a game. Enter plays the first one"
-        onChange={(e) => { if (route.view !== "library") go("library"); query.set(e.target.value); }}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") { e.preventDefault(); const g = firstMatch(); if (g) void play(g); }
-          else if (e.key === "ArrowDown") { e.preventDefault(); document.querySelector<HTMLElement>(".grid .card-b")?.focus(); }
-          else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); query.set(""); e.currentTarget.blur(); }
-        }} />
-      {q ? <button type="button" className="top-find-x" aria-label="Clear" onClick={() => { query.set(""); document.getElementById("find")?.focus(); }}><Icon name="x" /></button>
-        : <kbd className="kbd">Ctrl K</kbd>}
-    </label>
   );
 }
 
@@ -160,7 +135,11 @@ function Account() {
 function MainMenu() {
   const ref = useRef<HTMLButtonElement>(null);
   const busy = rescanning.use();
+  const [version, setVersion] = useState("");
+  useEffect(() => { void api.appInfo().then((i) => setVersion(i.version)).catch(() => {}); }, []);
   const items = (): MenuEntry[] => [
+    { label: "Search", icon: "search", keys: "Ctrl+K", title: "Games, screens, settings, and things to do", onClick: () => openSearch() },
+    "-",
     { label: "Downloads", icon: "downloads", keys: "Ctrl+2", onClick: () => go("downloads") },
     { label: "Storage", icon: "database", keys: "Ctrl+3", onClick: () => go("storage") },
     { label: "Accounts and launchers", icon: "user", keys: "Ctrl+4", onClick: () => go("accounts") },
@@ -169,6 +148,7 @@ function MainMenu() {
     { label: "Add games", icon: "plus", title: "Shortcuts nogames found, or any program you pick", onClick: addGames },
     { label: busy ? "Looking for games" : "Look for games again", icon: "refresh", disabled: busy, title: "Reads every launcher, Steam account, and shortcut again", onClick: () => void rescan() },
     "-",
+    { label: version ? `About nogames ${version}` : "About nogames", icon: "info", title: "The version you're running, and checking for a newer one", onClick: () => go("settings") },
     { label: "Quit nogames", icon: "power", onClick: () => void api.quit() },
   ];
   return (

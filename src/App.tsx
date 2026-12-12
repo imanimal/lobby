@@ -9,6 +9,7 @@ import { recentGames } from "./lib/games";
 import { TopBar } from "./shell/TopBar";
 import { Sidebar, toggleSide } from "./shell/Sidebar";
 import { LaunchOverlay } from "./shell/LaunchOverlay";
+import { Palette, openSearch } from "./shell/Palette";
 import { VIEW_INFO } from "./shell/names";
 import { Stage } from "./ui/Stage";
 import { Backdrop } from "./ui/Deco";
@@ -64,18 +65,17 @@ export function App() {
   }, [up?.version]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const find = () => { const f = document.getElementById("find") as HTMLInputElement | null; f?.focus(); return f; };
     const key = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       const layer = !!document.querySelector(".overlay");
-      if ((e.ctrlKey && e.key.toLowerCase() === "k") || (e.key === "/" && !typing(e.target))) { e.preventDefault(); find()?.select(); return; }
+      if ((e.ctrlKey && e.key.toLowerCase() === "k") || (e.key === "/" && !typing(e.target))) { e.preventDefault(); openSearch(); return; }
       if (e.ctrlKey && !e.altKey && /^[1-5]$/.test(e.key)) { e.preventDefault(); go(PAGES[Number(e.key) - 1]!); return; }
       if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "b" && !typing(e.target)) { e.preventDefault(); toggleSide(); return; }
       if (e.altKey && e.key === "ArrowLeft") { e.preventDefault(); goBack(); return; }
       if (e.altKey && e.key === "ArrowRight") { e.preventDefault(); forward(); return; }
       if (e.key === "Escape" && route.view === "game" && !layer) { goBack(); return; }
-      // typing a letter anywhere starts a search; the letter lands in the box
-      if (!typing(e.target) && !layer && !e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1 && /\S/.test(e.key)) find();
+      // typing a letter anywhere starts a search, with that letter already in it
+      if (!typing(e.target) && !layer && !e.ctrlKey && !e.altKey && !e.metaKey && e.key.length === 1 && /\S/.test(e.key)) { e.preventDefault(); openSearch(e.key); }
     };
     const mouse = (e: MouseEvent) => { if (e.button === 3) { e.preventDefault(); goBack(); } else if (e.button === 4) { e.preventDefault(); forward(); } };
     window.addEventListener("keydown", key);
@@ -118,6 +118,7 @@ export function App() {
         </Drawer>
       )}
       <LaunchOverlay />
+      <Palette />
       <DialogHost />
       <Toasts />
       <ContextMenuHost />

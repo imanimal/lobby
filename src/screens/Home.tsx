@@ -6,7 +6,7 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { artUrl, displayName, sourceName, type Game, type Settings } from "../lib/api";
 import { LazyImg } from "../ui/LazyImg";
-import { cell, launching, library, play, pref, saveSettings, useLibrary, useRunning, useSettings } from "../lib/store";
+import { cell, launching, play, pref, saveSettings, useLibrary, useRunning, useSettings } from "../lib/store";
 import { folded, hours, isGroup, recentGames, type GameGroup } from "../lib/games";
 import { shortStatus, statusText } from "../lib/status";
 import { search, type Hit } from "../lib/search";
@@ -33,12 +33,6 @@ const showHidden = pref("lib.hidden", false);
 
 const listed = (games: Game[], s: Settings | null, hidden: boolean) =>
   games.filter((g) => (hidden || !g.user.hidden) && (s?.showApps || g.kind !== "app" || g.user.favorite));
-
-/** The game Enter in the search box plays: the best match, or the one of a group played last. */
-export function firstMatch(): Game | null {
-  const hit = search(library.get()?.games ?? [], query.get())[0];
-  return !hit ? null : isGroup(hit.item) ? hit.item.games[0]! : hit.item;
-}
 
 // the window takes the colours of the game the pointer rests on, and goes back once it has left the games a while
 let restT = 0, awayT = 0;
@@ -102,7 +96,8 @@ export function Home() {
       )}
       <section className="lib" aria-label="Library" onContextMenu={menuHandler(() => libItems(s, hid, all.some((g) => g.user.hidden)))}>
         {searching ? (
-          <h2 className="sec-h">{hits.length ? <>{hits.length === 1 ? "1 game" : `${hits.length} games`} for "{q.trim()}". Enter plays the first.</> : <>Nothing matches "{q.trim()}".</>}</h2>
+          <h2 className="sec-h">{hits.length ? <>{hits.length === 1 ? "1 game" : `${hits.length} games`} for "{q.trim()}".</> : <>Nothing matches "{q.trim()}".</>}{" "}
+            <button type="button" className="linkish" onClick={() => query.set("")}>Show the whole library</button></h2>
         ) : (
           <div className="lib-bar">
             <Tabs tabs={tabs} value={tab} />
@@ -410,7 +405,7 @@ export function gridKeys(e: ReactKeyboardEvent<HTMLElement>) {
       const d = Math.abs(b.left + b.width / 2 - cx);
       if (d < bestD) { best = k; bestTop = b.top; bestD = d; }
     }
-    if (best < 0) { if (dir < 0) document.getElementById("find")?.focus(); return; }
+    if (best < 0) return;
     j = best;
   }
   const to = items[Math.max(0, Math.min(items.length - 1, j))];

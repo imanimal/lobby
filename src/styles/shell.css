@@ -51,18 +51,6 @@
 .top-back:hover { background: color-mix(in srgb, var(--text) 14%, transparent); }
 .top-back .i { width: 1.1rem; height: 1.1rem; }
 
-.top-find { display: flex; align-items: center; gap: var(--s-2); height: 2.3rem; width: clamp(12rem, 32vw, 26rem); padding: 0 .35rem 0 .85rem; border-radius: var(--radius-pill);
-  background: var(--find-bg, var(--surface-2)); box-shadow: inset 0 0 0 1px var(--line); color: var(--text-3); cursor: text;
-  transition: background-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), color var(--dur) var(--ease); }
-.top-find:hover { box-shadow: inset 0 0 0 1px var(--line-2); }
-.top-find:focus-within, .top-find.has { color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line-3, var(--line-2)); background: var(--find-on, var(--surface-3)); }
-.top-find > .i { width: 1rem; height: 1rem; flex: none; }
-.top-find input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: 0; padding: 0; color: var(--text); font: inherit; font-size: .95rem; }
-.top-find input::placeholder { color: var(--text-3); }
-.top-find .kbd { flex: none; font-size: .7rem; opacity: .8; }
-.top-find-x { width: 1.7rem; height: 1.7rem; flex: none; display: grid; place-items: center; border-radius: 50%; color: var(--text-2); }
-.top-find-x:hover { background: var(--hover); color: var(--text); }
-.top-find-x .i { width: .8rem; height: .8rem; }
 .top-sp { flex: 1; align-self: stretch; min-width: var(--s-3); }
 
 .top-pill { display: inline-flex; align-items: center; gap: .5rem; height: 2.1rem; max-width: 15rem; padding: 0 .85rem 0 .7rem; flex: none; border-radius: var(--radius-pill);
@@ -93,7 +81,7 @@
 .wk-x:hover { background: #e81123; color: #fff; }
 
 @container app (max-width: 56rem) {
-  .top-acct-t, .top-find .kbd { display: none; }
+  .top-acct-t { display: none; }
   .top-pill { max-width: 9rem; }
 }
 @container app (max-width: 40rem) {
@@ -363,6 +351,13 @@ button.gp-cover:active { scale: .98; }
 .nv .i, .side-fold .i { width: 1.45rem; height: 1.45rem; flex: none; }
 .nv:hover, .side-fold:hover { background: var(--hover); color: var(--text); }
 .nv.on { background: var(--surface-3); color: var(--text); }
+/* Search sits at the head of the sidebar, shaped as the field it opens: an outline where the pages are filled, with
+   its keys at the end. It opens the palette over the page, so no search box cuts across the art. */
+.nv.nv-find { height: 2.9rem; margin-bottom: var(--s-2); color: var(--text-3); font-weight: 550; box-shadow: inset 0 0 0 1px var(--line-2); }
+.nv.nv-find:hover { color: var(--text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 30%, transparent); }
+.nv.nv-find .i { width: 1.15rem; height: 1.15rem; }
+.nv.nv-find .kbd { font-size: .7rem; opacity: .8; }
+.side[data-folded] .nv-find .kbd { display: none; }
 .nv-b { min-width: 1.5rem; height: 1.5rem; padding: 0 .4rem; display: grid; place-items: center; border-radius: var(--radius-pill);
   font-size: .78rem; font-weight: 750; font-variant-numeric: tabular-nums; color: var(--on-accent, #fff); background: var(--accent); }
 .nv-b.t-warn { color: var(--on-warn, #000); background: var(--warn); }
@@ -471,3 +466,41 @@ button.gp-cover:active { scale: .98; }
 :root:is([data-motion="reduced"], [data-motion="0"]) .lately-track { transition: none; }
 :root:is([data-motion="reduced"], [data-motion="0"]) :is(.card-cover, .gp-cover, .spot-cover, .card-b) { --rx: 0deg; --ry: 0deg; }
 :root:is([data-motion="reduced"], [data-motion="0"]) .shine { display: none; }
+
+/* ── search palette ── */
+/* The page stays in view behind it, dimmed and out of focus, so the game's art still sets the window's colour. */
+.pal-back { position: fixed; inset: 0; z-index: 90; display: grid; justify-items: center; align-items: start; padding: max(4.5rem, 13vh) var(--s-4) var(--s-4);
+  background: color-mix(in srgb, var(--bg) 58%, transparent); backdrop-filter: blur(18px) saturate(1.15); animation: fadeIn var(--dur) ease-out; }
+.pal { width: min(41rem, 100%); max-height: 100%; display: flex; flex-direction: column; overflow: hidden; border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--surface) 92%, transparent); box-shadow: var(--shadow-lg), inset 0 0 0 1px var(--line-2); animation: palIn var(--dur-slow) var(--ease-out); }
+@keyframes palIn { from { opacity: 0; transform: translateY(-.6rem) scale(.985); } }
+.pal-in { display: flex; align-items: center; gap: var(--s-3); height: 3.6rem; padding: 0 var(--s-4); flex: none; border-bottom: 1px solid var(--line); color: var(--text-3); }
+.pal-in > .i { width: 1.25rem; height: 1.25rem; flex: none; }
+.pal-in input { flex: 1; min-width: 0; height: 100%; padding: 0; background: none; border: 0; outline: 0; color: var(--text); font: inherit; font-size: 1.12rem; }
+.pal-in input::placeholder { color: var(--text-3); }
+/* room round the rows for their own outline, so the scroller never clips it */
+.pal-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--s-2) var(--s-2) var(--s-3); scroll-padding-block: 2.2rem var(--s-3); }
+.pal-h { margin: var(--s-3) var(--s-3) var(--s-1); font-size: .72rem; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+.pal-g:first-child .pal-h { margin-top: var(--s-1); }
+.pal-row { display: flex; align-items: center; gap: var(--s-3); width: 100%; min-height: 3.1rem; padding: .4rem var(--s-3); border-radius: var(--radius-sm); text-align: left; color: var(--text-2); }
+.pal-row.sel { background: var(--surface-3); color: var(--text); }
+.pal-art, .pal-ico { position: relative; flex: none; width: 2.25rem; height: 2.25rem; display: grid; place-items: center; overflow: hidden; border-radius: var(--radius-xs); }
+.pal-art { background: var(--surface-2); }
+.pal-art img, .pal-art .art-stand { width: 100%; height: 100%; object-fit: cover; }
+.pal-ico { color: var(--text-3); }
+.pal-ico .i { width: 1.2rem; height: 1.2rem; }
+.pal-row.sel .pal-ico { color: var(--text); }
+.pal-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .05rem; }
+.pal-l, .pal-s { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pal-l { font-weight: 600; color: var(--text); }
+.pal-s { font-size: .84rem; color: var(--text-3); }
+.pal-n { flex: none; font-size: .8rem; color: var(--text-3); }
+.pal-none { margin: var(--s-6) var(--s-4); color: var(--text-3); text-align: center; }
+.pal-foot { display: flex; align-items: center; gap: var(--s-4); flex: none; min-height: 2.5rem; padding: 0 var(--s-4); border-top: 1px solid var(--line); font-size: .8rem; color: var(--text-3); }
+.pal-foot span { display: inline-flex; align-items: center; gap: .3rem; white-space: nowrap; }
+.pal-foot .kbd { font-size: .68rem; }
+.pal-v { margin-left: auto; font-variant-numeric: tabular-nums; }
+@container app (max-width: 34rem) { .pal-foot span:nth-child(3) { display: none; } }
+/* the setting a search opened: marked for a moment */
+.kv.kv-found { border-radius: var(--radius-sm); animation: kvFound 2.2s var(--ease-out); }
+@keyframes kvFound { 0%, 55% { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: 0 0 0 .5rem color-mix(in srgb, var(--accent) 16%, transparent); } }

@@ -38,11 +38,6 @@
     -webkit-mask: var(--ds-brand) center / contain no-repeat; mask: var(--ds-brand) center / contain no-repeat; }
   .top-k { color: var(--text-2); }
   .top-k:hover { background: var(--k3); color: var(--text); }
-  .top-find { height: 2.2rem; background: var(--k2); color: var(--text-3); box-shadow: inset 0 0 0 1px var(--line-2); }
-  .top-find:hover { box-shadow: inset 0 0 0 1px var(--line-3); }
-  .top-find:focus-within, .top-find.has { background: var(--k0); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--text); }
-  .top-find input::placeholder { font-size: .86rem; font-variant-numeric: tabular-nums; }
-  .top-find-x:hover { background: var(--k3); }
   /* what's going on: hairline pills in mono caps; a game running blinks the red signal */
   .top-pill { height: 1.9rem; gap: .5rem; padding: 0 .8rem 0 .7rem; background: none; color: var(--text); box-shadow: inset 0 0 0 1px var(--line-2);
     font-family: var(--f-label); font-size: .77rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
@@ -111,6 +106,15 @@
   .nv, .side-fold, .ql-b { border-radius: 999px; }
   .nv:hover, .side-fold:hover, .ql-b:hover, .ql:focus-within .ql-b { background: var(--ds-row); }
   :is(.nv.on, .ql.on .ql-b), :is(.nv.on, .ql.on .ql-b):hover { color: var(--inv-ink); background: var(--inv); }
+  .nv.nv-find { box-shadow: inset 0 0 0 1px var(--line-2); font-family: var(--f-label); font-size: .82rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+  .nv.nv-find:hover { background: none; box-shadow: inset 0 0 0 1.5px var(--text); }
+  .pal-back { background: radial-gradient(circle at 1px 1px, rgb(255 255 255 / .06) 1px, transparent 1.4px) 0 0 / 14px 14px, color-mix(in srgb, var(--k0) 60%, transparent); }
+  .pal { background: var(--k1); border-radius: 1.4rem; box-shadow: inset 0 0 0 1px var(--line-2); }
+  .pal-row { border-radius: 999px; }
+  .pal-row.sel { color: var(--inv-ink); background: var(--inv); }
+  .pal-row.sel :is(.pal-l, .pal-s, .pal-n, .pal-ico) { color: var(--inv-ink); }
+  .pal-art { border-radius: 50%; }
+  .pal-h, .pal-foot, .pal-n { font-family: var(--f-label); letter-spacing: .1em; text-transform: uppercase; }
   .nv-b { font-family: var(--f-label); font-size: .82rem; color: var(--sig-on); background: var(--sig-fill); }
   .nv.on .nv-b { box-shadow: 0 0 0 2px var(--inv); }
   .side-h { font-family: var(--f-label); font-size: .75rem; font-weight: 700; letter-spacing: .08em; }
