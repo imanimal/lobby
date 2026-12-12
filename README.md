@@ -19,6 +19,10 @@ nogames puts every game on this PC in one window, whichever launcher or Steam ac
 - Epic games sign in, install, update, and start through legendary (GPL-3.0), which nogames downloads from its GitHub releases the first time you sign in. Every game on the Epic account shows in the library, installed or not.
 - The Storage page shows each drive's space, every game by size or by when you last played it, and the caches you can clear in one go.
 - It sits in the tray, starts with Windows, and Ctrl+Alt+G brings it up over a game.
+- Ctrl+K (or typing anywhere) searches everything: games, screens, settings by name, Steam accounts, launchers, and things to do like Update everything.
+- A running game shows as playing however it was started, and its button becomes Stop. End task is in the same menu.
+- A game with more than one build in its folder (a PC one and a VR one) asks which to start, and its other programs are in its menu.
+- A game you remove stays under Removed in Add games, with what you set for it, so one press puts it back.
 - Right-click Play to pick how a game starts: Steam's own choices like VR or desktop mode, with or without mods, or as another Steam account. Launch options are set there too, and the ones you set in Steam still apply.
 - nogames keeps a copy of each Steam account's sign-in, and you can save an account's password on the Accounts page, so switching works even after Steam signs an account out. Both stay in Windows Credential Manager on this PC, and right-clicking the account takes them out.
 - Four looks: Dot Matrix (the default), Gradient (a slow moving background in the colours of the game you point at), New Eridu, and Pocket.
