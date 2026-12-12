@@ -155,6 +155,8 @@ function About({ g }: { g: Game }) {
   const lib = useLibrary();
   const owners = (lib?.accounts ?? []).filter((a) => g.owners.includes(a.id64));
   const tools = g.extras.filter((e) => e.kind === "tool");
+  // its mod managers, the one its menu opens first
+  const managers = g.extras.filter((e) => e.kind === "manager");
   const plays = g.extras.filter((e) => e.kind === "play" || e.kind === "launch");
   return (
     <div className="gp-grid">
@@ -188,11 +190,20 @@ function About({ g }: { g: Game }) {
           <p className="hint">Play signs Steam in to one of these first if another account is signed in.</p>
         </Panel>
       )}
-      {(g.gachamod || plays.length > 0 || tools.length > 0) && (
+      {(g.gachamod || plays.length > 0 || tools.length > 0 || managers.length > 0) && (
         <Panel title="Other ways to start" icon="zap">
           <ul className="extra-list">
             {g.gachamod && <li onContextMenu={menuHandler(() => extraMenu(g, "mods"))}><Icon name="mods" /><span>gachamod starts it with your mods on</span><Button size="sm" onClick={() => void play(g, { via: "mods" })}>Play with mods</Button></li>}
             {plays.map((e) => <li key={e.id} onContextMenu={menuHandler(() => extraMenu(g, e.id))}><Icon name={e.kind === "launch" ? "play" : "zap"} /><span>{e.label}</span><Button size="sm" onClick={() => void play(g, { via: e.id })}>Start</Button></li>)}
+            {managers.map((e, i) => (
+              <li key={e.id} onContextMenu={menuHandler(() => [
+                { label: `Open ${e.label}`, icon: "tool", onClick: () => void act(g, `extra:${e.id}`) },
+                i > 0 && { label: "Make it this game's mod manager", icon: "check", title: "Its menu opens this one from then on", onClick: () => void setUser(g, { manager: e.id.slice(4) }) },
+              ])}>
+                <Icon name="tool" /><span>{e.label}{i === 0 && managers.length > 1 ? ", the mod manager its menu opens" : ", a mod manager that has it"}</span>
+                <ActButton size="sm" g={g} action={`extra:${e.id}`}>Open</ActButton>
+              </li>
+            ))}
             {tools.map((e) => <li key={e.id} onContextMenu={menuHandler(() => extraMenu(g, e.id))}><Icon name="tool" /><span>{e.label}</span><ActButton size="sm" g={g} action={`extra:${e.id}`}>Open</ActButton></li>)}
           </ul>
         </Panel>

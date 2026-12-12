@@ -575,7 +575,8 @@ fn loader_ways(f: &Found, loaders: &[crate::mods::Loader], gachamod: Option<&str
         return;
     }
     let managing: Vec<&crate::mods::Loader> = loaders.iter().filter(|l| l.manages(f.dir.as_deref(), f.steam_app, &f.name, gachamod) && (l.id != "mods" || gachamod.is_some())).collect();
-    for l in managing.iter().filter(|l| l.id != "mods") {
+    // a manager that can start the game is a way to play it (gachamod's way comes from the game itself)
+    for l in managing.iter().filter(|l| l.id != "mods" && l.kind == "play") {
         if !extras.iter().any(|e| e.id == l.id) {
             extras.push(Extra { id: l.id.clone(), label: l.label.clone(), target: l.target.clone(), args: l.args.clone(), kind: l.kind.into(), tag: l.tag().into() });
         }
@@ -584,6 +585,14 @@ fn loader_ways(f: &Found, loaders: &[crate::mods::Loader], gachamod: Option<&str
         if let Some(l) = crate::mods::default_way(managing.iter().copied()) {
             user.play_default = l.id.clone();
         }
+    }
+    // Every manager that has this game, each to open by itself ("manager"). The first is the one the game's menu
+    // shows: the one the user picked there, else the one Play starts it through, else the one used last.
+    let mut managers: Vec<&crate::mods::Loader> = managing.iter().copied().filter(|l| l.name().is_some()).collect();
+    managers.sort_by_key(|l| (l.id != user.manager, l.id != user.play_default, std::cmp::Reverse(l.used)));
+    for l in managers {
+        let (target, args) = l.opens();
+        extras.push(Extra { id: format!("mgr:{}", l.id), label: l.name().unwrap_or_default().into(), target, args, kind: "manager".into(), ..Default::default() });
     }
 }
 

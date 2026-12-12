@@ -3,7 +3,7 @@
 import type { EpicAccount, Game, GameUser, Library, Settings, Storage } from "./api";
 
 const user = (p: Partial<GameUser> = {}): GameUser => ({
-  name: null, favorite: false, hidden: false, collections: [], args: "", account: null, links: [], linksOpen: "lobby", tools: [], playDefault: "", statusHidden: "", playPicked: false,
+  name: null, favorite: false, hidden: false, collections: [], args: "", account: null, links: [], linksOpen: "lobby", tools: [], playDefault: "", statusHidden: "", manager: "", playPicked: false,
   playWith: null, playWithArgs: "", art: {}, trackedMinutes: 0, trackedLast: null, notes: "", artReset: 0, ...p,
 });
 const now = Math.floor(Date.now() / 1000);
@@ -37,7 +37,7 @@ const game = (name: string, source: string, p: Partial<Game> = {}, more: string[
 
 const games: Game[] = [
   game("Baldur's Gate 3", "steam", { user: user({ favorite: true, links: [{ title: "bg3.wiki", url: "https://bg3.wiki" }, { title: "Build planner", url: "https://example.com/planner" }] }), detail: "Larian Studios" }),
-  game("Zenless Zone Zero", "hoyoplay", { gachamod: "zzz", user: user({ favorite: true, playDefault: "mods" }), extras: [{ id: "xxmi", label: "Play with XXMI", target: "XXMI Launcher.exe", args: "", kind: "play" }] }),
+  game("Zenless Zone Zero", "hoyoplay", { gachamod: "zzz", user: user({ favorite: true, playDefault: "mods" }), extras: [{ id: "xxmi", label: "Play with XXMI", target: "XXMI Launcher.exe", args: "", kind: "play" }, { id: "mgr:mods", label: "gachamod", target: "gachamod://", args: "", kind: "manager" }, { id: "mgr:xxmi", label: "XXMI Launcher", target: "XXMI Launcher.exe", args: "", kind: "manager" }, { id: "mgr:imm", label: "Integrated Mod Manager", target: "IMM.exe", args: "", kind: "manager" }] }),
   game("Cyberpunk 2077", "steam", { status: { state: "update", done: null, total: null, note: null }, extras: [{ id: "tool:vortex.exe", label: "Open Vortex", target: "C:\\Program Files\\Black Tree Gaming Ltd\\Vortex\\Vortex.exe", args: "", kind: "tool" }] }),
   game("Deadlock", "steam", { user: user({ playDefault: "grimoire" }), extras: [{ id: "grimoire", label: "Play modded in Grimoire", target: "Grimoire.exe", args: "", kind: "play" }] }),
   game("VRChat", "steam", { steamArgs: "--no-vr-hint", user: user({ args: "--fps=144" }), extras: [{ id: "launch:0", label: "Launch in VR mode", target: "", args: "", kind: "launch", tag: "VR" }, { id: "launch:1", label: "Launch in Desktop mode", target: "VRChat.exe", args: "--no-vr", kind: "launch", tag: "Desktop" }] }),

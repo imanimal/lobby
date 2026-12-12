@@ -43,6 +43,25 @@ export function playMenu(g: Game): MenuEntry[] {
 
 const launchTitle = (g: Game) => [g.user.args && `Yours: ${g.user.args}`, g.steamArgs && `Set in Steam: ${g.steamArgs}`].filter(Boolean).join(". ") || "Options added when the game starts";
 
+/** The game's mod managers: the one in use opens straight from the menu, and the others sit one step in. Picking
+ *  another opens it and makes it the one the menu shows from then on. */
+function managerItems(g: Game): MenuEntry[] {
+  const all = g.extras.filter((e) => e.kind === "manager");
+  const [first, ...rest] = all;
+  if (!first) return [];
+  const open = (e: Extra) => void act(g, `extra:${e.id}`);
+  return [
+    { label: `Open ${first.label}`, icon: "tool", title: rest.length ? "Its mod manager. Others are under Other mod managers" : "Its mod manager", onClick: () => open(first) },
+    rest.length > 0 && {
+      label: "Other mod managers", icon: "sliders",
+      items: rest.map((e) => ({
+        label: `Open ${e.label}`, title: `Opens it, and makes it the one this menu shows for ${displayName(g)}`,
+        onClick: () => { open(e); void setUser(g, { manager: e.id.slice(4) }); },
+      })),
+    },
+  ];
+}
+
 const isRunning = (g: Game) => running.get().some((r) => r.id === g.id);
 
 /** The Play button's menu, from its arrow or a right-click: every way to start the game laid out first, then all that
@@ -89,6 +108,7 @@ export function gameMenu(g: Game, start = true): MenuEntry[] {
     { label: "Open page", icon: "info", onClick: () => openGame(g) },
     !!g.launcher && has("launcher") && { label: `Open in ${g.launcher}`, icon: "external", onClick: () => void act(g, "launcher") },
     g.user.links.length > 0 && { label: "Open its pages", icon: "web", title: g.user.links.map((l) => l.title || l.url).join(", "), onClick: () => void act(g, "links") },
+    ...managerItems(g),
     ...tools.map((e) => ({ label: toolLabel(e), icon: "tool" as const, onClick: () => void act(g, `extra:${e.id}`) })),
     "-",
     {

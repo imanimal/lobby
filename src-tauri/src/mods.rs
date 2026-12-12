@@ -42,6 +42,30 @@ pub struct Loader {
 }
 
 impl Loader {
+    /// The manager's own name, for "Open <name>". None for a way that isn't a manager (a Steam mod loader app).
+    pub fn name(&self) -> Option<&'static str> {
+        Some(match self.id.as_str() {
+            "mods" => "gachamod",
+            "xxmi" => "XXMI Launcher",
+            "imm" => "Integrated Mod Manager",
+            "pockymod" => "Pockymod",
+            "vortex" => "Vortex",
+            "grimoire" => "Grimoire",
+            "dmm" => "Deadlock Mod Manager",
+            _ => return None,
+        })
+    }
+
+    /// What opens the manager itself, where `target` and `args` start the game through it: gachamod by its link,
+    /// XXMI without the arguments that skip its window. Vortex's arguments open it on the game, so they stay.
+    pub fn opens(&self) -> (String, String) {
+        match self.id.as_str() {
+            "mods" => ("gachamod://".into(), String::new()),
+            "vortex" => (self.target.clone(), self.args.clone()),
+            _ => (self.target.clone(), String::new()),
+        }
+    }
+
     /// Its short name on the Play button when Play starts the game through it.
     pub fn tag(&self) -> &'static str {
         match self.id.as_str() {

@@ -59,8 +59,8 @@ pub struct Extra {
     pub target: String,
     pub args: String,
     /// "play" starts the game another way (XXMI, another build of it); "launch" is one of Steam's launch choices (VR,
-    /// desktop, safe mode); "self" names the build the game's own shortcut starts; "tool" opens a program for it (a
-    /// mod manager, its settings program).
+    /// desktop, safe mode); "self" names the build the game's own shortcut starts; "tool" opens a program for it (its
+    /// settings program); "manager" opens a mod manager that has the game, the first being the one its menu shows.
     pub kind: String,
     /// A short name for the Play button when this is how Play starts it ("VR", "Desktop", "Pockymod").
     pub tag: String,
@@ -104,6 +104,9 @@ pub struct GameUser {
     pub links_open: String,
     /// Library ids of programs to start along with the game (a recorder, a mod manager).
     pub tools: Vec<String>,
+    /// The mod manager this game's menu opens (a loader's id: "mods" for gachamod, "xxmi", "imm"), when the user picked
+    /// one. Empty: the one Play starts it through, else the one used last.
+    pub manager: String,
     /// How Play starts it: "" the usual way, "mods" through gachamod, or the id of another way in `extras` (XXMI,
     /// Grimoire, a mod loader). Until the user picks one, the library fills in the mod manager used last.
     pub play_default: String,

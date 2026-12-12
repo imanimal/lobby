@@ -24,6 +24,8 @@ export interface GameUser {
   tools: string[];
   /** How Play starts it: "" the usual way, "mods" (gachamod), or the id of a play extra. */
   playDefault: string;
+  /** The mod manager this game's menu opens, when the user picked one (a loader's id: "mods" is gachamod). */
+  manager: string;
   /** A status the user hid ("state|note"). The game shows no status while its status is still that one. */
   statusHidden: string;
   /** The user picked `playDefault` themselves. Until then the library fills in the mod manager used last. */
