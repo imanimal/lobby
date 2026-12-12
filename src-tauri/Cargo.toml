@@ -1,6 +1,6 @@
 [package]
 name = "lobby"
-version = "0.1.4"
+version = "0.1.5"
 description = "nogames, one launcher for every game on the PC"
 edition = "2021"
 license = "MIT"
